@@ -1,19 +1,12 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import { authApi } from '../api/authApi';
 import type { UserAccount, UserRole } from '../types';
+import { errorText, NO_ANSWER } from '../utils/apiError';
+import { readFileAsDataUrl } from '../utils/readFile';
 import { canViewAdminPages, formatRoleLabel, formatUsername } from '../utils/roles';
 import type { NotifyFn } from './useToasts';
 
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
-const SERVER_FALLBACK = 'Yotsuba does not answer';
-
-const readDataUrl = (file: File) =>
-  new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error('The picture could not be read'));
-    reader.readAsDataURL(file);
-  });
 
 function copyProfileField<K extends keyof UserAccount>(
   target: UserAccount,
@@ -146,7 +139,7 @@ async function runAvatarMutation(
     ) {
       return;
     }
-    deps.notify(failTitle, err instanceof Error ? err.message : fallbackError, 'warning');
+    deps.notify(failTitle, errorText(err, fallbackError), 'warning');
   }
 }
 
@@ -188,7 +181,7 @@ export function createAccountProfileActions(deps: ProfileActionDeps) {
         if (isStale()) return;
         const base = resolveBaseUser(refs, userId);
         if (base) applyPendingSnapshot(base, deps);
-        notify('Could Not Save Setting', err instanceof Error ? err.message : SERVER_FALLBACK, 'warning');
+        notify('Could Not Save Setting', errorText(err, NO_ANSWER), 'warning');
       }
     };
 
@@ -202,14 +195,14 @@ export function createAccountProfileActions(deps: ProfileActionDeps) {
       deps,
       async () => {
         if (file.size > MAX_AVATAR_BYTES) throw new Error('The picture must be smaller than 5 MB');
-        return authApi.uploadMyAvatar(await readDataUrl(file));
+        return authApi.uploadMyAvatar(await readFileAsDataUrl(file));
       },
       'Could Not Upload Picture',
       'Check image format'
     );
 
   const removeAvatar = () =>
-    runAvatarMutation(deps, () => authApi.deleteMyAvatar(), 'Could Not Remove Picture', SERVER_FALLBACK);
+    runAvatarMutation(deps, () => authApi.deleteMyAvatar(), 'Could Not Remove Picture', NO_ANSWER);
 
   return { updateMyProfile, uploadAvatar, removeAvatar };
 }
@@ -223,7 +216,7 @@ async function runAdminAction<T>(
   try {
     return await work();
   } catch (err) {
-    notify(failTitle, err instanceof Error ? err.message : SERVER_FALLBACK, 'warning');
+    notify(failTitle, errorText(err, NO_ANSWER), 'warning');
     return fallback;
   }
 }

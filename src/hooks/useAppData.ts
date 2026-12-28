@@ -4,7 +4,7 @@ import type { MediaItem, UserAccount } from '../types';
 import { addDownloadingTitles, attachDownloads, isSameTitle } from '../utils/downloads';
 import type { Features } from '../utils/features';
 import { readFeatures } from '../utils/features';
-import { isMovieFormat } from '../utils/format';
+import { mediaTypeOf } from '../utils/format';
 import type { AppRoute } from '../utils/routes';
 import { useAccounts } from './useAccounts';
 import { useAppSyncplayPopout } from './useAppSyncplayPopout';
@@ -93,7 +93,7 @@ function patchExternalIfSame(
   const sameTmdb =
     target.tmdbId > 0 &&
     prev.tmdbId === target.tmdbId &&
-    (isMovieFormat(prev.format) ? 'movie' : 'tv') === target.mediaType;
+    mediaTypeOf(prev.format) === target.mediaType;
   return sameId || sameTmdb ? { ...prev, ...patch } : prev;
 }
 

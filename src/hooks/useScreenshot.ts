@@ -1,4 +1,5 @@
 import { RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import { readFileAsDataUrl } from '../utils/readFile';
 import { captureVideoFrame, downloadPicture } from '../utils/screenshot';
 import { isTauriRuntime, saveScreenshotToFolder } from '../utils/tauriDesktop';
 
@@ -90,12 +91,7 @@ export function useScreenshot(playerRef: RefObject<HTMLElement | null>, touch = 
           : Promise.resolve(null),
       ]);
 
-      const reader = new FileReader();
-      const preview = await new Promise<string | undefined>((resolve) => {
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => resolve(undefined);
-        reader.readAsDataURL(png);
-      });
+      const preview = await readFileAsDataUrl(png).catch(() => undefined);
       if (saved instanceof Error) {
         show(copied ? 'Copied, Not Saved to the Folder' : 'Could Not Save the Screenshot', true);
       } else if (saved) {

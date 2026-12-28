@@ -1,7 +1,7 @@
 import type { Download, MediaItem } from '../types';
 import { attachDownloads, isRunning, isSameTitle } from './downloads';
 import type { Features } from './features';
-import { isMovieFormat } from './format';
+import { mediaTypeOf } from './format';
 import type { AppRoute, SettingsSectionId } from './routeParser';
 
 const ADMIN_SECTIONS = new Set<SettingsSectionId>(['users', 'services', 'library', 'downloads']);
@@ -69,7 +69,7 @@ function makeRouteItemMatcher(routeItemId: string): (item: MediaItem) => boolean
     Boolean(
       tmdb &&
         item.tmdbId === tmdb.tmdbId &&
-        (isMovieFormat(item.format) ? 'movie' : 'tv') === tmdb.mediaType
+        mediaTypeOf(item.format) === tmdb.mediaType
     );
 }
 

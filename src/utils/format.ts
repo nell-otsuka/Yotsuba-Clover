@@ -4,6 +4,11 @@ export function isMovieFormat(format: MediaFormat): boolean {
   return format === 'movie' || format === 'anime-movie';
 }
 
+/** How TMDB calls it. */
+export function mediaTypeOf(format: MediaFormat): 'movie' | 'tv' {
+  return isMovieFormat(format) ? 'movie' : 'tv';
+}
+
 export function formatDurationMinutes(minutes?: number | null): string {
   if (!minutes || !Number.isFinite(minutes) || minutes <= 0) return '';
   const total = Math.round(minutes);

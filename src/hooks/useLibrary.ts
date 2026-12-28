@@ -9,14 +9,14 @@ import type {
 } from '../types';
 import { DEFAULT_WATCH_THRESHOLDS } from '../types';
 import { fitEvents, fitItems } from '../utils/categories';
-import { isMovieFormat } from '../utils/format';
+import { mediaTypeOf } from '../utils/format';
 import { mergeSchedule } from '../utils/schedule';
 import { WatchSaveGuard } from '../utils/watchSaveGuard';
 import {
   buildDeletedTitlePatch,
   buildRemovedCatalogPatch,
-  useLibraryActions,
-} from './useLibraryActions';
+  buildLibraryActions,
+} from './libraryActions';
 import { useLibraryItemDetail } from './useLibraryDetail';
 import {
   createPerTitleSeqTracker,
@@ -126,11 +126,11 @@ export function useLibrary({
   const { scheduleTimer, libraryReqRef, scheduleReqRef, watchGuardRef, libraryRetryRef, loadedAtRef } = refs;
 
   const patchItem = useCallback((item: MediaItem, patch: Partial<MediaItem>) => {
-    const mediaType: 'movie' | 'tv' = isMovieFormat(item.format) ? 'movie' : 'tv';
+    const mediaType = mediaTypeOf(item.format);
     setItems((prev) =>
       prev.map((m) =>
         m.id === item.id ||
-        (item.tmdbId > 0 && m.tmdbId === item.tmdbId && (isMovieFormat(m.format) ? 'movie' : 'tv') === mediaType)
+        (item.tmdbId > 0 && m.tmdbId === item.tmdbId && mediaTypeOf(m.format) === mediaType)
           ? { ...m, ...patch }
           : m
       )
@@ -160,7 +160,7 @@ export function useLibrary({
     itemsRef, watchGuardRef, sessionSeqRef: refs.sessionSeqRef,
     saveProgressSeqRef: refs.saveProgressSeqRef, watchThresholds, patchItem, notify,
   });
-  const actions = useLibraryActions({
+  const actions = buildLibraryActions({
     isAdmin, sessionSeqRef: refs.sessionSeqRef, inFlightCatalogRef: refs.inFlightCatalogRef, onItemMutatedRef: refs.onItemMutatedRef,
     onRefreshSystemRef: refs.onRefreshSystemRef, setItems, patchItem,
     refreshLibrary, loadItemDetail, scheduleTimer, notify,

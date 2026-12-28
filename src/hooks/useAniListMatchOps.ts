@@ -2,14 +2,14 @@ import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { AniListMatchQuery } from '../api/anilistApi';
 import { anilistApi } from '../api/anilistApi';
-import type { MatchEntryState } from './useAniListSyncHelpers';
+import type { MatchEntryState } from './aniListSyncHelpers';
 import {
   createScrobbleCoordinator,
   describeAniListProblem,
   fetchAniListMatchWithRetry,
   isAniListDisconnectedError,
   runAniListScrobble,
-} from './useAniListSyncHelpers';
+} from './aniListSyncHelpers';
 import type { NotifyFn } from './useToasts';
 
 export interface AniListSyncRefsInput {
