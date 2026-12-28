@@ -1,3 +1,7 @@
+import {
+  fetchExternalArtwork,
+  type ExternalArtworkQuery,
+} from './artworkSources.js';
 import type { JellyfinClient, RemoteSearchHit } from './jellyfinClient.js';
 import type { SeerrClient } from './seerrClient.js';
 import type { ArtworkMediaType, ArtworkSlot } from '../store/artworkStore.js';
@@ -15,9 +19,15 @@ export interface ArtworkOption {
   caption?: string;
 }
 
+export type ExternalArtworkFetcher = (
+  query: ExternalArtworkQuery,
+  type: ArtworkSlot
+) => Promise<ArtworkOption[]>;
+
 interface Deps {
   jellyfin: Pick<JellyfinClient, 'remoteSearch'>;
   seerr: Pick<SeerrClient, 'getArtworkDetail' | 'search'>;
+  external?: ExternalArtworkFetcher;
 }
 
 /** With more hits than this from one source, the name is too common to trust. */
@@ -40,7 +50,7 @@ function toOption(hit: RemoteSearchHit): ArtworkOption {
   };
 }
 
-function uniqueImages(options: ArtworkOption[]): ArtworkOption[] {
+export function uniqueImages(options: ArtworkOption[]): ArtworkOption[] {
   const seen = new Set<string>();
   return options.filter(({ url }) => {
     if (!/^https?:\/\//i.test(url) || seen.has(url)) return false;
@@ -68,7 +78,7 @@ function keepSameTitle(
 
 /** Artwork of one title. Searches with the original title, because translated ones are often vague. */
 export async function findTitleArtwork(
-  { jellyfin, seerr }: Deps,
+  { jellyfin, seerr, external = fetchExternalArtwork }: Deps,
   token: string,
   title: { mediaType: ArtworkMediaType; tmdbId: number; name: string },
   type: ArtworkSlot
@@ -76,30 +86,52 @@ export async function findTitleArtwork(
   const detail = await seerr
     .getArtworkDetail(title.mediaType, title.tmdbId, type)
     .catch(() => null);
-  if (type === 'Backdrop') return detail?.images ?? [];
-
-  const hits = await jellyfin
-    .remoteSearch(token, title.mediaType, {
-      name: detail?.originalTitle || title.name,
-      tmdbId: title.tmdbId,
-    })
-    .catch(() => []);
   const ids = { ...detail?.ids, Tmdb: String(title.tmdbId) };
+  const extPromise = external(
+    {
+      name: title.name,
+      originalName: detail?.originalTitle,
+      mediaType: title.mediaType,
+      year: detail?.year,
+      ids,
+      exact: true,
+    },
+    type
+  ).catch(() => []);
+
+  if (type === 'Backdrop') {
+    const extra = await extPromise;
+    return uniqueImages([...(detail?.images ?? []), ...extra]);
+  }
+
+  const [hits, extra] = await Promise.all([
+    jellyfin
+      .remoteSearch(token, title.mediaType, {
+        name: detail?.originalTitle || title.name,
+        tmdbId: title.tmdbId,
+      })
+      .catch(() => []),
+    extPromise,
+  ]);
   const same = keepSameTitle(hits, { ids, year: detail?.year });
-  return uniqueImages([...(detail?.images ?? []), ...same.map(toOption)]);
+  return uniqueImages([...(detail?.images ?? []), ...same.map(toOption), ...extra]);
 }
 
 /** Artwork of every series and movie that matches the typed name. */
 export async function searchArtwork(
-  { jellyfin, seerr }: Deps,
+  { jellyfin, seerr, external = fetchExternalArtwork }: Deps,
   token: string,
   name: string,
   type: ArtworkSlot
 ): Promise<ArtworkOption[]> {
+  const extPromise = external({ name, exact: false }, type).catch(() => []);
   if (type === 'Backdrop') {
-    const { items } = await seerr.search(name);
-    return uniqueImages(
-      items.map((item) => ({
+    const [{ items }, extra] = await Promise.all([
+      seerr.search(name).catch(() => ({ items: [] })),
+      extPromise,
+    ]);
+    return uniqueImages([
+      ...items.map((item) => ({
         url: item.backdrop.replace('/t/p/w1280/', '/t/p/original/'),
         thumbnailUrl: item.backdrop.replace('/t/p/w1280/', '/t/p/w780/'),
         provider: 'TheMovieDb',
@@ -107,12 +139,14 @@ export async function searchArtwork(
         height: 0,
         rating: 0,
         caption: describeTitle(item.title, item.year),
-      }))
-    );
+      })),
+      ...extra,
+    ]);
   }
-  const [series, movies] = await Promise.all([
-    jellyfin.remoteSearch(token, 'tv', { name }),
-    jellyfin.remoteSearch(token, 'movie', { name }),
+  const [series, movies, extra] = await Promise.all([
+    jellyfin.remoteSearch(token, 'tv', { name }).catch(() => []),
+    jellyfin.remoteSearch(token, 'movie', { name }).catch(() => []),
+    extPromise,
   ]);
-  return uniqueImages([...series, ...movies].map(toOption));
+  return uniqueImages([...series, ...movies].map(toOption).concat(extra));
 }

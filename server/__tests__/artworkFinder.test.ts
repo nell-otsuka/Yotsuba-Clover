@@ -3,8 +3,9 @@ import { findTitleArtwork, searchArtwork } from '../services/artworkFinder.js';
 
 const cover = (name: string) => `https://covers.example/${name}.jpg`;
 
-function setUp(hits: object[]) {
+function setUp(hits: object[], extra: object[] = []) {
   const remoteSearch = vi.fn().mockResolvedValue(hits);
+  const external = vi.fn().mockResolvedValue(extra);
   const seerr = {
     getArtworkDetail: vi.fn().mockResolvedValue({
       originalTitle: '原題',
@@ -16,7 +17,7 @@ function setUp(hits: object[]) {
       items: [{ title: 'Found', year: '2012', backdrop: 'https://image.example/t/p/w1280/b.jpg' }],
     }),
   };
-  return { remoteSearch, deps: { jellyfin: { remoteSearch }, seerr } as never };
+  return { remoteSearch, external, deps: { jellyfin: { remoteSearch }, seerr, external } as never };
 }
 
 const title = { mediaType: 'tv' as const, tmdbId: 5, name: 'Story' };
@@ -56,8 +57,32 @@ describe('Artwork search by name', () => {
     expect(images).toMatchObject([{ url: cover('a'), caption: 'Found (2012)' }]);
   });
 
-  it('finds backgrounds in full size', async () => {
-    const images = await searchArtwork(setUp([]).deps, 'token', 'Found', 'Backdrop');
-    expect(images[0].url).toBe('https://image.example/t/p/original/b.jpg');
+  it('finds backgrounds in full size and merges external backdrop sources', async () => {
+    const extBanner = {
+      url: 'https://banner.example/bg.jpg',
+      thumbnailUrl: 'https://banner.example/bg.jpg',
+      provider: 'AniList',
+      width: 0,
+      height: 0,
+      rating: 0,
+    };
+    const images = await searchArtwork(setUp([], [extBanner]).deps, 'token', 'Found', 'Backdrop');
+    expect(images.map((i) => i.url)).toEqual([
+      'https://image.example/t/p/original/b.jpg',
+      'https://banner.example/bg.jpg',
+    ]);
+  });
+
+  it('merges external backdrop sources for single-title lookups', async () => {
+    const extBg = {
+      url: 'https://tvmaze.example/bg.jpg',
+      thumbnailUrl: 'https://tvmaze.example/bg-sm.jpg',
+      provider: 'TVMaze',
+      width: 1920,
+      height: 1080,
+      rating: 0,
+    };
+    const images = await findTitleArtwork(setUp([], [extBg]).deps, 'token', title, 'Backdrop');
+    expect(images).toEqual([extBg]);
   });
 });
