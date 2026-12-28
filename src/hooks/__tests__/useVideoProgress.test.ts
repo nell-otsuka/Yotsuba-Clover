@@ -1,6 +1,6 @@
 import type { SyntheticEvent } from 'react';
 import { act, renderHook } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { UseVideoProgressOptions } from '../useVideoProgress';
 import { useVideoProgress } from '../useVideoProgress';
 import { createPlaybackInfo } from './watchFixtures';
@@ -33,6 +33,8 @@ function setup(patch: Partial<UseVideoProgressOptions> = {}) {
 }
 
 describe('useVideoProgress', () => {
+  afterEach(() => vi.useRealTimers());
+
   it('goes on playing when changing the source pauses an empty video', () => {
     const { options, view, event } = setup();
     act(() => view.result.current.handlers.onPause(event({ readyState: 0, currentTime: 0 })));
@@ -70,5 +72,85 @@ describe('useVideoProgress', () => {
     act(() => view.result.current.handlers.onPlaying(event()));
     expect(video.pause).not.toHaveBeenCalled();
     expect(options.onPlayingStateChange).toHaveBeenCalledWith(true);
+  });
+
+  it('jumps in a loaded video and saves that, but not while the bar is dragged', () => {
+    const { video, options, view, event } = setup();
+    event({ readyState: 4 });
+    options.seekRequest = { sec: 500, nonce: 1, save: false };
+    view.rerender();
+    expect(video.currentTime).toBe(500);
+    expect(options.saveProgress).not.toHaveBeenCalled();
+
+    options.seekRequest = { sec: 520, nonce: 2, save: true };
+    view.rerender();
+    expect(video.currentTime).toBe(520);
+    expect(options.saveProgress).toHaveBeenCalledTimes(1);
+    expect(options.saveProgress).toHaveBeenCalledWith(expect.objectContaining({ positionSec: 520, stopped: false }));
+  });
+
+  it('keeps a jump for a video that has not loaded yet', () => {
+    const { options, view, event } = setup();
+    event({ readyState: 0 });
+    options.seekRequest = { sec: 500, nonce: 1 };
+    view.rerender();
+    expect(view.result.current.refs.pendingSeekRef.current).toBe(500);
+  });
+
+  it('saves every few seconds, but only while it plays', () => {
+    vi.useFakeTimers();
+    const { options, view, event } = setup();
+    act(() => view.result.current.handlers.onTimeUpdate(event({ readyState: 4, currentTime: 60 })));
+    act(() => vi.advanceTimersByTime(8000));
+    expect(options.saveProgress).toHaveBeenCalledTimes(1);
+    expect(options.saveProgress).toHaveBeenCalledWith(
+      expect.objectContaining({ positionSec: 60, isPaused: false, stopped: false }), false
+    );
+    options.isPlaying = false;
+    view.rerender();
+    act(() => vi.advanceTimersByTime(16_000));
+    expect(options.saveProgress).toHaveBeenCalledTimes(1);
+  });
+
+  it('saves once when the page closes, with a request that outlives it', () => {
+    const { options, view, event } = setup();
+    act(() => view.result.current.handlers.onTimeUpdate(event({ readyState: 4, currentTime: 60 })));
+    window.dispatchEvent(new Event('pagehide'));
+    window.dispatchEvent(new Event('pagehide'));
+    view.unmount();
+    expect(options.saveProgress).toHaveBeenCalledTimes(1);
+    expect(options.saveProgress).toHaveBeenCalledWith(expect.objectContaining({ positionSec: 60, stopped: true }), true);
+  });
+
+  it('saves the last video when the next one starts, which begins without its time', () => {
+    const { options, view, event } = setup();
+    act(() => view.result.current.handlers.onTimeUpdate(event({ readyState: 4, currentTime: 60 })));
+    options.playbackInfo = createPlaybackInfo({ itemId: 'ep-2', mediaSourceId: 'src-2' });
+    view.rerender();
+    expect(options.saveProgress).toHaveBeenCalledTimes(1);
+    expect(options.saveProgress).toHaveBeenCalledWith(
+      expect.objectContaining({ itemId: 'ep-1', positionSec: 60, stopped: true }), false
+    );
+    view.unmount();
+    expect(options.saveProgress).toHaveBeenCalledTimes(1);
+  });
+
+  it('saves a finished video once', () => {
+    const { options, view, event } = setup();
+    act(() => view.result.current.handlers.onTimeUpdate(event({ readyState: 4, currentTime: 1439, duration: 1440 })));
+    act(() => view.result.current.handlers.onEnded(event()));
+    window.dispatchEvent(new Event('pagehide'));
+    view.unmount();
+    expect(options.onEnded).toHaveBeenCalledWith('ep-1');
+    expect(options.saveProgress).toHaveBeenCalledTimes(1);
+    expect(options.saveProgress).toHaveBeenCalledWith(expect.objectContaining({ positionSec: 1440, stopped: true }));
+  });
+
+  it('does not take the 0 of an emptied video for the time', () => {
+    const { options, view, event } = setup();
+    act(() => view.result.current.handlers.onTimeUpdate(event({ readyState: 4, currentTime: 60 })));
+    act(() => view.result.current.handlers.onTimeUpdate(event({ readyState: 0, currentTime: 0 })));
+    expect(options.onTimeUpdate).toHaveBeenCalledTimes(1);
+    expect(view.result.current.refs.lastTimeRef.current).toBe(60);
   });
 });
