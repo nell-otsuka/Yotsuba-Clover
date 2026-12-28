@@ -83,6 +83,7 @@ describe('role permissions', () => {
   const listUsers = vi.fn();
   const mutation = vi.fn();
   const uploadAvatar = vi.fn();
+  let avatarType: string;
   const running = { id: 'd1', startedBy: 'app', tmdbId: 5, format: 'tv', season: 1, step: 'downloading' };
 
   const call = (who: keyof typeof cookies | null, method: string, url: string, body?: unknown) =>
@@ -119,6 +120,7 @@ describe('role permissions', () => {
     listUsers.mockReset().mockImplementation(async () => Object.values(users));
     mutation.mockReset().mockResolvedValue({});
     uploadAvatar.mockReset().mockResolvedValue(undefined);
+    avatarType = 'image/png';
     const jellyfin = {
       listUsers,
       getPublicUsers: async () => [users.admin],
@@ -144,7 +146,7 @@ describe('role permissions', () => {
       fetchAvatarStream: async () =>
         new Response(Buffer.from('avatar'), {
           status: 200,
-          headers: { 'content-type': 'image/png' },
+          headers: { 'content-type': avatarType },
         }),
     } as unknown as JellyfinClient;
     const seerr = {
@@ -518,6 +520,19 @@ describe('role permissions', () => {
     const res = await call('admin', 'GET', '/api/auth/me');
     expect(await res.json()).toMatchObject({ user: { role: 'member' } });
     expect((await call('admin', 'POST', '/api/system/vpn/switch')).status).toBe(403);
+  });
+
+  it('only passes on profile pictures that cannot run scripts', async () => {
+    const read = async (type: string) => {
+      avatarType = type;
+      return (await call('watcher', 'GET', '/api/users/avatar/admin')).status;
+    };
+    for (const type of ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif; q=1']) {
+      expect(await read(type), type).toBe(200);
+    }
+    for (const type of ['image/svg+xml', 'text/html; charset=utf-8', 'image/pngx', 'application/xml']) {
+      expect(await read(type), type).toBe(404);
+    }
   });
 
   it('requires authentication for user avatar proxy', async () => {

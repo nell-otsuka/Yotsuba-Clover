@@ -131,16 +131,20 @@ function isValidPassword(value: unknown): value is string {
   return typeof value === 'string' && value.length >= 4;
 }
 
+/** Pictures that cannot run anything when they are opened on their own, unlike SVG. */
+const isSafePicture = (contentType: string) =>
+  /^image\/(?:png|jpe?g|webp|gif|avif)\s*(?:;|$)/i.test(contentType);
+
 async function sendAvatarStream(jellyfin: JellyfinClient, userId: string, res: Response): Promise<void> {
   try {
     const upstream = await jellyfin.fetchAvatarStream(userId);
-    if (!upstream.ok) {
+    const contentType = upstream.headers.get('content-type') || 'image/jpeg';
+    if (!upstream.ok || !isSafePicture(contentType)) {
       void upstream.body?.cancel().catch(() => {});
       const status = upstream.status >= 500 ? 502 : 404;
       res.status(status).end();
       return;
     }
-    const contentType = upstream.headers.get('content-type') || 'image/jpeg';
     const payload = Buffer.from(await upstream.arrayBuffer());
     res.set({ 'Content-Type': contentType, 'Cache-Control': 'public, max-age=300' }).send(payload);
   } catch {

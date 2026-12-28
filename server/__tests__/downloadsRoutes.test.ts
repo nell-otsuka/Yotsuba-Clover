@@ -311,12 +311,14 @@ describe('downloadsRoutes', () => {
       title: 'Keep Art Show',
       keepInCatalog: {
         id: 'tmdb-tv-88',
-        tmdbId: 88,
+        tmdbId: '88',
         category: 'tv',
         format: 'tv',
         title: 'Keep Art Show',
-        year: '2024',
+        originalTitle: 'Behalten',
+        releaseDate: '2024-02-03T00:00:00Z',
         rating: 8,
+        episodes: [{ number: 1 }],
         overview: '',
         genres: [],
         runtimeMin: 40,
@@ -326,7 +328,10 @@ describe('downloadsRoutes', () => {
     });
     expect(keepRes.status).toBe(200);
     expect(artwork.readFile('tv', 88, 'Primary')).not.toBeNull();
-    expect(catalog.list().some((e) => e.tmdbId === 88)).toBe(true);
+    // Saved like a title that was added, without anything else that was sent
+    const kept = catalog.list().find((e) => e.tmdbId === 88);
+    expect(kept).toMatchObject({ originalTitle: 'Behalten', releaseDate: '2024-02-03', year: '2024' });
+    expect(kept).not.toHaveProperty('episodes');
 
     // Whole-title delete WITHOUT keepInCatalog cleans up artwork and catalog entry
     const fullFree = await post('/api/downloads/free', {

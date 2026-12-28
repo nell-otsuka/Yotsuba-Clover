@@ -15,6 +15,7 @@ import type { DownloadOverviewReader, DownloadView } from '../services/downloads
 import type { SeasonChoice } from '../services/downloads/releaseReader.js';
 import { keepTitle } from '../services/keptTitle.js';
 import type { KeptTitle } from '../services/keptTitle.js';
+import { readCatalogInput } from '../services/libraryItemMapper.js';
 import type { SeerrClient } from '../services/seerrClient.js';
 import type { AddedDateStore } from '../store/addedDateStore.js';
 import type { ArtworkStore } from '../store/artworkStore.js';
@@ -111,8 +112,7 @@ function readPicks(season: SeasonChoice, value: unknown): DownloadPick[] {
 }
 
 function readKept(value: unknown): KeptTitle | undefined {
-  const kept = value as KeptTitle | undefined;
-  return kept?.id && kept.title ? kept : undefined;
+  return readCatalogInput(value as Partial<KeptTitle> | undefined) ?? undefined;
 }
 
 function parseFreeSeason(target: DownloadTarget, raw: unknown): number | undefined {

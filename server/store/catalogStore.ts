@@ -20,6 +20,7 @@ export interface CatalogMediaEntry {
   category: CategoryTab;
   format: 'anime-series' | 'anime-movie' | 'movie' | 'tv';
   title: string;
+  originalTitle?: string;
   year: string;
   releaseDate?: string;
   rating: number;

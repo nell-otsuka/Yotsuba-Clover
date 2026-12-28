@@ -30,10 +30,11 @@ export interface TmdbDetailResponse {
   tmdbId: number;
   mediaType: 'movie' | 'tv';
   title: string;
+  originalTitle?: string;
   category: CategoryTab;
   format: MediaFormat;
   year: string;
-  releaseDate?: string;
+  releaseDate: string;
   rating: number;
   ratingVotes: number;
   overview: string;
@@ -41,6 +42,8 @@ export interface TmdbDetailResponse {
   backdrop: string;
   genres: string[];
   tmdbGenres?: string[];
+  /** The original one, two letters. */
+  language?: string;
   releaseStatus: string;
   studio?: string;
   studios?: string[];
@@ -48,9 +51,13 @@ export interface TmdbDetailResponse {
   seasonsCount?: number;
   joined?: JoinedSeasons;
   episodesCount?: number;
+  /** The season that started last. */
+  latestSeason?: { number: number; startedAt: string };
   cast: CastMember[];
   seasons?: SeasonInfo[];
   episodes: EpisodeItem[];
+  /** Set when some seasons could not be loaded, so nothing may be counted from them. */
+  incomplete?: true;
 }
 
 export type ArtworkType = 'Primary' | 'Backdrop';
@@ -167,10 +174,11 @@ export const libraryApi = {
       body: JSON.stringify({ ...item, genres: item.tmdbGenres ?? item.genres }),
     }),
 
-  removeFromCatalog: (id: string) =>
-    apiFetch<{ ok: boolean }>(`/api/library/catalog/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-    }),
+  removeFromCatalog: (id: string, mediaType: 'movie' | 'tv') =>
+    apiFetch<{ ok: boolean }>(
+      `/api/library/catalog/${encodeURIComponent(id)}?mediaType=${mediaType}`,
+      { method: 'DELETE' }
+    ),
 };
 
 export const watchPartyApi = {

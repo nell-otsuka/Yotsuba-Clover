@@ -108,7 +108,7 @@ async function removeItemFromCatalog(
   mediaType: 'movie' | 'tv',
   { setItems, onItemMutatedRef, loadItemDetail, isSameSession }: CatalogToggleOptions
 ) {
-  await libraryApi.removeFromCatalog(item.id);
+  await libraryApi.removeFromCatalog(item.id, mediaType);
   if (!isSameSession()) return;
   setItems((prev) => prev.filter((m) => !(m.id === item.id && m.libraryStatus === 'saved')));
   const { patch, clearedArtwork } = buildRemovedCatalogPatch(item);

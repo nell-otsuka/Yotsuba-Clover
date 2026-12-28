@@ -227,7 +227,7 @@ export async function listJellyfinRemoteImages(
       provider: img.ProviderName!,
       width: img.Width || 0,
       height: img.Height || 0,
-      language: (img.Language || '').trim().toLowerCase(),
+      language: img.Language?.trim().toLowerCase(),
       rating: typeof img.CommunityRating === 'number' ? Number(img.CommunityRating.toFixed(1)) : 0,
     }));
   return withProviders(images);

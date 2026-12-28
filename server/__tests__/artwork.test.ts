@@ -115,6 +115,8 @@ describe('artwork library routes permissions', () => {
             Height: 3000,
             Language: 'en',
           },
+          { ProviderName: 'TheMovieDb', Url: 'https://image.tmdb.org/t/p/original/b.jpg' },
+          { ProviderName: 'TheMovieDb', Url: 'https://image.tmdb.org/t/p/original/c.jpg', Language: '' },
         ],
         Providers: ['TheMovieDb'],
       }),
@@ -178,9 +180,10 @@ describe('artwork library routes permissions', () => {
       headers: { Cookie: `${SESSION_COOKIE}=${adminCookie}` },
     });
     expect(getRes.status).toBe(200);
-    const list = (await getRes.json()) as { images: { provider: string }[]; providers: string[] };
+    const list = (await getRes.json()) as { images: { language?: string }[]; providers: string[] };
     expect(list.providers).toEqual(['TheMovieDb']);
-    expect(list.images).toHaveLength(1);
+    // A picture without words is not the same as one nobody knows the language of
+    expect(list.images.map(({ language }) => language)).toEqual(['en', undefined, '']);
 
     const postRes = await fetch(`${base}/api/library/artwork`, {
       method: 'POST',
@@ -404,6 +407,33 @@ describe('persistent custom artwork for library titles', () => {
     expect(delRes.status).toBe(200);
     expect(artwork.get('tv', 211089)).toBeNull();
     expect(artwork.readFile('tv', 211089, 'Primary')).toBeNull();
+  });
+
+  it('removes the series and not the movie with the same number', async () => {
+    const film = {
+      id: 'tmdb-movie-7',
+      tmdbId: 7,
+      category: 'movies' as const,
+      format: 'movie' as const,
+      title: 'Night Train',
+      year: '2020',
+      rating: 7,
+      overview: '',
+      genres: [],
+      runtimeMin: 90,
+      releaseStatus: 'Released',
+      studio: 'Studio',
+      poster: '',
+      backdrop: '',
+    };
+    catalog.upsert(film);
+    catalog.upsert({ ...film, id: 'tmdb-tv-7', category: 'tv', format: 'tv', title: 'Paper Fox' });
+    await fetch(`${base}/api/library/catalog/7?mediaType=tv`, {
+      method: 'DELETE',
+      headers: { Cookie: `${SESSION_COOKIE}=${adminCookie}` },
+    });
+    const left = catalog.list().filter(({ tmdbId }) => tmdbId === 7);
+    expect(left.map(({ id }) => id)).toEqual(['tmdb-movie-7']);
   });
 
   it('persists syncedJellyfinId across reloads, clears it on overwrite, and only re-uploads on ID change', async () => {

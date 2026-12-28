@@ -178,6 +178,7 @@ function normalizeCatalogInput(
     category: body.category,
     format: body.format,
     title: body.title,
+    originalTitle: body.originalTitle,
     year: body.year || releaseDate.slice(0, 4),
     releaseDate,
     rating: Number(body.rating || 0),
@@ -194,16 +195,21 @@ function normalizeCatalogInput(
   };
 }
 
+/** A title for the list in the form it is saved, or null when it is none. */
+export function readCatalogInput(body: Partial<CatalogMediaEntry> | undefined) {
+  if (!body?.id || !body.title || !body.category || !body.format) return null;
+  const { id, title, category, format } = body;
+  return normalizeCatalogInput({ ...body, id, title, category, format });
+}
+
 /** Validates and upserts a Not Installed entry into the shared catalog. */
 export function upsertCatalogEntry(
   catalog: CatalogStore,
   artwork: ArtworkStore | undefined,
   body: Partial<CatalogMediaEntry>
 ) {
-  if (!body.id || !body.title || !body.category || !body.format) return null;
-  const required = body as Partial<CatalogMediaEntry> &
-    Required<Pick<CatalogMediaEntry, 'id' | 'title' | 'category' | 'format'>>;
-  return mapCatalogEntry(catalog.upsert(normalizeCatalogInput(required)), artwork);
+  const entry = readCatalogInput(body);
+  return entry && mapCatalogEntry(catalog.upsert(entry), artwork);
 }
 
 /** Removes a Not Installed entry and its stored custom artwork if present. */
