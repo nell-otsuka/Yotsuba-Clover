@@ -142,7 +142,17 @@ describe('artwork library routes permissions', () => {
     const app = express();
     app.use(express.json({ limit: '8mb' }));
     app.use(cookieParser());
-    app.use('/api/library', createLibraryRoutes({ jellyfin, catalog, seerr, requireAuth, requireAdmin }));
+    app.use(
+      '/api/library',
+      createLibraryRoutes({
+        jellyfin,
+        catalog,
+        seerr,
+        requireAuth,
+        requireAdmin,
+        externalArtwork: async () => [],
+      })
+    );
     server = app.listen(0);
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   });
@@ -337,7 +347,15 @@ describe('persistent custom artwork for library titles', () => {
     app.use(cookieParser());
     app.use(
       '/api/library',
-      createLibraryRoutes({ jellyfin, catalog, artwork, seerr, requireAuth, requireAdmin })
+      createLibraryRoutes({
+        jellyfin,
+        catalog,
+        artwork,
+        seerr,
+        requireAuth,
+        requireAdmin,
+        externalArtwork: async () => [],
+      })
     );
     server = app.listen(0);
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;

@@ -3,7 +3,11 @@ import { type AuthenticatedRequest, SESSION_COOKIE } from '../middleware/auth.js
 import type { AniListHistory } from '../services/anilistHistory.js';
 import type { AnimeIds } from '../services/animeIds.js';
 import type { ArrClient } from '../services/arrClient.js';
-import { findTitleArtwork, searchArtwork } from '../services/artworkFinder.js';
+import {
+  type ExternalArtworkFetcher,
+  findTitleArtwork,
+  searchArtwork,
+} from '../services/artworkFinder.js';
 import {
   createCustomArtworkSyncer,
   listJellyfinRemoteImages,
@@ -59,6 +63,7 @@ interface LibraryRoutesDeps {
   jellyfin: JellyfinClient;
   catalog: CatalogStore;
   artwork?: ArtworkStore;
+  externalArtwork?: ExternalArtworkFetcher;
   addedDates?: AddedDateStore;
   facts?: TitleFactsStore;
   history?: AniListHistory;
@@ -196,7 +201,7 @@ function registerArtworkAdminRoutes(router: Router, deps: LibraryRoutesDeps): vo
     const title = typeof req.query.title === 'string' ? req.query.title.trim() : '';
     try {
       const images = await findTitleArtwork(
-        { jellyfin: deps.jellyfin, seerr: deps.seerr },
+        { jellyfin: deps.jellyfin, seerr: deps.seerr, external: deps.externalArtwork },
         req.session!.jellyfinToken,
         { mediaType: target.mediaType, tmdbId: target.tmdbId, name: title },
         slotOf(req.query.type)
@@ -212,7 +217,7 @@ function registerArtworkAdminRoutes(router: Router, deps: LibraryRoutesDeps): vo
     if (!name) { res.status(400).json({ error: 'Type a title to search for' }); return; }
     try {
       const images = await searchArtwork(
-        { jellyfin: deps.jellyfin, seerr: deps.seerr },
+        { jellyfin: deps.jellyfin, seerr: deps.seerr, external: deps.externalArtwork },
         req.session!.jellyfinToken,
         name,
         slotOf(req.query.type)
@@ -240,7 +245,9 @@ function registerArtworkAdminRoutes(router: Router, deps: LibraryRoutesDeps): vo
           deps.jellyfin,
           req.session!.jellyfinToken,
           String(req.params.jellyfinId),
-          slotOf(req.query.type)
+          slotOf(req.query.type),
+          req.session!.userId,
+          deps.externalArtwork
         )
       );
     } catch (err) {

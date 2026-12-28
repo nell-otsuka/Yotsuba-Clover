@@ -87,6 +87,7 @@ describe('SelectMenu keyboard navigation and focus restoration', () => {
     );
 
     const trigger = screen.getByRole('button', { name: 'Genre' });
+    expect(trigger.className).not.toContain('pointer-coarse:text-base');
     await user.click(trigger);
 
     const searchbox = screen.getByRole('searchbox', { name: 'Search Genre' });
@@ -96,6 +97,7 @@ describe('SelectMenu keyboard navigation and focus restoration', () => {
     const filtered = screen.getAllByRole('option');
     expect(filtered).toHaveLength(1);
     expect(filtered[0]).toHaveTextContent('Mecha');
+    expect(filtered[0].className).not.toContain('pointer-coarse:text-base');
 
     await user.keyboard('{ArrowDown}');
     expect(filtered[0]).toHaveFocus();

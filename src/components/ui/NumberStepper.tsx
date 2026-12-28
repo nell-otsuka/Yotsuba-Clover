@@ -47,7 +47,7 @@ export function NumberStepper({
   };
 
   return (
-    <div className="flex h-8 items-center overflow-hidden rounded-xl pointer-coarse:h-10 border border-white/10 bg-surface-field">
+    <div className="flex h-8 items-center overflow-hidden rounded-xl pointer-coarse:h-9 border border-white/10 bg-surface-field">
       <button
         type="button"
         aria-label={`Lower ${ariaLabel}`}
@@ -78,7 +78,7 @@ export function NumberStepper({
               onKeyDown={(e) => {
                 if (e.key === 'Enter') e.currentTarget.blur();
               }}
-              className="field-sizing-content rounded bg-transparent text-center text-zinc-100 outline-none focus-visible:ring-2 focus-visible:ring-white/40 placeholder:text-zinc-400 pointer-coarse:text-base"
+              className="field-sizing-content rounded bg-transparent text-center text-zinc-100 outline-none focus-visible:ring-2 focus-visible:ring-white/40 placeholder:text-zinc-400"
             />
             {suffix && !isEmpty && <span className="text-zinc-400">{suffix}</span>}
           </>

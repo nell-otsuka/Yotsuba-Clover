@@ -1,5 +1,10 @@
 import fs from 'node:fs';
-import type { ArtworkOption } from './artworkFinder.js';
+import {
+  type ArtworkOption,
+  type ExternalArtworkFetcher,
+  uniqueImages,
+} from './artworkFinder.js';
+import { fetchExternalArtwork } from './artworkSources.js';
 import type { JellyfinClient, JellyfinItemDto } from './jellyfinClient.js';
 import {
   ArtworkTooBigError,
@@ -211,14 +216,19 @@ export async function saveCustomArtwork(
   return resolveSavedArtworkUrls(deps.catalog, resolved, freshJf, customUrls);
 }
 
-/** Loads and normalizes remote artwork candidates from Jellyfin providers. */
+/** Loads and normalizes remote artwork candidates from Jellyfin and public artwork sources. */
 export async function listJellyfinRemoteImages(
   jellyfin: JellyfinClient,
   token: string,
   jellyfinId: string,
-  type: ArtworkSlot
+  type: ArtworkSlot,
+  userId?: string,
+  external: ExternalArtworkFetcher = fetchExternalArtwork
 ) {
-  const data = await jellyfin.getRemoteImages(token, jellyfinId, type);
+  const [data, item] = await Promise.all([
+    jellyfin.getRemoteImages(token, jellyfinId, type),
+    userId ? jellyfin.getItem(userId, token, jellyfinId).catch(() => null) : Promise.resolve(null),
+  ]);
   const images: ArtworkOption[] = (data.Images || [])
     .filter((img) => Boolean(img.Url && img.ProviderName))
     .map((img) => ({
@@ -230,5 +240,20 @@ export async function listJellyfinRemoteImages(
       language: img.Language?.trim().toLowerCase(),
       rating: typeof img.CommunityRating === 'number' ? Number(img.CommunityRating.toFixed(1)) : 0,
     }));
-  return withProviders(images);
+
+  const extra = item?.Name
+    ? await external(
+        {
+          name: item.Name,
+          originalName: item.OriginalTitle,
+          mediaType: item.Type === 'Movie' ? 'movie' : 'tv',
+          year: item.ProductionYear,
+          ids: item.ProviderIds,
+          exact: true,
+        },
+        type
+      ).catch(() => [])
+    : [];
+
+  return withProviders(uniqueImages([...images, ...extra]));
 }

@@ -43,7 +43,7 @@ export function SelectMenu<T extends string>({
   const menu = useSelectMenu({ value, options, searchable, onChange });
   const widthClass = isField ? 'w-full' : fullWidth ? 'w-full min-w-0 sm:w-auto' : '';
   const triggerWidthClass = isField
-    ? `w-full justify-between ${isTall ? 'text-sm' : 'pointer-coarse:text-base'}`
+    ? `w-full justify-between ${isTall ? 'text-sm' : ''}`
     : fullWidth
       ? 'w-full justify-between sm:w-auto'
       : '';
@@ -59,7 +59,7 @@ export function SelectMenu<T extends string>({
         aria-controls={menu.open ? menu.listboxId : undefined}
         onClick={() => (menu.open ? menu.closeMenu(false) : menu.openMenu())}
         onKeyDown={menu.handleTriggerKeyDown}
-        className={`flex ${isTall ? 'h-10' : 'h-8'} max-w-full items-center gap-2 whitespace-nowrap pointer-coarse:h-10 rounded-xl border border-white/10 bg-surface-field px-3 ${isTall ? '' : 'text-xs'} font-medium text-zinc-200 transition-colors hover:border-white/20 hover:text-white ${triggerWidthClass}`}
+        className={`flex ${isTall ? 'h-10' : 'h-8 pointer-coarse:h-9'} max-w-full items-center gap-2 whitespace-nowrap rounded-xl border border-white/10 bg-surface-field px-3 ${isTall ? '' : 'text-xs'} font-medium text-zinc-200 transition-colors hover:border-white/20 hover:text-white ${triggerWidthClass}`}
       >
         <span className="grid min-w-0 text-left">
           <span className="truncate">{valueLabel ?? menu.active?.label ?? value}</span>
@@ -101,7 +101,7 @@ export function SelectMenu<T extends string>({
                 onChange={(e) => menu.handleSearchChange(e.target.value)}
                 onKeyDown={menu.handleSearchKeyDown}
                 placeholder="Search..."
-                className="h-8 w-full rounded-lg border border-white/10 bg-black/45 pl-8 pr-2.5 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-white/25 pointer-coarse:h-9 pointer-coarse:text-sm"
+                className="h-8 w-full rounded-lg border border-white/10 bg-black/45 pl-8 pr-2.5 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-white/25 pointer-coarse:h-9"
               />
             </div>
           </div>
@@ -133,9 +133,7 @@ export function SelectMenu<T extends string>({
                     onChange(opt.value);
                     menu.closeMenu(true);
                   }}
-                  className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium outline-none pointer-coarse:py-2.5 transition-colors focus-visible:ring-2 focus-visible:ring-white/40 ${
-                    isField ? 'pointer-coarse:text-base' : ''
-                  } ${
+                  className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium outline-none pointer-coarse:py-2 transition-colors focus-visible:ring-2 focus-visible:ring-white/40 ${
                     selected
                       ? 'bg-accent text-accent-fg'
                       : focused
