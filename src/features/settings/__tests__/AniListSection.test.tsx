@@ -32,7 +32,7 @@ describe('AniListSection and threshold integration', () => {
     const updates = screen.getByRole('switch', { name: 'Update Progress Automatically' });
     expect(updates).toBeChecked();
     await userEvent.click(updates);
-    expect(onUpdateUser).toHaveBeenCalledExactlyOnceWith('u-1', { anilistAutoSync: false });
+    expect(onUpdateUser).toHaveBeenCalledExactlyOnceWith({ anilistAutoSync: false });
   });
 
   it('uses Jellyfin default maxResumePct of 90 and honors custom server thresholds', () => {

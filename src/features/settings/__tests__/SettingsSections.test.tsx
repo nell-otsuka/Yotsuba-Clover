@@ -71,7 +71,7 @@ describe('SyncplaySection', () => {
     await user.clear(server);
     await user.type(server, 'new.example:8999');
     await user.tab();
-    expect(onUpdateUser).toHaveBeenCalledExactlyOnceWith('u-1', {
+    expect(onUpdateUser).toHaveBeenCalledExactlyOnceWith({
       syncplayServer: 'new.example:8999',
     });
   });
@@ -90,7 +90,7 @@ describe('SyncplaySection', () => {
     expect(onUpdateUser).not.toHaveBeenCalled();
 
     fireEvent.pointerUp(slider, { clientX: 82, pointerType: 'mouse' });
-    expect(onUpdateUser).toHaveBeenCalledExactlyOnceWith('u-1', { chatSoundVolume: 82 });
+    expect(onUpdateUser).toHaveBeenCalledExactlyOnceWith({ chatSoundVolume: 82 });
   });
 });
 
