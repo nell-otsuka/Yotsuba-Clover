@@ -186,17 +186,21 @@ function registerPlaybackProgressRoute(
     }
 
     const positionTicks = Math.max(0, Math.floor((Number(positionSec) || 0) * TICKS_PER_SEC));
-    const progressAbort = createRequestAbort(res, PROGRESS_SAVE_TIMEOUT_MS);
+    // Leaving the page is what sends a stop, so nobody waits for its answer and it still counts
+    const progressAbort = stopped
+      ? { signal: AbortSignal.timeout(PROGRESS_SAVE_TIMEOUT_MS), cleanup: () => undefined }
+      : createRequestAbort(res, PROGRESS_SAVE_TIMEOUT_MS);
     try {
       const upstream = await postPlaybackProgress(
         deps.jellyfin,
         session.jellyfinToken,
         { itemId, mediaSourceId, positionTicks, isPaused: Boolean(isPaused), stopped: Boolean(stopped) },
         progressAbort.signal
+      ).finally(() =>
+        stopped
+          ? tracker.stopForItem(playSessionKey(session.sessionId), session.jellyfinToken, itemId)
+          : undefined
       );
-      if (stopped) {
-        await tracker.stopForItem(playSessionKey(session.sessionId), session.jellyfinToken, itemId);
-      }
       if (!upstream.ok) {
         res.status(502).json({ error: `Jellyfin did not save the position (${upstream.status})` });
         return;
@@ -262,6 +266,7 @@ function registerHlsProxyRoute(
       else if (upstream.body) await pipeWebBody(upstream.body, res);
       else res.end();
     } catch {
+      if (startedPlaySessionId) tracker.clearIfMatches(sessionKey, startedPlaySessionId);
       if (!res.headersSent) res.status(502).end();
       else res.destroy();
     } finally {

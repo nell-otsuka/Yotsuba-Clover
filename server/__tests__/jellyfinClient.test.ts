@@ -384,6 +384,21 @@ describe('JellyfinClient hardening', () => {
     await expect(client.getSeriesEpisodes('u1', 'tok', 's-1')).rejects.toBeInstanceOf(JellyfinError);
   });
 
+  it('ends the download when the sound is not read to the end', async () => {
+    const cancel = vi.fn();
+    const sound = new ReadableStream<Uint8Array>({
+      pull: (controller) => controller.enqueue(new Uint8Array(4)),
+      cancel,
+    });
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(sound));
+    const client = new JellyfinClient('http://127.0.0.1:8096');
+    for await (const chunk of await client.openSpeechAudio('key', 'm1', 's1', 16_000)) {
+      expect(chunk).toHaveLength(4);
+      break;
+    }
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
   it('resolveWatchThresholds ensures cold keys and falls back to user token', async () => {
     const custom = { minResumePct: 2, maxResumePct: 85, minResumeDurationSeconds: 60 };
     const getPlaybackThresholds = vi.fn(async () => custom);
