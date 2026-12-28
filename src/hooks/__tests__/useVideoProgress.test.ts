@@ -179,4 +179,28 @@ describe('useVideoProgress', () => {
     view.rerender();
     expect(view.result.current.refs.initialSeekSecRef.current).toBe(0);
   });
+
+  it('does not flush position 0 on unmount or pagehide after a save: false seek before playback starts', () => {
+    const { options, view, event } = setup();
+    event({ readyState: 4 });
+    options.seekRequest = { sec: 0, nonce: 1, save: false };
+    view.rerender();
+
+    window.dispatchEvent(new Event('pagehide'));
+    view.unmount();
+
+    expect(options.saveProgress).not.toHaveBeenCalled();
+  });
+
+  it('clears loading state when playbackInfo transitions to null while mounted', () => {
+    const onLoadingChange = vi.fn();
+    const { options, view } = setup({ onLoadingChange });
+    act(() => view.result.current.handlers.onWaiting());
+    expect(onLoadingChange).toHaveBeenCalledWith(true);
+
+    options.playbackInfo = null;
+    view.rerender();
+
+    expect(onLoadingChange).toHaveBeenCalledWith(false);
+  });
 });

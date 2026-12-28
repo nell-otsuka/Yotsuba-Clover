@@ -43,6 +43,7 @@ impl From<MpvError> for String {
 
 struct ChildProcess {
     child: Mutex<Child>,
+    generation: AtomicU64,
     #[cfg(unix)]
     socket_path: PathBuf,
 }
@@ -55,6 +56,14 @@ impl Drop for ChildProcess {
 }
 
 impl ChildProcess {
+    fn generation(&self) -> u64 {
+        self.generation.load(Ordering::SeqCst)
+    }
+
+    fn set_generation(&self, generation: u64) {
+        self.generation.fetch_max(generation, Ordering::SeqCst);
+    }
+
     fn try_wait_alive(&self) -> bool {
         matches!(
             self.child
@@ -198,6 +207,36 @@ impl ScreenState {
             None
         }
     }
+
+    fn close_up_to(&self, close_gen: u64) {
+        match self.screen.try_lock() {
+            Ok(mut guard) => {
+                if let Some(mut open) = take_screen_up_to(&mut guard, close_gen) {
+                    clear_matching_child(&self.active_child, &open.process);
+                    let process = Arc::clone(&open.process);
+                    // Quitting lets MPV save what the viewer's settings ask for
+                    let quit_failed = open.request(json!(["quit"])).is_err();
+                    drop(open);
+                    if quit_failed {
+                        process.kill_and_wait();
+                    } else {
+                        std::thread::spawn(move || {
+                            process.wait_reap();
+                        });
+                    }
+                } else if let Some(proc) = take_child_up_to(&self.active_child, close_gen) {
+                    proc.kill_and_wait();
+                }
+            }
+            Err(TryLockError::WouldBlock) | Err(TryLockError::Poisoned(_)) => {
+                // An IPC call is currently in flight or hung; kill the child immediately so
+                // the blocked pipe unblocks and cleans up its worker thread.
+                if let Some(proc) = take_child_up_to(&self.active_child, close_gen) {
+                    proc.kill_and_wait();
+                }
+            }
+        }
+    }
 }
 
 #[derive(Default)]
@@ -216,6 +255,32 @@ fn clear_matching_child(
     let mut active = slot.lock().unwrap_or_else(|e| e.into_inner());
     if active.as_ref().is_some_and(|cur| Arc::ptr_eq(cur, target)) {
         *active = None;
+    }
+}
+
+fn take_screen_up_to(slot: &mut Option<Screen>, close_gen: u64) -> Option<Screen> {
+    if slot
+        .as_ref()
+        .is_some_and(|open| open.process.generation() <= close_gen)
+    {
+        slot.take()
+    } else {
+        None
+    }
+}
+
+fn take_child_up_to(
+    slot: &Mutex<Option<Arc<ChildProcess>>>,
+    close_gen: u64,
+) -> Option<Arc<ChildProcess>> {
+    let mut active = slot.lock().unwrap_or_else(|e| e.into_inner());
+    if active
+        .as_ref()
+        .is_some_and(|cur| cur.generation() <= close_gen)
+    {
+        active.take()
+    } else {
+        None
     }
 }
 
@@ -386,6 +451,7 @@ fn start(
 
     let process = Arc::new(ChildProcess {
         child: Mutex::new(child),
+        generation: AtomicU64::new(generation),
         #[cfg(unix)]
         socket_path: PathBuf::from(&pipe),
     });
@@ -496,6 +562,7 @@ pub async fn mpv_open(
             }
         }
         if let Some(open) = guard.as_mut() {
+            open.process.set_generation(generation);
             let reuse_result = (|| -> Result<(), MpvError> {
                 for (name, value) in reuse_properties(&request, &subtitles) {
                     open.set(name, value)?;
@@ -656,45 +723,9 @@ pub async fn mpv_show_text(screen: State<'_, MpvScreen>, text: String) -> Result
 #[tauri::command]
 pub async fn mpv_close(screen: State<'_, MpvScreen>) -> Result<(), String> {
     let slot = screen.shared();
-    slot.open_generation.fetch_add(1, Ordering::SeqCst);
+    let close_gen = slot.open_generation.fetch_add(1, Ordering::SeqCst);
     tauri::async_runtime::spawn_blocking(move || {
-        match slot.screen.try_lock() {
-            Ok(mut guard) => {
-                if let Some(mut open) = guard.take() {
-                    clear_matching_child(&slot.active_child, &open.process);
-                    let process = Arc::clone(&open.process);
-                    // Quitting lets MPV save what the viewer's settings ask for
-                    let quit_failed = open.request(json!(["quit"])).is_err();
-                    drop(open);
-                    if quit_failed {
-                        process.kill_and_wait();
-                    } else {
-                        std::thread::spawn(move || {
-                            process.wait_reap();
-                        });
-                    }
-                } else if let Some(proc) = slot
-                    .active_child
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .take()
-                {
-                    proc.kill_and_wait();
-                }
-            }
-            Err(TryLockError::WouldBlock) | Err(TryLockError::Poisoned(_)) => {
-                // An IPC call is currently in flight or hung; kill the child immediately so
-                // the blocked pipe unblocks and cleans up its worker thread.
-                if let Some(proc) = slot
-                    .active_child
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .take()
-                {
-                    proc.kill_and_wait();
-                }
-            }
-        }
+        slot.close_up_to(close_gen);
         Ok(())
     })
     .await
@@ -915,5 +946,78 @@ mod tests {
             state.abort_reason(next_gen).as_deref(),
             Some("The app is closing")
         );
+    }
+
+    fn spawn_dummy_child_process(generation: u64) -> Arc<ChildProcess> {
+        #[cfg(windows)]
+        let mut cmd = {
+            let mut c = Command::new("ping");
+            c.args(["-n", "30", "127.0.0.1"]);
+            c
+        };
+        #[cfg(unix)]
+        let mut cmd = {
+            let mut c = Command::new("sleep");
+            c.arg("30");
+            c
+        };
+        let child = cmd
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn dummy child process");
+        Arc::new(ChildProcess {
+            child: Mutex::new(child),
+            generation: AtomicU64::new(generation),
+            #[cfg(unix)]
+            socket_path: std::env::temp_dir().join(format!(
+                "yotsuba-mpv-test-{}-{generation}",
+                std::process::id()
+            )),
+        })
+    }
+
+    #[test]
+    fn stale_close_generation_does_not_kill_newer_process() {
+        let state = ScreenState::default();
+        let process = spawn_dummy_child_process(1);
+        // Simulate reuse bumping generation to 2 after an earlier close incremented open_generation.
+        process.set_generation(2);
+        let pipe = Box::new(ScriptedPipe {
+            responses: std::io::Cursor::new(Vec::new()),
+        }) as Box<dyn Pipe>;
+        *state.active_child.lock().unwrap() = Some(Arc::clone(&process));
+        *state.screen.lock().unwrap() = Some(Screen::from_pipe(Arc::clone(&process), pipe));
+
+        // Stale close_gen (1 < 2) must not touch the open screen or active child.
+        state.close_up_to(1);
+        assert!(state.screen.lock().unwrap().is_some());
+        assert!(state.active_child.lock().unwrap().is_some());
+        assert!(process.try_wait_alive());
+
+        // Stale close_gen while screen lock is held (WouldBlock path) must not kill active_child.
+        {
+            let _guard = state.screen.lock().unwrap();
+            state.close_up_to(1);
+            assert!(state.active_child.lock().unwrap().is_some());
+            assert!(process.try_wait_alive());
+        }
+
+        // Matching close_gen (2 <= 2) closes and kills the process.
+        state.close_up_to(2);
+        assert!(state.screen.lock().unwrap().is_none());
+        assert!(state.active_child.lock().unwrap().is_none());
+        assert!(!process.try_wait_alive());
+
+        // Matching close_gen under WouldBlock (2 <= 3) kills active_child immediately.
+        let process2 = spawn_dummy_child_process(2);
+        *state.active_child.lock().unwrap() = Some(Arc::clone(&process2));
+        {
+            let _guard = state.screen.lock().unwrap();
+            state.close_up_to(3);
+            assert!(state.active_child.lock().unwrap().is_none());
+            assert!(!process2.try_wait_alive());
+        }
     }
 }

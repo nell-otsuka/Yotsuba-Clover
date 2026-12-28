@@ -162,40 +162,89 @@ export function mapCatalogEntry(entry: CatalogMediaEntry, artwork?: ArtworkStore
   };
 }
 
+const VALID_CATEGORIES = new Set<CategoryTab>(['anime', 'movies', 'tv']);
+const VALID_FORMATS = new Set<CatalogMediaEntry['format']>([
+  'anime-series',
+  'anime-movie',
+  'movie',
+  'tv',
+]);
+
+function isCategory(value: unknown): value is CategoryTab {
+  return typeof value === 'string' && VALID_CATEGORIES.has(value as CategoryTab);
+}
+
+function isCatalogFormat(value: unknown): value is CatalogMediaEntry['format'] {
+  return typeof value === 'string' && VALID_FORMATS.has(value as CatalogMediaEntry['format']);
+}
+
+function readTrimmedString(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function readString(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+function readOptionalString(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
+function readNumber(value: unknown): number {
+  const num = Number(value ?? 0);
+  return Number.isFinite(num) ? num : 0;
+}
+
+function readOptionalNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+function readStringList(value: unknown): string[] | undefined {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string')
+    : undefined;
+}
+
 function normalizeCatalogInput(
   body: Partial<CatalogMediaEntry> & Required<Pick<CatalogMediaEntry, 'id' | 'title' | 'category' | 'format'>>
 ) {
   const isMovie = body.format === 'movie' || body.format === 'anime-movie';
-  const releaseDate = (body.releaseDate || '').trim().slice(0, 10);
-  const poster = body.poster ?? '';
+  const releaseDate = readTrimmedString(body.releaseDate).slice(0, 10);
+  const poster = readString(body.poster);
   return {
     id: body.id,
-    tmdbId: Number(body.tmdbId || 0),
+    tmdbId: readNumber(body.tmdbId),
     category: body.category,
     format: body.format,
     title: body.title,
-    originalTitle: body.originalTitle,
-    year: body.year || releaseDate.slice(0, 4),
+    originalTitle: readOptionalString(body.originalTitle),
+    year: readString(body.year) || releaseDate.slice(0, 4),
     releaseDate,
-    rating: Number(body.rating || 0),
+    rating: readNumber(body.rating),
     poster,
-    backdrop: body.backdrop || poster,
-    overview: body.overview ?? '',
-    genres: Array.isArray(body.genres) ? body.genres : [],
-    runtimeMin: Number(body.runtimeMin || 0),
-    episodesCount: body.episodesCount,
-    seasonsCount: body.seasonsCount,
-    releaseStatus: resolveReleaseStatus(body.releaseStatus, releaseDate, isMovie ? 'movie' : 'tv'),
-    studio: body.studio ?? '',
-    studios: Array.isArray(body.studios) ? body.studios : undefined,
+    backdrop: readString(body.backdrop) || poster,
+    overview: readString(body.overview),
+    genres: readStringList(body.genres) ?? [],
+    runtimeMin: readNumber(body.runtimeMin),
+    episodesCount: readOptionalNumber(body.episodesCount),
+    seasonsCount: readOptionalNumber(body.seasonsCount),
+    releaseStatus: resolveReleaseStatus(
+      readOptionalString(body.releaseStatus),
+      releaseDate,
+      isMovie ? 'movie' : 'tv'
+    ),
+    studio: readString(body.studio),
+    studios: readStringList(body.studios),
   };
 }
 
 /** A title for the list in the form it is saved, or null when it is none. */
 export function readCatalogInput(body: Partial<CatalogMediaEntry> | undefined) {
-  if (!body?.id || !body.title || !body.category || !body.format) return null;
-  const { id, title, category, format } = body;
-  return normalizeCatalogInput({ ...body, id, title, category, format });
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
+  const id = readTrimmedString(body.id);
+  const title = readTrimmedString(body.title);
+  if (!id || !title || !isCategory(body.category) || !isCatalogFormat(body.format)) return null;
+  return normalizeCatalogInput({ ...body, id, title, category: body.category, format: body.format });
 }
 
 /** Validates and upserts a Not Installed entry into the shared catalog. */
