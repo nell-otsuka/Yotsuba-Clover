@@ -23,7 +23,7 @@ import type { ReleasePick } from '../utils/releaseChoices';
 import type { AppDataState } from './useAppData';
 import type { AppModalsState } from './useAppModals';
 import type { AppWatchActions } from './useAppWatchActions';
-import type { ArtworkUpdatedPayload } from './useArtworkPickerState';
+import type { ArtworkUpdatedPayload } from './useArtworkPicker';
 import type { NotifyFn } from './useToasts';
 
 function buildConfirmActions(data: AppDataState, modals: AppModalsState) {
@@ -157,7 +157,7 @@ interface UseAppItemActionsArgs {
 }
 
 /** Handles release picking, download actions, confirmation prompts, and artwork updates. */
-export function useAppItemActions({ data, modals, watch, notify }: UseAppItemActionsArgs) {
+export function buildAppItemActions({ data, modals, watch, notify }: UseAppItemActionsArgs) {
   const confirms = buildConfirmActions(data, modals);
   const releases = buildReleaseActions(data, modals, watch);
 

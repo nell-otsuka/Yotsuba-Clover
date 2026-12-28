@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { usePresence } from '../../hooks/usePresence';
+import { useLatchedPresence } from '../../hooks/usePresence';
 import { Z_CLASS } from '../ui/overlayClasses';
 import { ModalShell } from './ModalShell';
 
@@ -18,11 +18,8 @@ interface ConfirmDialogProps {
 }
 
 export function ConfirmDialog({ request, onClose }: ConfirmDialogProps) {
-  const lastRequestRef = useRef(request);
-  if (request) lastRequestRef.current = request;
   const cancelRef = useRef<HTMLButtonElement>(null);
-  const { mounted, closing } = usePresence(Boolean(request), 140);
-  const shown = request ?? lastRequestRef.current;
+  const { shown, mounted, closing } = useLatchedPresence(request, 140);
 
   if (!shown) return null;
 

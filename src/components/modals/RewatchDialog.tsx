@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import type { AniListMatchQuery } from '../../api/anilistApi';
 import { useAniListSync } from '../../hooks/useAniListSync';
-import { usePresence } from '../../hooks/usePresence';
+import { useLatchedPresence } from '../../hooks/usePresence';
 import type { NotifyFn } from '../../hooks/useToasts';
 import type { MediaItem } from '../../types';
 import { buildAniListQuery } from '../../utils/anilist';
@@ -59,10 +59,7 @@ export function RewatchDialog({
   onNotify,
   onClose,
 }: RewatchDialogProps) {
-  const { mounted, closing } = usePresence(Boolean(request), 140);
-  const lastRequestRef = useRef(request);
-  if (request) lastRequestRef.current = request;
-  const shown = request ?? lastRequestRef.current;
+  const { shown, mounted, closing } = useLatchedPresence(request, 140);
   const [choice, setChoice] = useState(ALL);
   const startRef = useRef<HTMLButtonElement>(null);
 

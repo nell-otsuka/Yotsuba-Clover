@@ -3,9 +3,43 @@ import { X } from 'lucide-react';
 import type { MediaItem } from '../../types';
 import { CLOSE_BUTTON_CLASS } from '../ui/buttonClasses';
 import { MediaImage } from '../ui/MediaImage';
+import { ModalShell } from './ModalShell';
 
-export const PICKER_MODAL_PANEL_CLASS =
-  'flex h-full w-full max-w-3xl flex-col overflow-hidden border-white/15 bg-surface-elevated shadow-2xl sm:h-[min(88dvh,780px)] sm:rounded-2xl sm:border';
+interface MediaPickerModalProps {
+  mounted: boolean;
+  closing: boolean;
+  /** The `titleId` of its header. */
+  titleId: string;
+  /** For pictures, which need more room than a list. */
+  wide?: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}
+
+/** The window of everything that is picked or managed for a title. Fills the screen on phones. */
+export function MediaPickerModal({
+  mounted,
+  closing,
+  titleId,
+  wide = false,
+  onClose,
+  children,
+}: MediaPickerModalProps) {
+  return (
+    <ModalShell
+      mounted={mounted}
+      closing={closing}
+      onClose={onClose}
+      variant="fullscreen"
+      ariaIds={{ labelledBy: titleId }}
+      panelClassName={`flex h-full w-full flex-col overflow-hidden border-white/15 bg-surface-elevated shadow-2xl sm:rounded-2xl sm:border ${
+        wide ? 'max-w-4xl sm:h-[min(88dvh,800px)]' : 'max-w-3xl sm:h-[min(88dvh,780px)]'
+      }`}
+    >
+      {children}
+    </ModalShell>
+  );
+}
 
 interface MediaPickerHeaderProps {
   item: Pick<MediaItem, 'title' | 'poster'>;
@@ -14,11 +48,13 @@ interface MediaPickerHeaderProps {
   desktopControls?: ReactNode;
   mobileAction?: ReactNode;
   mobileControls?: ReactNode;
+  /** Without the line and the room below, for content that starts right there. */
+  flush?: boolean;
   onClose: () => void;
   children?: ReactNode;
 }
 
-/** Shared header layout for full-height media picker and manager modals. */
+/** The title, its poster and the controls at the top of a `MediaPickerModal`. */
 export function MediaPickerHeader({
   item,
   titleId,
@@ -26,11 +62,14 @@ export function MediaPickerHeader({
   desktopControls,
   mobileAction,
   mobileControls,
+  flush = false,
   onClose,
   children,
 }: MediaPickerHeaderProps) {
   return (
-    <header className="border-b border-white/[0.08] px-4 py-3.5 sm:px-5">
+    <header
+      className={`px-4 pt-3.5 sm:px-5 ${flush ? '' : 'border-b border-white/[0.08] pb-3.5'}`}
+    >
       <div className="flex items-center gap-3">
         <MediaImage
           src={item.poster}

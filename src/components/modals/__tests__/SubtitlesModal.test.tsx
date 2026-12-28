@@ -80,7 +80,7 @@ vi.mock('react', async () => {
 });
 
 vi.mock('../../../hooks/usePresence', () => ({
-  usePresence: (open: boolean) => ({ mounted: open, closing: false }),
+  useLatchedPresence: <T,>(shown: T) => ({ shown, mounted: true, closing: false }),
 }));
 
 vi.mock('../../../api/subtitlesApi', () => ({

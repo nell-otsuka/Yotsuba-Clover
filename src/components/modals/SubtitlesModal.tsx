@@ -1,10 +1,10 @@
 import { useFeatures } from '../../hooks/useFeatures';
+import { useLatchedPresence } from '../../hooks/usePresence';
 import { useSubtitlesModalState } from '../../hooks/useSubtitlesModalState';
 import type { SubtitlesModalRequestData } from '../../hooks/useSubtitlesModalState';
 import type { MediaItem } from '../../types';
 import type { ConfirmRequest } from './ConfirmDialog';
-import { MediaPickerHeader } from './MediaPickerModalFrame';
-import { PickerRequestModal, useStickyModalRequest } from './PickerRequestModal';
+import { MediaPickerHeader, MediaPickerModal } from './MediaPickerModal';
 import {
   renderAvailableSubtitlesSection,
   renderSeriesSubtitlesSection,
@@ -34,16 +34,16 @@ export function SubtitlesModal({
   onAskConfirm,
   onFailed,
 }: SubtitlesModalProps) {
-  const { shown, mounted, closing } = useStickyModalRequest(request);
+  const { shown, mounted, closing } = useLatchedPresence(request, 140);
   if (!shown) return null;
   const managerKey = `${shown.item.id}:${shown.season ?? ''}:${shown.episode ?? ''}`;
 
   return (
-    <PickerRequestModal
+    <MediaPickerModal
       mounted={mounted}
       closing={closing}
       onClose={onClose}
-      ariaLabelledBy="subtitles-modal-title"
+      titleId="subtitles-modal-title"
     >
       <SubtitlesManager
         key={managerKey}
@@ -53,7 +53,7 @@ export function SubtitlesModal({
         onAskConfirm={onAskConfirm}
         onFailed={onFailed}
       />
-    </PickerRequestModal>
+    </MediaPickerModal>
   );
 }
 
