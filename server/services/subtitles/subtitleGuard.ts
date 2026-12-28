@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type { SubtitleFitStatus, SubtitleFitStore } from '../../store/subtitleFitStore.js';
-import { subtitleTrackKey } from '../../store/subtitleVisibilityStore.js';
+import { externalTrackKey, subtitleTrackKey } from '../../store/subtitleVisibilityStore.js';
 import { sleep } from '../../utils/sleep.js';
 import type { BazarrClient, SubtitleFile } from '../bazarrClient.js';
 import type { JellyfinClient, JellyfinItemDto } from '../jellyfinClient.js';
@@ -26,10 +26,6 @@ interface SubtitleGuardDeps {
   pollMs?: number;
   /** False when an admin turned the check off. */
   isOn?: () => boolean;
-}
-
-export function subtitleFileKey(file: Pick<SubtitleFile, 'path'>): string {
-  return `ext:${path.posix.basename(file.path.replace(/\\/g, '/')).toLowerCase()}`;
 }
 
 function videoStem(filePath: string): string {
@@ -168,7 +164,7 @@ export class SubtitleGuard {
       if (result.status === 'fits') status = 'fixed';
       else if (result.status !== 'fixable') status = result.status;
     }
-    this.deps.fits.set(itemId, subtitleFileKey(file), {
+    this.deps.fits.set(itemId, externalTrackKey(file.path), {
       status,
       language: file.code2,
       path: current.path,
@@ -200,7 +196,7 @@ export class SubtitleGuard {
       const item = await this.deps.jellyfin.getVideo(this.key, itemId);
       const stream = item?.MediaSources?.[0]?.MediaStreams?.find(
         (s) =>
-          s.Type === 'Subtitle' && s.IsExternal && subtitleTrackKey(s) === subtitleFileKey(file)
+          s.Type === 'Subtitle' && s.IsExternal && subtitleTrackKey(s) === externalTrackKey(file.path)
       );
       if (item && stream) return { item, index: stream.Index };
       if (Date.now() > deadline) throw new Error('Jellyfin does not list the subtitle');

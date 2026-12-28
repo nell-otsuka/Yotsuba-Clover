@@ -77,16 +77,18 @@ export class SubtitleVisibilityStore {
   }
 }
 
+/** The key of a subtitle file: its name, so it stays the same wherever the folder is mounted. */
+export function externalTrackKey(filePath: string): string {
+  return `ext:${path.posix.basename(filePath.replace(/\\/g, '/')).toLowerCase()}`;
+}
+
 /** Stable track identifier: embedded tracks key by MKV stream index; external tracks key by filename. */
 export function subtitleTrackKey(stream: {
   Index: number;
   IsExternal?: boolean;
   Path?: string;
 }): string {
-  if (stream.IsExternal && stream.Path) {
-    const base = path.basename(stream.Path.replace(/\\/g, '/'));
-    if (base) return `ext:${base.toLowerCase()}`;
-  }
+  if (stream.IsExternal && stream.Path) return externalTrackKey(stream.Path);
   return stream.IsExternal ? `ext:${stream.Index}` : `emb:${stream.Index}`;
 }
 

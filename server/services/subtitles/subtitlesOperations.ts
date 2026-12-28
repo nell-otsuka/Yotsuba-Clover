@@ -4,13 +4,12 @@ import type { ArrSource } from '../arrRequest.js';
 import type { BazarrClient, EpisodeNumber } from '../bazarrClient.js';
 import type { ArrTitles } from '../downloads/arrTitles.js';
 import type { JellyfinClient, JellyfinItemDto } from '../jellyfinClient.js';
-import { subtitleFileKey } from './subtitleGuard.js';
 import type { SubtitleGuard } from './subtitleGuard.js';
 import { candidateKey, externalSubtitleKeys } from './subtitleTracks.js';
 import type { MediaFormat } from './subtitleTracks.js';
 import { formatSubtitleLabel } from './trackLabel.js';
 import type { SubtitleFitStore } from '../../store/subtitleFitStore.js';
-import { subtitleTrackKey } from '../../store/subtitleVisibilityStore.js';
+import { externalTrackKey, subtitleTrackKey } from '../../store/subtitleVisibilityStore.js';
 import type { SubtitleVisibilityStore } from '../../store/subtitleVisibilityStore.js';
 
 export interface SubtitlesOpsDeps {
@@ -251,7 +250,7 @@ async function verifyDownloadedSubtitle(
   if (fit !== 'wrong') return;
 
   deps.subtitleFits?.reject(input.jellyfinItemId, candidateKey(input.provider, input.releaseInfo));
-  const before = beforeTexts.get(subtitleFileKey(file));
+  const before = beforeTexts.get(externalTrackKey(file.path));
   if (before) await deps.bazarr.restoreSubtitleFile(file, before);
   else await deps.bazarr.deleteSubtitleFile(file);
   await deps.jellyfin.refreshItem(session.jellyfinToken, input.jellyfinItemId);
@@ -311,17 +310,14 @@ export async function deleteExternalSubtitle(
     path: input.path,
   });
   if (!input.jellyfinItemId) return;
-  const fileBase = fileBasename(input.path);
-  if (fileBase) deps.subtitleVisibility.setHidden(input.jellyfinItemId, `ext:${fileBase}`, false);
+  const targetKey = externalTrackKey(input.path);
+  deps.subtitleVisibility.setHidden(input.jellyfinItemId, targetKey, false);
   await deps.jellyfin.refreshItem(session.jellyfinToken, input.jellyfinItemId);
-  if (fileBase) {
-    const targetKey = `ext:${fileBase}`;
-    await waitForSubtitleTrackChange(
-      deps.jellyfin,
-      session,
-      input.jellyfinItemId,
-      (keys) => !keys.has(targetKey),
-      { pollIntervalMs: deps.pollIntervalMs, maxWaitMs: deps.deleteWaitMs }
-    );
-  }
+  await waitForSubtitleTrackChange(
+    deps.jellyfin,
+    session,
+    input.jellyfinItemId,
+    (keys) => !keys.has(targetKey),
+    { pollIntervalMs: deps.pollIntervalMs, maxWaitMs: deps.deleteWaitMs }
+  );
 }
