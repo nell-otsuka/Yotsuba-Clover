@@ -47,7 +47,9 @@ export async function device(kind, base, out) {
     await sleep(200);
     try {
       port = fs.readFileSync(dir + '/DevToolsActivePort', 'utf8').split('\n')[0];
-    } catch {}
+    } catch {
+      // Wait for Chrome to write DevToolsActivePort
+    }
   }
   let t;
   for (let i = 0; i < 40 && !t; i++) {
@@ -55,7 +57,9 @@ export async function device(kind, base, out) {
       t = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(
         (x) => x.type === 'page'
       );
-    } catch {}
+    } catch {
+      // Wait for DevTools target list to become ready
+    }
     if (!t) await sleep(200);
   }
   const ws = new WebSocket(t.webSocketDebuggerUrl);

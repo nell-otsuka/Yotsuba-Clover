@@ -1,34 +1,8 @@
 import type { ServiceId } from '../api/settingsApi';
-import { lazyView } from '../components/ui/lazyView';
 import type { AppController } from '../hooks/useAppController';
 import type { Download, MediaItem, UserAccount } from '../types';
 import type { AppRoute } from '../utils/routes';
-
-export const WatchView = lazyView(() =>
-  import('../features/watch/WatchView').then((m) => m.WatchView)
-);
-export const SettingsView = lazyView(() =>
-  import('../features/settings/SettingsView').then((m) => m.SettingsView)
-);
-const DiscoverView = lazyView(() =>
-  import('../features/discover/DiscoverView').then((m) => m.DiscoverView)
-);
-const DownloadsView = lazyView(() =>
-  import('../features/downloads/DownloadsView').then((m) => m.DownloadsView)
-);
-const StorageSection = lazyView(() =>
-  import('../features/system/StorageSection').then((m) => m.StorageSection)
-);
-const SystemView = lazyView(() =>
-  import('../features/system/SystemView').then((m) => m.SystemView)
-);
-
-export function preloadAppViews(canViewAdmin: boolean) {
-  const views = canViewAdmin
-    ? [WatchView, SettingsView, DiscoverView, DownloadsView, SystemView, StorageSection]
-    : [WatchView, SettingsView];
-  void Promise.allSettled(views.map((view) => view.preload()));
-}
+import { DiscoverView, DownloadsView, StorageSection, SystemView } from './appLazyViews';
 
 function renderDiscoverRoute(
   ctrl: AppController,
@@ -132,10 +106,16 @@ function renderSystemRoute(
   );
 }
 
+interface AdminViewsProps {
+  controller: AppController;
+  currentUser: UserAccount;
+  route: AppRoute;
+}
+
 /** Renders admin-only routed views (Discover, Downloads, System). */
-export function renderAdminViews(ctrl: AppController, currentUser: UserAccount, route: AppRoute) {
-  if (route.kind === 'discover') return renderDiscoverRoute(ctrl, currentUser, route);
-  if (route.kind === 'downloads') return renderDownloadsRoute(ctrl);
-  if (route.kind === 'system') return renderSystemRoute(ctrl, route);
+export function AdminViews({ controller, currentUser, route }: AdminViewsProps) {
+  if (route.kind === 'discover') return renderDiscoverRoute(controller, currentUser, route);
+  if (route.kind === 'downloads') return renderDownloadsRoute(controller);
+  if (route.kind === 'system') return renderSystemRoute(controller, route);
   return null;
 }

@@ -8,11 +8,30 @@ import { usePresence } from '../../hooks/usePresence';
 import { useFeatures } from '../../hooks/useFeatures';
 import type { MediaItem } from '../../types';
 import { filterAndSortLibrary, NO_FILTERS, withLibraryTitles } from '../../utils/mediaFilters';
-import {
-  DiscoverSearchSkeleton,
-  renderCommandPaletteMatch,
-} from './commandPaletteHelpers';
+import { renderCommandPaletteMatch } from './commandPaletteHelpers';
 import { ModalShell } from './ModalShell';
+
+function DiscoverSearchSkeleton() {
+  return (
+    <div aria-label="Searching Discover" className="flex flex-col gap-1">
+      <div
+        role="presentation"
+        className="px-2.5 pb-0.5 pt-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 first:pt-0"
+      >
+        Discover
+      </div>
+      {[0, 1, 2].map((row) => (
+        <div key={row} className="flex animate-pulse items-center gap-3 px-2.5 py-2">
+          <div className="h-12 w-8 shrink-0 rounded-md bg-white/[0.06]" />
+          <div className="flex flex-1 flex-col gap-2">
+            <div className="h-3 w-2/5 rounded bg-white/[0.06]" />
+            <div className="h-2.5 w-1/4 rounded bg-white/[0.06]" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 interface CommandPaletteProps {
   open: boolean;

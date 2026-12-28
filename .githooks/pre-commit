@@ -17,3 +17,9 @@ fi
   echo 'Commit stopped. Use a made-up value, such as 192.0.2.10 or user@example.com.' >&2
   exit 1
 }
+
+eslint_files=$(git diff --cached --name-only --diff-filter=ACMR -- '*.ts' '*.tsx' '*.mjs')
+if [ -n "$eslint_files" ]; then
+  git diff --cached --name-only --diff-filter=ACMR -z -- '*.ts' '*.tsx' '*.mjs' |
+    xargs -0 npx eslint --max-warnings 0 || exit 1
+fi

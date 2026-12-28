@@ -434,4 +434,139 @@ export async function demo(input: any, flag: boolean, list: number[]): Promise<I
     expect(fs.existsSync(path.join(dir, BASELINE_FILENAME))).toBe(false);
     expect(compareWithBaseline(dir, [initial[0]]).added).toHaveLength(1);
   });
+
+  it('closes SoC loopholes for src/app/, UI .ts helpers, pure-UI-hook allowlist, and pass-through API hooks', () => {
+    const dir = createFixture({
+      'src/main.tsx': [
+        "import './app/AppShell';",
+        "import './app/appHelper';",
+        "import './features/home/helper';",
+        "import './components/ui/GoodUi';",
+        "import './components/ui/BadUiNamed';",
+        "import './components/ui/BadUiDefault';",
+        "import './components/ui/BadUiNamespace';",
+        "import './hooks/useAppImporter';",
+        "import './hooks/usePassThrough';",
+        "import './hooks/useRealApiHook';",
+        "import './utils/badAppUtil';",
+      ].join('\n'),
+      'src/api/client.ts': 'export const apiGet = () => 1;\n',
+      'src/app/AppShell.tsx': "import { apiGet } from '../api/client';\nexport function AppShell() { return apiGet(); }\n",
+      'src/app/appHelper.ts': "import { apiGet } from '../api/client';\nexport const appHelper = () => apiGet();\n",
+      'src/features/home/helper.ts': "import { apiGet } from '../../api/client';\nexport const homeHelper = () => apiGet();\n",
+      'src/hooks/useDialogFocus.ts': 'export const useDialogFocus = () => 1;\n',
+      'src/hooks/useCustomDomain.ts': 'export const useCustomDomain = () => 1;\nexport default useCustomDomain;\n',
+      'src/components/ui/GoodUi.tsx': "import { useDialogFocus } from '../../hooks/useDialogFocus';\nexport function GoodUi() { return useDialogFocus(); }\n",
+      'src/components/ui/BadUiNamed.tsx': "import { useCustomDomain } from '../../hooks/useCustomDomain';\nexport function BadUiNamed() { return useCustomDomain(); }\n",
+      'src/components/ui/BadUiDefault.tsx': "import useCustomDomain from '../../hooks/useCustomDomain';\nexport function BadUiDefault() { return useCustomDomain(); }\n",
+      'src/components/ui/BadUiNamespace.tsx': "import * as domainHooks from '../../hooks/useCustomDomain';\nexport function BadUiNamespace() { return domainHooks.useCustomDomain(); }\n",
+      'src/hooks/useAppImporter.ts': "import { appHelper } from '../app/appHelper';\nexport const useAppImporter = () => appHelper();\n",
+      'src/utils/badAppUtil.ts': "import { appHelper } from '../app/appHelper';\nexport const badAppUtil = () => appHelper();\n",
+      'src/hooks/usePassThrough.ts': "import { apiGet } from '../api/client';\nexport const usePassThrough = () => apiGet();\n",
+      'src/hooks/useRealApiHook.ts': [
+        "import { apiGet } from '../api/client';",
+        'declare function useState<T>(v: T): [T, (next: T) => void];',
+        'export function useRealApiHook() { const [v] = useState(0); return v + apiGet(); }',
+      ].join('\n'),
+    });
+
+    const { violations } = analyzeProject(dir);
+    const has = (file, rule) => violations.some((v) => v.file === file && v.rule === rule);
+
+    expect(has('src/app/AppShell.tsx', 'soc/view-no-direct-api')).toBe(true);
+    expect(has('src/app/appHelper.ts', 'soc/view-no-direct-api')).toBe(true);
+    expect(has('src/features/home/helper.ts', 'soc/view-no-direct-api')).toBe(true);
+    expect(has('src/hooks/useAppImporter.ts', 'soc/hooks-no-ui-imports')).toBe(true);
+    expect(has('src/utils/badAppUtil.ts', 'soc/pure-layer-imports')).toBe(true);
+    expect(has('src/components/ui/GoodUi.tsx', 'soc/ui-no-domain-imports')).toBe(false);
+    expect(has('src/components/ui/BadUiNamed.tsx', 'soc/ui-no-domain-imports')).toBe(true);
+    expect(has('src/components/ui/BadUiDefault.tsx', 'soc/ui-no-domain-imports')).toBe(true);
+    expect(has('src/components/ui/BadUiNamespace.tsx', 'soc/ui-no-domain-imports')).toBe(true);
+    expect(has('src/hooks/usePassThrough.ts', 'soc/no-pass-through-api-hook')).toBe(true);
+    expect(has('src/hooks/useRealApiHook.ts', 'soc/no-pass-through-api-hook')).toBe(false);
+  });
+
+  it('catches _rgba shadow classes, inline style hex and zIndex >= 100, and raw CSS rgb/hsl/oklch', () => {
+    const dir = createFixture({
+      'src/main.tsx': "import './utils/tokens';\nimport './features/Styled';\n",
+      'src/utils/tokens.ts': "export const ACCENT_HEX = '#123456';\n",
+      'src/features/Styled.tsx': `
+export function Styled() {
+  return (
+    <div
+      className="shadow-[0_14px_34px_-10px_rgba(0,0,0,0.9)]"
+      style={{ border: '1px solid #ff00aa', zIndex: 120 }}
+    />
+  );
+}
+`,
+      'src/index.css': `
+@theme {
+  --shadow-popover: 0 14px 34px -10px rgba(0, 0, 0, 0.9);
+}
+:root {
+  --surface: rgba(255, 255, 255, 0.05);
+}
+.bad-rgba {
+  background: rgba(10, 20, 30, 0.5);
+  color: oklch(0.7 0.1 200);
+}
+`,
+    });
+
+    const { violations } = analyzeProject(dir);
+    const rulesFor = (file) => violations.filter((v) => v.file === file && v.rule.startsWith('ds/')).map((v) => v.rule);
+
+    expect(rulesFor('src/utils/tokens.ts')).toEqual([]);
+    expect(rulesFor('src/features/Styled.tsx').filter((r) => r === 'ds/no-arbitrary-hex-color')).toHaveLength(2);
+    expect(rulesFor('src/features/Styled.tsx')).toContain('ds/no-arbitrary-z-index');
+    expect(rulesFor('src/index.css').filter((r) => r === 'ds/no-arbitrary-hex-color')).toHaveLength(2);
+  });
+
+  it('hardens double casts, ternary floating promises, timer/listener misused promises, default-export components, and thin routes', () => {
+    const dir = createFixture({
+      'src/main.tsx': "import './hardened';\nimport './DefaultView';\n",
+      'src/hardened.ts': `
+async function work(): Promise<void> {}
+declare const el: { addEventListener: (ev: string, cb: () => void) => void };
+
+export function demo(input: string, flag: boolean) {
+  const a = (input as unknown) as number;
+  const b = input as never as number;
+  const c = <number><unknown>input;
+  flag ? work() : work();
+  flag ? void work() : work();
+  setInterval(async () => { await work(); }, 100);
+  setTimeout(async () => { await work(); }, 100);
+  el.addEventListener('click', async () => { await work(); });
+  return [a, b, c];
+}
+`,
+      'src/DefaultView.tsx': `
+declare function useState(v: number): [number, () => void];
+export default () => {
+  const s1 = useState(0); const s2 = useState(0); const s3 = useState(0);
+  const s4 = useState(0); const s5 = useState(0); const s6 = useState(0);
+  const s7 = useState(0); const s8 = useState(0); const s9 = useState(0);
+  return <div>{[s1, s2, s3, s4, s5, s6, s7, s8, s9].length}</div>;
+};
+`,
+      'server/index.ts': "import './routes/thinCheck';\n",
+      'server/routes/thinCheck.ts': [
+        "import cp from 'node:child_process';",
+        "import http from 'http';",
+        "import https from 'node:https';",
+        'export const thinCheck = () => [cp, http, https];',
+      ].join('\n'),
+    });
+
+    const { violations } = analyzeProject(dir);
+    const rulesFor = (file) => violations.filter((v) => v.file === file).map((v) => v.rule);
+
+    expect(rulesFor('src/hardened.ts').filter((r) => r === 'ts/no-double-cast')).toHaveLength(3);
+    expect(rulesFor('src/hardened.ts').filter((r) => r === 'ts/no-floating-promises')).toHaveLength(3);
+    expect(rulesFor('src/hardened.ts').filter((r) => r === 'ts/no-misused-promises')).toHaveLength(3);
+    expect(rulesFor('src/DefaultView.tsx')).toContain('mod/max-view-hooks');
+    expect(rulesFor('server/routes/thinCheck.ts').filter((r) => r === 'soc/routes-stay-thin')).toHaveLength(3);
+  });
 });

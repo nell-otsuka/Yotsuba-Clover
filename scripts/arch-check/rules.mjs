@@ -87,7 +87,7 @@ export const RULES = {
   },
   'soc/view-no-direct-api': {
     category: 'soc',
-    description: 'TSX components/views and src/App.tsx cannot runtime-import src/api/ directly; move calls into hooks.',
+    description: 'UI files (src/App.tsx, src/app/, src/components/, src/features/) cannot runtime-import src/api/ directly; move calls into hooks.',
   },
   'soc/no-raw-fetch-outside-api': {
     category: 'soc',
@@ -95,15 +95,19 @@ export const RULES = {
   },
   'soc/hooks-no-ui-imports': {
     category: 'soc',
-    description: 'Hooks in src/hooks/ cannot runtime-import components or features.',
+    description: 'Hooks in src/hooks/ cannot runtime-import UI layers (src/app/, src/components/, src/features/).',
+  },
+  'soc/no-pass-through-api-hook': {
+    category: 'soc',
+    description: 'src/hooks/use*.ts files that import src/api/* must call at least one React hook rather than acting as pass-through API wrappers.',
   },
   'soc/pure-layer-imports': {
     category: 'soc',
-    description: 'src/utils/, src/types/, and src/api/ cannot runtime-import react, hooks, components, or features.',
+    description: 'src/utils/, src/types/, and src/api/ cannot runtime-import react, hooks, or UI layers (src/app/, src/components/, src/features/).',
   },
   'soc/routes-stay-thin': {
     category: 'soc',
-    description: 'Server route handlers cannot import node:fs/fs or call fetch() directly.',
+    description: 'Server route handlers cannot import fs/child_process/http/https or call fetch() directly.',
   },
   'soc/server-layer-boundaries': {
     category: 'soc',
@@ -163,15 +167,15 @@ export const RULES = {
   },
   'ts/no-double-cast': {
     category: 'type-safety',
-    description: 'Avoid as unknown as T double casts; narrow types properly with guards.',
+    description: 'Avoid double casts via unknown/never (including parenthesized and angle-bracket assertions); narrow types properly with guards.',
   },
   'ts/no-floating-promises': {
     category: 'type-safety',
-    description: 'Handle every Promise (await, void, .catch, or 2-arg .then), including logical expressions.',
+    description: 'Handle every Promise (await, void, .catch, or 2-arg .then), including logical and ternary expressions.',
   },
   'ts/no-misused-promises': {
     category: 'type-safety',
-    description: 'Avoid always-Promise boolean conditions and async callbacks passed to .forEach().',
+    description: 'Avoid always-Promise boolean conditions and async callbacks passed to .forEach(), setInterval(), setTimeout(), or addEventListener().',
   },
   'ts/no-silent-empty-catch': {
     category: 'type-safety',
@@ -205,18 +209,26 @@ export const FILE_LEVEL_RULES = new Set([
   'dead/no-orphan-files',
   'dup/no-copy-paste-blocks',
   'soc/no-circular-deps',
+  'soc/no-pass-through-api-hook',
 ]);
 
-export const DOMAIN_HOOK_NAMES = new Set([
-  'useLibrary',
-  'useAccounts',
-  'useDownloads',
-  'useSyncplay',
-  'usePlayer',
-  'useRouter',
-  'useReleaseSearch',
-  'useSystemState',
-  'useAniListSync',
+export const PURE_UI_HOOK_FILES = new Set([
+  'src/hooks/useBackToClose.ts',
+  'src/hooks/useClickOutside.ts',
+  'src/hooks/useDialogFocus.ts',
+  'src/hooks/useDragScroll.ts',
+  'src/hooks/useEscapeKey.ts',
+  'src/hooks/useFeatures.ts',
+  'src/hooks/useFullscreenContainer.ts',
+  'src/hooks/useIsOpen.ts',
+  'src/hooks/useMediaQuery.ts',
+  'src/hooks/usePresence.ts',
+  'src/hooks/useScrollEdges.ts',
+  'src/hooks/useScrollLock.ts',
+  'src/hooks/useSelectMenu.ts',
+  'src/hooks/useStableObject.ts',
+  'src/hooks/useSwipeToClose.ts',
+  'src/hooks/useSwipeToOpen.ts',
 ]);
 
 export const STATEFUL_HOOK_NAMES = new Set([

@@ -123,7 +123,7 @@ export function useLibrary({
   const itemsRef = useRef(items);
   itemsRef.current = items;
   const refs = useLibraryRefsAndTimers(userId, onItemMutated, onRefreshSystem);
-  const { scheduleTimer, libraryReqRef, scheduleReqRef, watchGuardRef, libraryRetryRef, loadedAtRef } = refs;
+  const { scheduleTimer, libraryReqRef, scheduleReqRef, watchGuardRef, libraryRetryRef, loadedAtRef, onItemMutatedRef } = refs;
 
   const patchItem = useCallback((item: MediaItem, patch: Partial<MediaItem>) => {
     const mediaType = mediaTypeOf(item.format);
@@ -135,8 +135,8 @@ export function useLibrary({
           : m
       )
     );
-    refs.onItemMutatedRef.current?.({ id: item.id, tmdbId: item.tmdbId, mediaType }, patch);
-  }, []);
+    onItemMutatedRef.current?.({ id: item.id, tmdbId: item.tmdbId, mediaType }, patch);
+  }, [onItemMutatedRef]);
 
   const refreshLibraryRef = useRef<() => Promise<unknown>>(async () => null);
   const refreshLibrary = useCallback(async (): Promise<MediaItem[] | null> => {
@@ -144,12 +144,12 @@ export function useLibrary({
       userId, libraryReqRef, watchGuardRef, libraryRetryRef, loadedAtRef,
       refreshLibraryRef, setItems, setSchedule, setLibraryLoaded, notify, scheduleTimer,
     });
-  }, [userId, notify, scheduleTimer]);
+  }, [userId, notify, scheduleTimer, libraryReqRef, watchGuardRef, libraryRetryRef, loadedAtRef]);
   refreshLibraryRef.current = refreshLibrary;
 
   const refreshSchedule = useCallback(async () => {
     return fetchAndApplySchedule(userId, scheduleReqRef, setSchedule, setScheduleState);
-  }, [userId]);
+  }, [userId, scheduleReqRef]);
 
   useLibraryRefreshEffects({ userId, items, loadedAtRef, refreshLibrary, refreshSchedule });
   const loadItemDetail = useLibraryItemDetail({

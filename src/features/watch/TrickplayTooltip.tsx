@@ -33,7 +33,7 @@ export function TrickplayTooltip({
   return (
     <div className="flex flex-col items-center gap-1.5">
       <div
-        className="overflow-hidden rounded-lg border border-white/20 bg-black shadow-[0_14px_34px_-8px_rgba(0,0,0,0.95)]"
+        className="overflow-hidden rounded-lg border border-white/20 bg-black shadow-tooltip"
         style={{
           width: `${PREVIEW_WIDTH_PX}px`,
           height: `${displayH}px`,

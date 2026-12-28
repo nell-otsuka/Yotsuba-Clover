@@ -2,15 +2,13 @@ import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import type { FoundService, ServiceId } from '../../api/settingsApi';
 import type { Services } from '../../hooks/useServices';
-import { SERVICE_INFO } from './serviceInfo';
+import { SERVICE_INFO, withoutScheme } from './serviceInfo';
 
 export const SERVICE_LIST_CLASS =
   'flex flex-col divide-y divide-white/[0.06] rounded-xl border border-white/[0.07] bg-white/[0.02]';
 
 const BUTTON_CLASS =
   'inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white disabled:opacity-50';
-
-export const withoutScheme = (address: string) => address.replace(/^https?:\/\//, '');
 
 interface FoundServicesProps {
   found: FoundService[] | null;

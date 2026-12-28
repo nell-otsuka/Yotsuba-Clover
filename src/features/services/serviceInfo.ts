@@ -115,3 +115,5 @@ export const SERVICE_INFO: Record<ServiceId, ServiceInfo> = {
 };
 
 export const SERVICE_ORDER = Object.keys(SERVICE_INFO) as ServiceId[];
+
+export const withoutScheme = (address: string) => address.replace(/^https?:\/\//, '');

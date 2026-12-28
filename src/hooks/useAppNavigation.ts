@@ -188,9 +188,10 @@ export function useAppNavigation({
   );
   useScrollRestoration(Boolean(data.accounts.currentUser), route, readyForScroll, consumePendingScroll);
 
+  const { setMobileNavOpen } = modals;
   useEffect(() => {
-    modals.setMobileNavOpen(false);
-  }, [route.kind, modals.setMobileNavOpen]);
+    setMobileNavOpen(false);
+  }, [route.kind, setMobileNavOpen]);
 
   const leaveTitle = useCallback(() => {
     if (route.kind === 'title' && route.season !== undefined) {

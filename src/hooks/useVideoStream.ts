@@ -145,7 +145,18 @@ function useStreamAttachment(
 }
 
 export function useVideoStream(options: UseVideoStreamOptions) {
-  const { playbackInfo, loadingStream, isPlaying, touch, buffering, selectedAudioIndex, quality, selectedSubtitle } = options;
+  const {
+    playbackInfo,
+    loadingStream,
+    isPlaying,
+    touch,
+    buffering,
+    selectedAudioIndex,
+    quality,
+    selectedSubtitle,
+    onFailedChange,
+    onSpinnerChange,
+  } = options;
   // Kept with the file they are about, so the next one starts without them
   const sourceKey = `${playbackInfo?.itemId}:${playbackInfo?.mediaSourceId}`;
   const [forcedHlsKey, setForcedHlsKey] = useState<string | null>(null);
@@ -183,8 +194,8 @@ export function useVideoStream(options: UseVideoStreamOptions) {
   // A paused video on a phone can stay unloaded until Play is pressed, so Play must be there
   const showSpinner =
     loadingStream || (Boolean(playbackInfo) && !playError && buffering && (isPlaying || !touch));
-  useEffect(() => options.onFailedChange?.(playError !== null), [playError, options.onFailedChange]);
-  useEffect(() => options.onSpinnerChange?.(showSpinner), [showSpinner, options.onSpinnerChange]);
+  useEffect(() => onFailedChange?.(playError !== null), [playError, onFailedChange]);
+  useEffect(() => onSpinnerChange?.(showSpinner), [showSpinner, onSpinnerChange]);
 
   return { playError, showSpinner, tryAgain, hlsUrl, shouldDirectPlay };
 }

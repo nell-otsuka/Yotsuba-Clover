@@ -54,27 +54,28 @@ interface SessionBootstrapDeps {
 }
 
 function useSessionBootstrap(deps: SessionBootstrapDeps) {
-  const { refs, refreshAdminUsers } = deps;
+  const { refs, refreshAdminUsers, setCurrentUser, setWatchThresholds, setHost, setAuthLoading, setIsServerAnswering } = deps;
+  const { sessionSeqRef, lastConfirmedUserRef, currentUserRef } = refs;
   useEffect(() => {
     let active = true;
     let retry: ReturnType<typeof setTimeout> | undefined;
-    const initialSessionSeq = refs.sessionSeqRef.current;
+    const initialSessionSeq = sessionSeqRef.current;
     const load = async () => {
       try {
         const { user, watchThresholds: thresholds, host: info } = await authApi.getMe();
-        if (!active || refs.sessionSeqRef.current !== initialSessionSeq) return;
-        refs.lastConfirmedUserRef.current = user;
-        refs.currentUserRef.current = user;
-        deps.setCurrentUser(user);
-        deps.setWatchThresholds(thresholds ?? DEFAULT_WATCH_THRESHOLDS);
-        deps.setHost(info ?? FULL_HOST);
-        deps.setIsServerAnswering(true);
+        if (!active || sessionSeqRef.current !== initialSessionSeq) return;
+        lastConfirmedUserRef.current = user;
+        currentUserRef.current = user;
+        setCurrentUser(user);
+        setWatchThresholds(thresholds ?? DEFAULT_WATCH_THRESHOLDS);
+        setHost(info ?? FULL_HOST);
+        setIsServerAnswering(true);
         if (canViewAdminPages(user?.role)) await refreshAdminUsers();
-        if (active) deps.setAuthLoading(false);
+        if (active) setAuthLoading(false);
       } catch {
         if (!active) return;
         // The server may only be restarting, which is no reason to show the sign-in
-        deps.setIsServerAnswering(false);
+        setIsServerAnswering(false);
         retry = setTimeout(() => void load(), RETRY_MS);
       }
     };
@@ -83,7 +84,10 @@ function useSessionBootstrap(deps: SessionBootstrapDeps) {
       active = false;
       clearTimeout(retry);
     };
-  }, [refreshAdminUsers]);
+  }, [
+    refreshAdminUsers, sessionSeqRef, lastConfirmedUserRef, currentUserRef,
+    setCurrentUser, setWatchThresholds, setHost, setAuthLoading, setIsServerAnswering,
+  ]);
 }
 
 function useCrossTabSessionSync(
@@ -93,23 +97,24 @@ function useCrossTabSessionSync(
   setCurrentUser: Dispatch<SetStateAction<UserAccount | null>>,
   notify: NotifyFn
 ) {
+  const { currentUserRef, lastConfirmedUserRef, pendingProfilePatchesRef, profileSeqRef } = refs;
   useEffect(() => {
     const endSession = () => {
-      if (!refs.currentUserRef.current) return;
+      if (!currentUserRef.current) return;
       forgetSession();
       notify('Signed Out', 'Sign in again to go on', 'warning');
     };
     const check = async () => {
-      const before = refs.currentUserRef.current?.id;
+      const before = currentUserRef.current?.id;
       if (document.hidden || !before) return;
-      const seq = refs.profileSeqRef.current;
+      const seq = profileSeqRef.current;
       const { user } = await authApi.getMe();
-      if (refs.currentUserRef.current?.id !== before) return;
+      if (currentUserRef.current?.id !== before) return;
       if (!user) endSession();
       else if (user.id !== before) window.location.reload();
-      else if (seq === refs.profileSeqRef.current && refs.pendingProfilePatchesRef.current.size === 0) {
+      else if (seq === profileSeqRef.current && pendingProfilePatchesRef.current.size === 0) {
         // What another device changed, or an AniList sign-in that ran out
-        refs.lastConfirmedUserRef.current = user;
+        lastConfirmedUserRef.current = user;
         setCurrentUser(user);
       }
     };
@@ -126,7 +131,10 @@ function useCrossTabSessionSync(
       window.removeEventListener(SESSION_ENDED_EVENT, endSession);
       document.removeEventListener('visibilitychange', checkQuietly);
     };
-  }, [forgetSession, notify]);
+  }, [
+    channelRef, currentUserRef, lastConfirmedUserRef, pendingProfilePatchesRef,
+    profileSeqRef, forgetSession, setCurrentUser, notify,
+  ]);
 }
 
 function useAccountSessionRefs(currentUser: UserAccount | null): AccountSessionRefs {
@@ -157,22 +165,23 @@ interface AccountAuthDeps extends SessionBootstrapDeps {
 
 function useAccountAuthActions(deps: AccountAuthDeps) {
   const { refs, channelRef, refreshAdminUsers, setCurrentUser, setWatchThresholds, setHost, setAccounts, notify } = deps;
+  const { sessionSeqRef, profileSeqRef, avatarSeqRef, pendingProfilePatchesRef, lastConfirmedUserRef, currentUserRef } = refs;
 
   const resetSequences = useCallback((user: UserAccount | null) => {
-    refs.sessionSeqRef.current += 1;
-    refs.profileSeqRef.current += 1;
-    refs.avatarSeqRef.current += 1;
-    refs.pendingProfilePatchesRef.current.clear();
-    refs.lastConfirmedUserRef.current = user;
-    refs.currentUserRef.current = user;
-  }, []);
+    sessionSeqRef.current += 1;
+    profileSeqRef.current += 1;
+    avatarSeqRef.current += 1;
+    pendingProfilePatchesRef.current.clear();
+    lastConfirmedUserRef.current = user;
+    currentUserRef.current = user;
+  }, [sessionSeqRef, profileSeqRef, avatarSeqRef, pendingProfilePatchesRef, lastConfirmedUserRef, currentUserRef]);
 
   const forgetSession = useCallback(() => {
     resetSequences(null);
     setCurrentUser(null);
     setWatchThresholds(DEFAULT_WATCH_THRESHOLDS);
     setAccounts([]);
-  }, [resetSequences]);
+  }, [resetSequences, setCurrentUser, setWatchThresholds, setAccounts]);
 
   const login = async (username: string, password: string): Promise<UserAccount> => {
     const { user, watchThresholds: thresholds, host: info } = await authApi.login(username, password);
@@ -188,10 +197,10 @@ function useAccountAuthActions(deps: AccountAuthDeps) {
 
   /** Reads again what this host has, after an admin changed it. */
   const refreshHost = useCallback(async () => {
-    const session = refs.sessionSeqRef.current;
+    const session = sessionSeqRef.current;
     const { host: info } = await authApi.getMe();
-    if (info && session === refs.sessionSeqRef.current) setHost(info);
-  }, []);
+    if (info && session === sessionSeqRef.current) setHost(info);
+  }, [sessionSeqRef, setHost]);
 
   const signOut = async () => {
     try {
@@ -220,15 +229,16 @@ export function useAccounts(notify: NotifyFn) {
 
   useAccountThemeEffect(Boolean(currentUser), currentUser?.accent);
 
+  const { sessionSeqRef } = refs;
   const refreshAdminUsers = useCallback(async () => {
-    const session = refs.sessionSeqRef.current;
+    const session = sessionSeqRef.current;
     try {
       const { users } = await authApi.listUsers();
-      if (session === refs.sessionSeqRef.current) setAccounts(users);
+      if (session === sessionSeqRef.current) setAccounts(users);
     } catch {
       // Non-admin or server offline
     }
-  }, []);
+  }, [sessionSeqRef]);
 
   const sessionDeps: SessionBootstrapDeps = {
     refs,

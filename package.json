@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.server.test.json --noEmit",
     "check:arch": "node scripts/arch-check/run.mjs",
     "check:arch:ratchet": "node scripts/arch-check/run.mjs --ratchet",
-    "lint": "eslint . && npm run check:arch",
+    "lint": "eslint . --max-warnings 0 && npm run check:arch",
     "test": "vitest run --passWithNoTests",
     "ui-check": "node scripts/ui-check/run.mjs",
     "ui-check:jumps": "node scripts/ui-check/jumps.mjs",

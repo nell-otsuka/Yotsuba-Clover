@@ -3,6 +3,7 @@ const COLOR_TOKEN_FILES = new Set([
   'src/components/ui/buttonClasses.ts',
   'src/components/ui/BrandIcon.tsx',
   'src/components/ui/AniListIcon.tsx',
+  'src/utils/tokens.ts',
 ]);
 
 const OVERLAY_BACKDROP_PRIMITIVES = new Set([
@@ -66,9 +67,10 @@ export function isScrollByAllowedFile(rel) {
 }
 
 export const ARBITRARY_COLOR_CLASS_RE =
-  /\b(?:bg|text|border|ring|outline|fill|stroke|from|via|to|shadow|decoration|accent|caret|placeholder)-\[(?:#[0-9a-fA-F]{3,8}|(?:rgba?|hsla?|oklch)\([^)\]]+\))\]/;
+  /\b(?:bg|text|border|ring|outline|fill|stroke|from|via|to|shadow|decoration|accent|caret|placeholder)-\[[^\]]*(?:#[0-9a-fA-F]{3,8}|(?:^|[^a-zA-Z0-9])(?:rgba?|hsla?|oklch)\([^)\]]+\))[^\]]*\]/;
 export const PLAIN_HEX_LITERAL_RE = /^#[0-9a-fA-F]{3,8}$/;
-export const INLINE_COLOR_FN_RE = /\b(?:rgba?|hsla?|oklch)\(\s*\d/i;
+export const EMBEDDED_HEX_RE = /#[0-9a-fA-F]{3,8}\b/;
+export const INLINE_COLOR_FN_RE = /(?:^|[^a-zA-Z0-9])(?:rgba?|hsla?|oklch)\(\s*\d/i;
 export const HARDCODED_BRAND_RE =
   /\b(?:bg|text|border|ring|outline|fill|stroke|from|via|to|shadow)-(?:pink|rose|fuchsia|purple|violet|indigo)-[0-9]{2,3}(?:\/\d+)?\b/;
 export const RAW_OVERLAY_BG_RE = /bg-black\/(?:50|60|70|75|80|90|\[0?\.[56789]\d*\])/;

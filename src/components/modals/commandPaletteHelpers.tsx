@@ -6,7 +6,7 @@ import { formatReadableType } from '../../utils/format';
 import { MediaImage } from '../ui/MediaImage';
 import { RatingLabel } from '../ui/RatingLabel';
 
-function MoreNote({ children }: { children: ReactNode }) {
+function renderMoreNote(children: ReactNode) {
   return (
     <div role="presentation" className="px-2.5 py-1.5 text-xs text-zinc-500">
       {children}
@@ -14,7 +14,7 @@ function MoreNote({ children }: { children: ReactNode }) {
   );
 }
 
-function GroupLabel({ children }: { children: ReactNode }) {
+function renderGroupLabel(children: ReactNode) {
   return (
     <div
       role="presentation"
@@ -80,10 +80,10 @@ export function renderCommandPaletteMatch({
   const badge = getCommandBadge(item);
   return (
     <Fragment key={item.id}>
-      {index === 0 && libraryCount > 0 && (
-        <GroupLabel>{isSearching ? 'Library' : 'Recently Added'}</GroupLabel>
-      )}
-      {index === libraryCount && <GroupLabel>Discover</GroupLabel>}
+      {index === 0 &&
+        libraryCount > 0 &&
+        renderGroupLabel(isSearching ? 'Library' : 'Recently Added')}
+      {index === libraryCount && renderGroupLabel('Discover')}
       <button
         ref={(el) => {
           optionRefs.current[index] = el;
@@ -124,29 +124,13 @@ export function renderCommandPaletteMatch({
           </span>
         )}
       </button>
-      {isSearching && index === libraryCount - 1 && moreInLibrary > 0 && (
-        <MoreNote>{moreInLibrary} more, type more to narrow down</MoreNote>
-      )}
-      {index === totalMatches - 1 && hasMoreDiscover && (
-        <MoreNote>There are more, type more to narrow down</MoreNote>
-      )}
+      {isSearching &&
+        index === libraryCount - 1 &&
+        moreInLibrary > 0 &&
+        renderMoreNote(`${moreInLibrary} more, type more to narrow down`)}
+      {index === totalMatches - 1 &&
+        hasMoreDiscover &&
+        renderMoreNote('There are more, type more to narrow down')}
     </Fragment>
-  );
-}
-
-export function DiscoverSearchSkeleton() {
-  return (
-    <div aria-label="Searching Discover" className="flex flex-col gap-1">
-      <GroupLabel>Discover</GroupLabel>
-      {[0, 1, 2].map((row) => (
-        <div key={row} className="flex animate-pulse items-center gap-3 px-2.5 py-2">
-          <div className="h-12 w-8 shrink-0 rounded-md bg-white/[0.06]" />
-          <div className="flex flex-1 flex-col gap-2">
-            <div className="h-3 w-2/5 rounded bg-white/[0.06]" />
-            <div className="h-2.5 w-1/4 rounded bg-white/[0.06]" />
-          </div>
-        </div>
-      ))}
-    </div>
   );
 }

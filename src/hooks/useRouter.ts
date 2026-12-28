@@ -110,7 +110,7 @@ function useRouterHistoryEffects(
   // Take over scroll restoration so Back from a title restores exact scroll position after render
   useEffect(() => {
     initializeScrollRestoration(historyIdxRef);
-  }, []);
+  }, [historyIdxRef]);
 
   // Listen for browser Back and Forward
   useEffect(() => {
@@ -123,7 +123,7 @@ function useRouterHistoryEffects(
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, []);
+  }, [historyIdxRef, pendingScrollYRef, setRoute]);
 }
 
 export function useRouter() {

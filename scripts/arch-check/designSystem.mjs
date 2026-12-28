@@ -5,6 +5,7 @@ import {
   ARBITRARY_Z_RE,
   BACKDROP_BLUR_RE,
   CURSOR_POINTER_RE,
+  EMBEDDED_HEX_RE,
   FIXED_CLASS_RE,
   FOCUS_WITHIN_RE,
   HARDCODED_BRAND_RE,
@@ -144,6 +145,48 @@ function checkNativeTag(rel, sf, node, push) {
   }
 }
 
+function extractStaticStyleText(expr) {
+  if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) return expr.text;
+  if (ts.isTemplateExpression(expr)) {
+    return [expr.head.text, ...expr.templateSpans.map((sp) => sp.literal.text)].join(' ');
+  }
+  return null;
+}
+
+function readStyleZIndex(expr) {
+  if (ts.isNumericLiteral(expr)) return Number(expr.text);
+  if (ts.isStringLiteral(expr) && /^\d+$/.test(expr.text.trim())) return Number(expr.text.trim());
+  return null;
+}
+
+function checkStyleProp(rel, sf, prop, push) {
+  if (!ts.isPropertyAssignment(prop)) return;
+  const propName = ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name) ? prop.name.text : '';
+  const line = lineOf(sf, prop.getStart(sf));
+  if (propName === 'zIndex') {
+    const zVal = readStyleZIndex(prop.initializer);
+    if (zVal !== null && zVal >= 100) {
+      push(rel, line, 'ds/no-arbitrary-z-index', `Inline style zIndex ${zVal} >= 100 is banned.`);
+    }
+    return;
+  }
+  if (isColorTokenFile(rel)) return;
+  const text = extractStaticStyleText(prop.initializer);
+  if (text && !PLAIN_HEX_LITERAL_RE.test(text.trim()) && EMBEDDED_HEX_RE.test(text)) {
+    push(rel, line, 'ds/no-arbitrary-hex-color', 'Arbitrary hex color in inline style outside token files.');
+  }
+}
+
+function checkInlineStyleAttr(rel, sf, node, push) {
+  if (!ts.isJsxAttribute(node) || !ts.isIdentifier(node.name) || node.name.text !== 'style') return;
+  const init = node.initializer;
+  if (!init || !ts.isJsxExpression(init) || !init.expression) return;
+  let expr = init.expression;
+  while (ts.isAsExpression(expr) || ts.isParenthesizedExpression(expr)) expr = expr.expression;
+  if (!ts.isObjectLiteralExpression(expr)) return;
+  for (const prop of expr.properties) checkStyleProp(rel, sf, prop, push);
+}
+
 export function checkDesignSystem(entry, push) {
   const { rel, sf } = entry;
   if (!rel.startsWith('src/')) return;
@@ -151,6 +194,7 @@ export function checkDesignSystem(entry, push) {
   const visit = (node) => {
     checkNativeTag(rel, sf, node, push);
     checkMetaSeparatorNode(rel, sf, node, push);
+    checkInlineStyleAttr(rel, sf, node, push);
     if (ts.isImportDeclaration(node)) checkSwipeImport(rel, sf, node, push);
     if (ts.isCallExpression(node)) checkCallRules(rel, sf, node, push);
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
