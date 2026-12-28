@@ -5,7 +5,9 @@ import type {
   DownloadStore,
   SavedReleaseRef,
 } from '../../store/downloadStore.js';
+import { GB } from '../../utils/bytes.js';
 import type { DiskSpace } from '../../utils/diskSpace.js';
+import type { KeyedQueue } from '../../utils/keyedQueue.js';
 import { isMovieFormat } from '../arrRequest.js';
 import type { DownloadRemover } from '../downloadRemover.js';
 import type { ImportedMediaQuery, MovieMediaSnapshot } from '../jellyfinClient.js';
@@ -22,7 +24,6 @@ import type { FileMatch } from './torrentFiles.js';
 import type { TorrentInspector } from './torrentInspector.js';
 
 export const WATCH_MS = 3000;
-export const GB = 1024 ** 3;
 export const TEMPORARY_SERIES_MS = 10 * 60_000;
 export const READY_SHOWN_MS = 10 * 60_000;
 export const RESULT_SHOWN_MS = 14 * 24 * 60 * 60_000;
@@ -127,6 +128,28 @@ export interface DownloadManagerDeps {
   onItemsReplaced?: (itemIds: string[]) => void;
 }
 
+/** What all steps of a download share. */
+export interface DownloadContext {
+  deps: DownloadManagerDeps;
+  live: Map<string, LivePart>;
+  tasks: Map<string, TaskEntry>;
+  /** Records that are being removed. Nothing else may touch them. */
+  cancellingIds: Set<string>;
+  /** Seasons of one series can be in the same torrent, so they open it one after another. */
+  opening: KeyedQueue;
+  importing: KeyedQueue;
+  contents: Map<string, { at: number; found: ReleaseContents }>;
+  torrents: QbitTorrentDto[];
+  /** False while qBittorrent does not answer and the numbers are old. */
+  isTorrentClientAnswering: boolean;
+  activeInspections: number;
+  list: () => DownloadRecord[];
+  drop: (record: DownloadRecord) => void;
+  setStep: (record: DownloadRecord, step: DownloadStep, reason?: string) => void;
+  /** Runs work for a record, and ends what was running for it. */
+  perform: (record: DownloadRecord, work: (signal: AbortSignal) => Promise<void>) => void;
+}
+
 export function isComplete({ progress, state }: QbitTorrentDto): boolean {
   return progress === 1 && !UNSETTLED_STATE.test(state);
 }
@@ -214,8 +237,6 @@ export function toFallbackResult(ref: SavedReleaseRef): IndexerResult | undefine
     categories: [],
   };
 }
-
-export const toGB = (bytes: number) => Number((bytes / GB).toFixed(2));
 
 export function bytesOf(files: { sizeBytes: number }[]): number {
   return files.reduce((sum, f) => sum + f.sizeBytes, 0);

@@ -8,9 +8,7 @@ import {
   tidyDownloads,
   updateActiveRecord,
 } from './downloadCompletion.js';
-import type { CompletionContext } from './downloadCompletion.js';
-import { inspectPickedRelease, readReleaseContentsPreview } from './downloadInspection.js';
-import type { InspectionContext } from './downloadInspection.js';
+import { readReleaseContentsPreview } from './downloadInspection.js';
 import {
   cancelRecord,
   createDownloadRecord,
@@ -18,15 +16,12 @@ import {
   forgetMatchingRecords,
   resumeCheckingRecord,
   retryRecord,
-  takePickedRelease,
 } from './downloadRunner.js';
-import type { RunnerContext } from './downloadRunner.js';
 import {
   calculateFreeGB,
   dropSeedingCopiesForSizes,
   isSameSeason,
 } from './downloadStorage.js';
-import type { StorageContext } from './downloadStorage.js';
 import {
   AlreadyRunningError,
   DownloadNotFoundError,
@@ -39,14 +34,12 @@ import {
   WATCH_MS,
 } from './downloadTypes.js';
 import type {
+  DownloadContext,
   DownloadManagerDeps,
-  Inspection,
   LivePart,
-  PickedRelease,
   RankedSearch,
   ReleaseContents,
   StartOptions,
-  TaskEntry,
 } from './downloadTypes.js';
 import { rankReleases } from './releaseRanking.js';
 import type { SeasonChoice } from './releaseReader.js';
@@ -57,43 +50,55 @@ export type { LivePart, ReleaseContents };
 
 /** Takes a download from the click to the library, and keeps track of every step. */
 export class DownloadManager {
-  private readonly tasks = new Map<string, TaskEntry>();
-  private readonly live = new Map<string, LivePart>();
-  private readonly opening = new KeyedQueue();
-  private readonly importing = new KeyedQueue();
-  private readonly cancellingIds = new Set<string>();
-  private readonly contents = new Map<string, { at: number; found: ReleaseContents }>();
-  private torrents: QbitTorrentDto[] = [];
+  private readonly ctx: DownloadContext;
   private watching = false;
-  private activeInspections = 0;
-
-  /** False while qBittorrent does not answer and the numbers are old. */
-  isTorrentClientAnswering = true;
+  private timer: NodeJS.Timeout | undefined;
 
   constructor(private readonly deps: DownloadManagerDeps) {
-    const storage = this.storageContext();
+    this.ctx = {
+      deps,
+      live: new Map(),
+      tasks: new Map(),
+      cancellingIds: new Set(),
+      opening: new KeyedQueue(),
+      importing: new KeyedQueue(),
+      contents: new Map(),
+      torrents: [],
+      isTorrentClientAnswering: true,
+      activeInspections: 0,
+      list: () => this.list(),
+      drop: (record) => this.drop(record),
+      setStep: (record, step, reason) => this.setStep(record, step, reason),
+      perform: (record, work) => this.perform(record, work),
+    };
     this.deps.remover.setActiveDownloadChecker?.((target) => this.hasOtherDownloads(target));
-    this.deps.remover.setCopyRemover?.((sizes) => dropSeedingCopiesForSizes(storage, sizes));
+    this.deps.remover.setCopyRemover?.((sizes) => dropSeedingCopiesForSizes(this.ctx, sizes));
+  }
+
+  get isTorrentClientAnswering(): boolean {
+    return this.ctx.isTorrentClientAnswering;
   }
 
   /** Continues what was running before a restart. */
   resume(): void {
-    const completion = this.completionContext();
-    const runner = this.runnerContext();
     for (const record of this.list()) {
       if (record.step === 'checking') {
         if (record.picks.length > 1) {
-          this.perform(record, (signal) => downloadRecordPicks(runner, record, signal));
+          this.perform(record, (signal) => downloadRecordPicks(this.ctx, record, signal));
         } else if (record.parts.length > 0) {
-          this.perform(record, (signal) => resumeCheckingRecord(runner, record, signal));
+          this.perform(record, (signal) => resumeCheckingRecord(this.ctx, record, signal));
         } else {
           this.setStep(record, 'failed', 'Yotsuba restarted before the files were checked. Try again.');
         }
       } else if (record.step === 'importing') this.setStep(record, 'downloading');
-      else if (record.subtitles === 'searching') followRecordSubtitles(completion, record);
+      else if (record.subtitles === 'searching') followRecordSubtitles(this.ctx, record);
     }
     void this.watch();
-    setInterval(() => void this.watch(), WATCH_MS).unref();
+    this.timer = setInterval(() => void this.watch(), WATCH_MS).unref();
+  }
+
+  stop(): void {
+    clearInterval(this.timer);
   }
 
   list(): DownloadRecord[] {
@@ -101,11 +106,11 @@ export class DownloadManager {
   }
 
   getLivePart(hash: string): LivePart | undefined {
-    return this.live.get(hash);
+    return this.ctx.live.get(hash);
   }
 
   getTorrents(): QbitTorrentDto[] {
-    return this.torrents;
+    return this.ctx.torrents;
   }
 
   ownHashes(): Set<string> {
@@ -114,7 +119,7 @@ export class DownloadManager {
 
   /** Space that is left once everything that is downloading has finished. */
   freeGB(): number | null {
-    return calculateFreeGB(this.deps.readSpace(), this.torrents, this.list());
+    return calculateFreeGB(this.deps.readSpace(), this.ctx.torrents, this.list());
   }
 
   async searchReleases(
@@ -165,7 +170,7 @@ export class DownloadManager {
     releaseId: string,
     signal: AbortSignal
   ): Promise<ReleaseContents> {
-    return readReleaseContentsPreview(this.inspectionContext(), target, season, releaseId, signal);
+    return readReleaseContentsPreview(this.ctx, target, season, releaseId, signal);
   }
 
   /** Whether some of these episodes are downloading already. */
@@ -180,7 +185,7 @@ export class DownloadManager {
     return this.list().some(
       (r) =>
         r.id !== excludeId &&
-        !this.cancellingIds.has(r.id) &&
+        !this.ctx.cancellingIds.has(r.id) &&
         isSameTitle(r.target, target) &&
         (RUNNING_STEPS.includes(r.step) || r.step === 'failed')
     );
@@ -192,7 +197,7 @@ export class DownloadManager {
     return this.list().some(
       (r) =>
         Boolean(r.replacing) &&
-        !this.cancellingIds.has(r.id) &&
+        !this.ctx.cancellingIds.has(r.id) &&
         RUNNING_STEPS.includes(r.step) &&
         r.target.tmdbId === tmdbId &&
         (isMovieFormat(r.target.format) ? 'movie' : 'tv') === mediaType
@@ -200,7 +205,7 @@ export class DownloadManager {
   }
 
   isCancelling(id: string): boolean {
-    return this.cancellingIds.has(id);
+    return this.ctx.cancellingIds.has(id);
   }
 
   /** Downloads what the admin picked in Pick Release. Other episodes of the season keep going. */
@@ -217,26 +222,25 @@ export class DownloadManager {
     const record = createDownloadRecord(this.deps.search, target, season, picks, options, episodes);
     this.deps.store.records.set(record.id, record);
     this.deps.store.save();
-    const runner = this.runnerContext();
-    this.perform(record, (signal) => downloadRecordPicks(runner, record, signal));
+    this.perform(record, (signal) => downloadRecordPicks(this.ctx, record, signal));
   }
 
   /** Goes on where it stopped, also when only adding it to the library failed. */
   retry(id: string): Promise<void> {
-    return retryRecord(this.runnerContext(), this.getRecord(id));
+    return retryRecord(this.ctx, this.getRecord(id));
   }
 
   /** Stops a download and deletes everything from it, also what is in the library already. */
   cancel(id: string): Promise<void> {
-    return cancelRecord(this.runnerContext(), this.getRecord(id));
+    return cancelRecord(this.ctx, this.getRecord(id));
   }
 
   /** Hides a finished download. Nothing is deleted. */
   dismiss(id: string): void {
     const record = this.getRecord(id);
     if (record.step !== 'ready') throw new Error('Only finished downloads can be removed from the list');
-    this.tasks.get(id)?.controller.abort();
-    this.tasks.delete(id);
+    this.ctx.tasks.get(id)?.controller.abort();
+    this.ctx.tasks.delete(id);
     this.drop(record);
   }
 
@@ -246,80 +250,11 @@ export class DownloadManager {
     season?: SeasonChoice,
     episodes: number[] | null = null
   ): Promise<void> {
-    return forgetMatchingRecords(this.runnerContext(), target, season, episodes);
+    return forgetMatchingRecords(this.ctx, target, season, episodes);
   }
 
   searchSubtitles(id: string): void {
-    followRecordSubtitles(this.completionContext(), this.getRecord(id));
-  }
-
-  private storageContext(): StorageContext {
-    return {
-      deps: this.deps,
-      live: this.live,
-      tasks: this.tasks,
-      cancellingIds: this.cancellingIds,
-      getTorrents: () => this.torrents,
-      list: () => this.list(),
-      drop: (record) => this.drop(record),
-    };
-  }
-
-  private inspectionContext(): InspectionContext {
-    return {
-      storage: this.storageContext(),
-      opening: this.opening,
-      contents: this.contents,
-      beginInspection: () => {
-        this.activeInspections++;
-      },
-      endInspection: () => {
-        this.activeInspections--;
-      },
-      freeGB: () => this.freeGB(),
-    };
-  }
-
-  private runnerContext(): RunnerContext {
-    return {
-      inspection: this.inspectionContext(),
-      inspect: (input) =>
-        this.inspect(input.record, input.pick, input.found, input.info, input.signal),
-      setStep: (record, step, reason) => this.setStep(record, step, reason),
-      perform: (record, work) => this.perform(record, work),
-    };
-  }
-
-  /** Used directly by cancellation tests to drive a single pick. */
-  take(
-    record: DownloadRecord,
-    pick: DownloadPick,
-    found: PickedRelease,
-    info: TitleInfo,
-    signal: AbortSignal
-  ): Promise<Inspection> {
-    return takePickedRelease(this.runnerContext(), { record, pick, found, info, signal });
-  }
-
-  private inspect(
-    record: DownloadRecord,
-    pick: DownloadPick,
-    found: PickedRelease,
-    info: TitleInfo,
-    signal: AbortSignal
-  ): Promise<Inspection> {
-    return inspectPickedRelease(this.inspectionContext(), { record, pick, found, info, signal });
-  }
-
-  private completionContext(): CompletionContext {
-    return {
-      storage: this.storageContext(),
-      importing: this.importing,
-      isTorrentClientAnswering: () => this.isTorrentClientAnswering,
-      activeInspections: () => this.activeInspections,
-      setStep: (record, step, reason) => this.setStep(record, step, reason),
-      perform: (record, work) => this.perform(record, work),
-    };
+    followRecordSubtitles(this.ctx, this.getRecord(id));
   }
 
   private getRecord(id: string): DownloadRecord {
@@ -329,6 +264,8 @@ export class DownloadManager {
   }
 
   private perform(record: DownloadRecord, work: (signal: AbortSignal) => Promise<void>): void {
+    const { tasks } = this.ctx;
+    tasks.get(record.id)?.controller.abort();
     const controller = new AbortController();
     const done = work(controller.signal)
       .catch((err: unknown) => {
@@ -338,33 +275,32 @@ export class DownloadManager {
       })
       .catch((err) => console.error('[downloads] could not save what failed:', err))
       .finally(() => {
-        if (this.tasks.get(record.id)?.controller === controller) this.tasks.delete(record.id);
+        if (tasks.get(record.id)?.controller === controller) tasks.delete(record.id);
       });
-    this.tasks.set(record.id, { controller, done });
+    tasks.set(record.id, { controller, done });
   }
 
   private async watch(): Promise<void> {
     if (this.watching) return;
     if (this.deps.qbit.isOn === false) {
       // What was running goes on once qBittorrent is back
-      this.isTorrentClientAnswering = false;
+      this.ctx.isTorrentClientAnswering = false;
       return;
     }
     this.watching = true;
-    const completion = this.completionContext();
     try {
-      this.torrents = await this.deps.qbit.getTorrents();
-      this.isTorrentClientAnswering = true;
+      this.ctx.torrents = await this.deps.qbit.getTorrents();
+      this.ctx.isTorrentClientAnswering = true;
       for (const record of this.list()) {
         const isActive = record.step === 'waiting' || record.step === 'downloading';
-        if (isActive && !this.cancellingIds.has(record.id)) {
-          await updateActiveRecord(completion, record).catch(() => {});
+        if (isActive && !this.ctx.cancellingIds.has(record.id)) {
+          await updateActiveRecord(this.ctx, record).catch(() => {});
         }
       }
     } catch {
-      this.isTorrentClientAnswering = false;
+      this.ctx.isTorrentClientAnswering = false;
     }
-    await tidyDownloads(completion).catch(() => {});
+    await tidyDownloads(this.ctx).catch(() => {});
     this.watching = false;
   }
 
