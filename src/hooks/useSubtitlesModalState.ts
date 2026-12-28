@@ -7,17 +7,13 @@ import type {
   SubtitleProviderStatus,
   SubtitleTargetQuery,
 } from '../api/subtitlesApi';
+import { subtitlesApi } from '../api/subtitlesApi';
 import type { MediaItem } from '../types';
 import { nameSeason } from '../utils/downloads';
 import { isMovieFormat } from '../utils/format';
 import { resolvePlayableJellyfinId } from '../utils/playbackHelpers';
 import { groupEpisodesBySeason, pickDefaultSeason } from '../utils/seasons';
 import { useIsOpen } from './useIsOpen';
-import {
-  fetchSeriesSubtitleState,
-  fetchSubtitleState,
-  searchSubtitles,
-} from './useSubtitleManager';
 import { useSubtitleActions } from './useSubtitlesModalActions';
 import type { SubtitleScope } from './useSubtitlesModalActions';
 
@@ -178,7 +174,7 @@ function useSubtitleQueries(args: {
       runGuardedQuery({
         reqIds, key: 'state', ready: Boolean(targetQuery), setLoading: setLoadingState, setError,
         fallbackError: 'Could not load the subtitles',
-        run: () => fetchSubtitleState(targetQuery!),
+        run: () => subtitlesApi.getState(targetQuery!),
         onEmpty: () => setTracks([]),
         onSuccess: (res) => { setProviders(res.providers); setTracks(res.tracks); },
       }),
@@ -190,7 +186,7 @@ function useSubtitleQueries(args: {
       runGuardedQuery({
         reqIds, key: 'search', ready: Boolean(targetQuery), setLoading: setSearching, setError: setSearchError,
         fallbackError: 'Subtitle search failed',
-        run: () => searchSubtitles(targetQuery!),
+        run: () => subtitlesApi.search(targetQuery!),
         onEmpty: () => setResults([]),
         onError: () => setResults([]),
         onSuccess: (res) => { setResults(res.results); if (res.providers.length > 0) setProviders(res.providers); },
@@ -203,7 +199,7 @@ function useSubtitleQueries(args: {
     return runGuardedQuery({
       reqIds, key: 'series', ready: true, setLoading: setLoadingSeriesState, setError,
       fallbackError: 'Could not load the subtitles',
-      run: () => fetchSeriesSubtitleState(seriesJellyfinId, scope === 'season' ? season : undefined),
+      run: () => subtitlesApi.getSeriesState(seriesJellyfinId, scope === 'season' ? season : undefined),
       onSuccess: setSeriesState,
     });
   }, [seriesJellyfinId, scope, season]);
