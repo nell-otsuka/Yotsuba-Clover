@@ -20,6 +20,15 @@
 @theme inline {
   --color-accent: var(--accent);
   --color-accent-fg: var(--accent-fg);
+  /* The collections in the bar of the installed titles, over and over when there are more */
+  --color-storage-1: var(--color-violet-400);
+  --color-storage-2: var(--color-sky-400);
+  --color-storage-3: var(--color-emerald-400);
+  --color-storage-4: var(--color-orange-400);
+  --color-storage-5: var(--color-pink-400);
+  --color-storage-6: var(--color-lime-400);
+  --color-storage-7: var(--color-indigo-400);
+  --color-storage-8: var(--color-teal-400);
 }
 
 @theme {
