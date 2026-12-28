@@ -55,12 +55,15 @@ function useAniListWaitPolling(isWaiting: boolean, onFound: (username: string) =
         onFoundRef.current(found.username);
       }
     };
-    const timer = setInterval(() => void check(), CHECK_MS);
-    document.addEventListener('visibilitychange', check);
+    const onVisible = () => {
+      void check();
+    };
+    const timer = setInterval(onVisible, CHECK_MS);
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       active = false;
       clearInterval(timer);
-      document.removeEventListener('visibilitychange', check);
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, [isWaiting]);
 }

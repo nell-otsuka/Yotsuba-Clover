@@ -136,6 +136,8 @@ function useRemoteDiscover(query: DiscoverQuery, flags: DiscoverFlags) {
   const [result, setResult] = useState(NO_RESULT);
   const [retryNonce, setRetryNonce] = useState(0);
   const params = buildBrowseParams(query, flags);
+  const paramsRef = useRef(params);
+  paramsRef.current = params;
   const queryKey = JSON.stringify([retryNonce, params]);
   const { isInLibraryMode } = flags;
   useEffect(() => {
@@ -145,7 +147,7 @@ function useRemoteDiscover(query: DiscoverQuery, flags: DiscoverFlags) {
       return;
     }
     let cancelled = false;
-    browseDiscover(params)
+    browseDiscover(paramsRef.current)
       .then((res) => {
         if (cancelled) return;
         const genres = res.genres.length > 0 ? ['All', ...res.genres] : [];

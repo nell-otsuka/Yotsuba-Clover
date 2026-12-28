@@ -31,7 +31,7 @@ jobs:
         run: npm ci
 
       - name: ESLint
-        run: npx eslint .
+        run: npx eslint . --max-warnings 0
 
       - name: Architecture & Design-System Gates
         run: |

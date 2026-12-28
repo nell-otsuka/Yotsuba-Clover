@@ -142,23 +142,29 @@ export function useMpvScreenPolling(ready: boolean, deps: PollDeps) {
   const { latest, expected, apply, report } = deps;
   useEffect(() => {
     if (!ready) return;
+    const { positionRef } = latest.current;
     let stopped = false;
     let timer = 0;
     const poll: PollState = { hasStarted: false, ended: false, loading: false };
+    const scheduleLook = () => {
+      timer = window.setTimeout(() => {
+        void look();
+      }, POLL_MS);
+    };
     const look = async () => {
       let state: MpvState | null;
       try {
         state = await mpvScreen.state();
       } catch {
         // Keep polling on transient IPC errors instead of falsely closing the screen.
-        if (!stopped) timer = window.setTimeout(look, POLL_MS);
+        if (!stopped) scheduleLook();
         return;
       }
       if (stopped) return;
       if (!handleMpvState(state, poll, { latest, expected, apply, report })) return;
-      timer = window.setTimeout(look, POLL_MS);
+      scheduleLook();
     };
-    timer = window.setTimeout(look, POLL_MS);
+    scheduleLook();
     const progress = window.setInterval(() => {
       if (!expected.current.paused) report(false);
     }, PROGRESS_MS);
@@ -166,7 +172,7 @@ export function useMpvScreenPolling(ready: boolean, deps: PollDeps) {
       stopped = true;
       window.clearTimeout(timer);
       window.clearInterval(progress);
-      latest.current.positionRef.current = null;
+      positionRef.current = null;
     };
   }, [ready, latest, expected, apply, report]);
 }

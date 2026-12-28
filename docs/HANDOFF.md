@@ -1,11 +1,11 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-28 | Latest change: #643 (accessibility, overlays, menus, touch targets, responsive layouts) | Next: #644 | Release: `v0.6.0-alpha.2`
+> Updated: 2026-12-28 | Latest change: #644 (ESLint zero-warning gate, arch-check loophole closures, AGENTS.md rules) | Next: Final Convergence Audit | Release: `v0.6.0-alpha.2`
 
 ## Active Hardening Program (Issues #641 - #644)
 ### Live Repo State
 - **Zero-debt mode:** there is no `arch-baseline.json`, so every violation of the architecture check blocks. CI has 5 checks, and all have to be green.
-- **#641, #642, and #643 are done, but not live yet:** the running app needs `npm run build` and a restart of the server.
+- **#641 - #644 are complete (pending Final Convergence Audit), not live yet:** the running app needs `npm run build` and a restart of the server.
 - **Independent Re-Audit #1:** completed across `#641` (`a000106`) and `#642` (`521105b`) with 0 Critical/High issues.
 - **What #641 brought:**
   - **Tests:** `src/**` runs on `happy-dom` with Testing Library (`vitest.config.ts`, `src/__tests__/setup.ts`), and `npm run typecheck` also covers the server tests (`tsconfig.server.test.json`). `src/hooks/__tests__/watchFixtures.ts` has made-up users, episodes, rooms and `createDeferred` for late answers. Jest-DOM stays at `^6.6.3` until Vitest 5. Vitest warns that `environmentMatchGlobs` is replaced by `test.projects`.
@@ -25,9 +25,14 @@
   - **Overlays & Focus:** `useDialogFocus` now includes `iframe` elements; `TrailerRow` has a modal header with a visible Close button; `SidebarMobileDrawer` wires `useDialogFocus`, safe-area bottom padding, and scroll-lock through exit (`drawer.mounted`); `SheetPanel` holds scroll-lock until unmounted; `WatchPartiesMenu` caps height on short viewports (`max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain`); `PopoverPanel` uses upward flip keyframes (`popover-up-enter`/`popover-up-exit`); `ConfirmDialog` uses `useId()` and `type="button"`; `ArtworkPickerModal` restores its header divider.
   - **Menus & Touch Targets:** `EpisodeChooser` moves its toolbar inside the scrollable body and floats its `SelectMenu` (`PopoverPanel` via `floating` or automatic `hasClippingAncestor` detection); `ActionMenu`, `AccountMenu`, `WatchPartiesMenu`, and `ChatColorPicker` implement WAI-ARIA roles, arrow/Home/End navigation, and Escape focus return; watch-party controls use `pointer-coarse:h-11` (`>= 44px`); `HeroCarousel` dots and search clear buttons have wider hit areas.
   - **Semantics, Contrast & Responsive:** Added form labels, `role="tablist"`/`role="tab"`/`aria-selected`/`aria-pressed`, `role="alert"` on form errors, `<main>` in `LoginScreen`, `<h1 className="sr-only">` on top-level views, active track highlight in `SubtitleMenu`/`AudioMenu`, red trash icon in `LibraryEditor`, visible `focus-visible` outlines and `@media (prefers-reduced-motion: reduce)` in `index.css`, higher `MediaFilterBar` count contrast, removed `hover:opacity-90` on `bg-accent`, fixed 360px/landscape overflows (`SpeedRow`, `MatchActions`, `SettingRow`, `TouchTopBar`, `ScheduleView`), aligned `CardRowSkeleton` arrow offset, normalized `errorText` fallback to `Yotsuba does not answer`, and added `data-1p-ignore="true"` and explicit `type="button"`. Verified with `npm run ui-check` and `npm run ui-check:jumps` (`Nothing moves`).
+- **What #644 brought:**
+  - **ESLint Zero-Warning Gate:** Cleared all ESLint warnings, enforced `--max-warnings 0`, promoted `react-hooks/exhaustive-deps` to `'error'`, and extended linting to `scripts/**/*.mjs`.
+  - **Architecture Gate Hardening:** Closed all 5 `scripts/arch-check/` loopholes with unit tests and migrated shadow tokens to centralized design tokens.
+  - **Engineering Contract:** Updated `AGENTS.md` Section 3 to ban zero-hook `use*` API wrappers, circular `useRef` render-order bridges, >12-concern prop grab-bags, and `vi.mock('react')` / `readFileSync` non-behavioral tests.
 
 ### Remaining Roadmap (Full Details Posted on GitHub Issues #641 - #644)
-- **Milestone 4 (#644):** Clear all 29 ESLint warnings (`react-hooks/exhaustive-deps` and `react-refresh/only-export-components`), set `react-hooks/exhaustive-deps: 'error'`, enforce `eslint . --max-warnings 0` in `package.json`/CI/pre-commit, close all 5 `scripts/arch-check/` loopholes (`src/app/` & UI `.ts`, pure-UI-hook allowlist, `_rgba(` + inline `style` + CSS color functions, `ts/no-double-cast`/`no-floating-promises`/`no-misused-promises`/`mod/*` default exports/`soc/routes-stay-thin`, ban zero-hook `use*` API forwarders), document testing and modularity rules in `AGENTS.md`, merge, and run final convergence audit until 0 Critical/High issues remain.
+- **Milestones 1 - 4 (`#641` - `#644`):** Complete, pending Final Convergence Audit.
+- **Final Convergence Audit:** Run final independent convergence audit across `#641` - `#644` until 0 Critical/High issues remain.
 
 ### Operational Constraints
 - **Do NOT touch Tailscale** and do NOT restart/disrupt the running live server unless explicitly asked.

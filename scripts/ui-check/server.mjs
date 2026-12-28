@@ -989,8 +989,6 @@ export const startServer = ({ dist, video, port = 0 }) =>
               wrong: k === 2,
             })),
           });
-          r.writeHead(404, { 'content-type': 'application/json' });
-          return r.end('{"error":"Not here"}');
         }
         if (p === '/s.vtt') {
           r.writeHead(200, { 'content-type': 'text/vtt' });

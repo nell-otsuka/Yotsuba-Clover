@@ -9,7 +9,8 @@ import { FeaturesContext } from '../hooks/useFeatures';
 import type { UserAccount } from '../types';
 import { isOpen, listNewSeasons, needsAttention } from '../utils/downloads';
 import { AppModals } from './AppModals';
-import { AppViews, preloadAppViews } from './AppViews';
+import { preloadAppViews } from './appLazyViews';
+import { AppViews } from './AppViews';
 
 const PRELOAD_DELAY_MS = 1500;
 

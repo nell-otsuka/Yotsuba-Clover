@@ -188,7 +188,7 @@ export function DetailView({
       </div>
 
       <section className="grid grid-cols-[116px_minmax(0,1fr)] gap-x-4 gap-y-5 sm:grid-cols-[150px_minmax(0,1fr)] md:gap-7 md:grid-cols-[190px_minmax(0,1fr)] lg:grid-cols-[230px_minmax(0,1fr)]">
-        <div className="self-start overflow-hidden rounded-xl border border-white/12 bg-zinc-900 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.95)] md:rounded-2xl">
+        <div className="self-start overflow-hidden rounded-xl border border-white/12 bg-zinc-900 shadow-poster md:rounded-2xl">
           <MediaImage src={shown.poster} className="aspect-[2/3] w-full" />
         </div>
 

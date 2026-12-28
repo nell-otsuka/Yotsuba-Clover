@@ -1,4 +1,5 @@
 const CSS_HEX_RE = /#[0-9a-fA-F]{3,8}\b/g;
+const CSS_COLOR_FN_RE = /(?:^|[^a-zA-Z0-9])((?:rgba?|hsla?|oklch)\(\s*\d)/gi;
 const CSS_FOCUS_WITHIN_RE = /:focus-within\b/;
 const CSS_TRANSITION_ALL_RE = /\btransition\s*:\s*all\b/;
 const EXEMPT_HEADER_RE = /(?::root\b|@theme\b|autofill\b|::cue\b)/;
@@ -40,6 +41,9 @@ function checkCssLine(rel, line, lineText, inHexExempt, push) {
   if (inHexExempt) return;
   for (const match of lineText.matchAll(CSS_HEX_RE)) {
     push(rel, line, 'ds/no-arbitrary-hex-color', `Raw hex color ${match[0]} in CSS outside :root/@theme/autofill/::cue.`);
+  }
+  for (const match of lineText.matchAll(CSS_COLOR_FN_RE)) {
+    push(rel, line, 'ds/no-arbitrary-hex-color', `Raw ${match[1]}...) color in CSS outside :root/@theme/autofill/::cue.`);
   }
 }
 

@@ -1,6 +1,6 @@
 import type { RefObject } from 'react';
 import { useRef } from 'react';
-import { X } from 'lucide-react';
+import { Activity, Calendar, Compass, Download, X } from 'lucide-react';
 import { useBackToClose } from '../../hooks/useBackToClose';
 import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
@@ -16,12 +16,18 @@ import { BrandIcon } from '../ui/BrandIcon';
 import { CLOSE_BUTTON_CLASS } from '../ui/buttonClasses';
 import { OVERLAY_BACKDROP_CLASS } from '../ui/overlayClasses';
 import {
-  SIDEBAR_UTILITY_TABS,
   SidebarCollectionItems,
   SidebarSettingsItem,
   SidebarUtilityItems,
 } from './SidebarParts';
 import type { SidebarBadgeProps, SidebarUtilityTab } from './SidebarParts';
+
+const SIDEBAR_UTILITY_TABS: SidebarUtilityTab[] = [
+  { id: 'schedule', label: 'Schedule', icon: Calendar, needs: 'schedule' },
+  { id: 'discover', label: 'Discover', icon: Compass, adminOnly: true, needs: 'discover' },
+  { id: 'downloads', label: 'Downloads', icon: Download, adminOnly: true, needs: 'downloads' },
+  { id: 'system', label: 'System', icon: Activity, adminOnly: true },
+];
 
 interface SidebarNavContentProps {
   collections: { id: string; name: string; icon: string }[];

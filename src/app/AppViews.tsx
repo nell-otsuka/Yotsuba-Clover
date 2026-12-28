@@ -8,9 +8,8 @@ import type { MediaItem, UserAccount } from '../types';
 import { isInCollection, withGenresOf } from '../utils/collections';
 import { isMovieFormat } from '../utils/format';
 import type { AppRoute, CollectionQuery } from '../utils/routes';
-import { renderAdminViews, SettingsView, WatchView } from './AppAdminViews';
-
-export { preloadAppViews } from './AppAdminViews';
+import { AdminViews } from './AppAdminViews';
+import { SettingsView, WatchView } from './appLazyViews';
 
 function renderWatchRoute(
   ctrl: AppController,
@@ -267,7 +266,7 @@ export function AppViews({ controller, currentUser }: AppViewsProps) {
   }
   if (route.kind === 'settings') return renderSettingsRoute(controller, currentUser, route);
   if (controller.data.accounts.canViewAdmin) {
-    return renderAdminViews(controller, currentUser, route);
+    return <AdminViews controller={controller} currentUser={currentUser} route={route} />;
   }
   return null;
 }

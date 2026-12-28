@@ -25,7 +25,7 @@ interface CardCoverProps {
 export function CardCover({ src, className, progressPct = 0, actions, children }: CardCoverProps) {
   return (
     <div
-      className={`pointer-events-none relative z-10 w-full overflow-hidden rounded-xl border border-white/[0.08] bg-zinc-900/90 transition-[border-color,box-shadow] duration-300 group-hover:border-white/25 group-hover:shadow-[0_14px_38px_-12px_rgba(0,0,0,0.85)] ${className}`}
+      className={`pointer-events-none relative z-10 w-full overflow-hidden rounded-xl border border-white/[0.08] bg-zinc-900/90 transition-[border-color,box-shadow] duration-300 group-hover:border-white/25 group-hover:shadow-card-hover ${className}`}
     >
       <MediaImage
         src={src}

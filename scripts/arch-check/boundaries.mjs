@@ -1,28 +1,50 @@
 import ts from 'typescript';
 import { isPureTypeExport, isPureTypeImport, lineOf, resolveRelative } from './files.mjs';
-import { DOMAIN_HOOK_NAMES } from './rules.mjs';
+import { PURE_UI_HOOK_FILES } from './rules.mjs';
 
-const FS_MODULES = new Set(['node:fs', 'fs', 'node:fs/promises', 'fs/promises']);
+const THIN_ROUTE_BANNED_MODULES = new Set([
+  'node:fs',
+  'fs',
+  'node:fs/promises',
+  'fs/promises',
+  'node:child_process',
+  'child_process',
+  'node:http',
+  'http',
+  'node:https',
+  'https',
+]);
 const BROWSER_GLOBALS = new Set(['window', 'document', 'localStorage', 'sessionStorage']);
 const FEATURE_PATH_RE = /^src\/features\/([^/]+)\/(.+)$/;
+const USE_HOOK_FILE_RE = /^src\/hooks\/use[^/]+\.(?:ts|tsx)$/;
+const HOOK_CALL_NAME_RE = /^use[A-Z]/;
 
 function featureOf(rel) {
   const match = FEATURE_PATH_RE.exec(rel);
   return match ? { name: match[1], inner: match[2] } : null;
 }
 
-function checkUiDomainImport(rel, line, node, target, push) {
-  if (target?.startsWith('src/features/') || target?.startsWith('src/api/')) {
+function isUiDirectoryFile(rel) {
+  return (
+    rel === 'src/App.tsx' ||
+    rel.startsWith('src/app/') ||
+    rel.startsWith('src/features/') ||
+    rel.startsWith('src/components/')
+  );
+}
+
+function checkUiDomainImport(rel, line, target, push) {
+  if (!target) return;
+  if (
+    target.startsWith('src/features/') ||
+    target.startsWith('src/api/') ||
+    target.startsWith('src/app/') ||
+    target === 'src/App.tsx'
+  ) {
     push(rel, line, 'soc/ui-no-domain-imports', `UI primitive cannot import ${target}.`);
   }
-  const named = node && ts.isImportDeclaration(node) ? node.importClause?.namedBindings : null;
-  if (!named || !ts.isNamedImports(named)) return;
-  for (const el of named.elements) {
-    if (el.isTypeOnly) continue;
-    const imported = (el.propertyName ?? el.name).text;
-    if (DOMAIN_HOOK_NAMES.has(imported)) {
-      push(rel, line, 'soc/ui-no-domain-imports', `UI primitive cannot import domain hook "${imported}".`);
-    }
+  if (target.startsWith('src/hooks/') && !PURE_UI_HOOK_FILES.has(target)) {
+    push(rel, line, 'soc/ui-no-domain-imports', `UI primitive cannot import domain hook module ${target}.`);
   }
 }
 
@@ -31,7 +53,7 @@ function isReactOrUiTarget(spec, target) {
     spec === 'react' || spec === 'react-dom' || spec.startsWith('react/') || spec.startsWith('react-dom/');
   if (isReact) return true;
   if (!target) return false;
-  return target.startsWith('src/hooks/') || target.startsWith('src/components/') || target.startsWith('src/features/');
+  return target.startsWith('src/hooks/') || isUiDirectoryFile(target);
 }
 
 function checkCrossFeatureImport(rel, line, target, push) {
@@ -42,31 +64,24 @@ function checkCrossFeatureImport(rel, line, target, push) {
   push(rel, line, 'soc/no-cross-feature-internals', `Feature "${fromFeat.name}" cannot import internal file ${target} from "${toFeat.name}".`);
 }
 
-function isFrontendViewFile(rel) {
-  return (
-    rel === 'src/App.tsx' ||
-    (rel.endsWith('.tsx') && (rel.startsWith('src/features/') || rel.startsWith('src/components/')))
-  );
-}
-
 function isPureFrontendLayer(rel) {
   return rel.startsWith('src/utils/') || rel.startsWith('src/types/') || rel.startsWith('src/api/');
 }
 
 function checkFrontendRef(ref, push) {
-  const { rel, line, spec, node, target } = ref;
+  const { rel, line, spec, target } = ref;
   if (spec.startsWith('node:') || target?.startsWith('server/')) {
     push(rel, line, 'soc/no-cross-runtime-imports', `Frontend code cannot import server/Node module "${target ?? spec}".`);
   }
-  if (rel.startsWith('src/components/ui/')) checkUiDomainImport(rel, line, node, target, push);
+  if (rel.startsWith('src/components/ui/')) checkUiDomainImport(rel, line, target, push);
   if (rel.startsWith('src/components/') && target?.startsWith('src/features/')) {
     push(rel, line, 'soc/components-no-feature-imports', `Shared component cannot runtime-import feature file ${target}.`);
   }
-  if (isFrontendViewFile(rel) && target?.startsWith('src/api/')) {
-    push(rel, line, 'soc/view-no-direct-api', `TSX component/view cannot runtime-import ${target}. Move API calls to a hook.`);
+  if (isUiDirectoryFile(rel) && target?.startsWith('src/api/')) {
+    push(rel, line, 'soc/view-no-direct-api', `UI layer file cannot runtime-import ${target}. Move API calls to a hook.`);
   }
   checkCrossFeatureImport(rel, line, target, push);
-  if (rel.startsWith('src/hooks/') && (target?.startsWith('src/components/') || target?.startsWith('src/features/'))) {
+  if (rel.startsWith('src/hooks/') && target && isUiDirectoryFile(target)) {
     push(rel, line, 'soc/hooks-no-ui-imports', `Hook cannot runtime-import UI layer ${target}.`);
   }
   if (isPureFrontendLayer(rel) && isReactOrUiTarget(spec, target)) {
@@ -79,8 +94,8 @@ function checkServerRef(ref, push) {
   if (target?.startsWith('src/')) {
     push(rel, line, 'soc/no-cross-runtime-imports', `Server code cannot import frontend module ${target}.`);
   }
-  if (rel.startsWith('server/routes/') && FS_MODULES.has(spec)) {
-    push(rel, line, 'soc/routes-stay-thin', `Route handler cannot import "${spec}". Move filesystem access to a service or store.`);
+  if (rel.startsWith('server/routes/') && THIN_ROUTE_BANNED_MODULES.has(spec)) {
+    push(rel, line, 'soc/routes-stay-thin', `Route handler cannot import "${spec}". Move I/O, process, or HTTP logic to a service or store.`);
   }
   const badRouteEdge =
     (rel.startsWith('server/store/') || rel.startsWith('server/services/')) &&
@@ -156,19 +171,35 @@ function extractModuleSpec(node) {
   return null;
 }
 
+function isHookCallExpr(node) {
+  if (!ts.isCallExpression(node)) return false;
+  const expr = node.expression;
+  const name = ts.isIdentifier(expr)
+    ? expr.text
+    : ts.isPropertyAccessExpression(expr)
+      ? expr.name.text
+      : '';
+  return HOOK_CALL_NAME_RE.test(name);
+}
+
 export function checkFileBoundaries(entry, prodSet, push) {
   const { rel, sf } = entry;
   const isServer = rel.startsWith('server/');
   const isSrc = rel.startsWith('src/');
+  const isUseHookFile = USE_HOOK_FILE_RE.test(rel);
+  let hasRuntimeApiImport = false;
+  let hasHookCall = false;
 
   const visit = (node) => {
     const spec = extractModuleSpec(node);
     if (spec !== null) {
       const target = resolveRelative(rel, spec, prodSet);
-      const ref = { rel, line: lineOf(sf, node.getStart(sf)), spec, node, target };
+      if (isUseHookFile && target?.startsWith('src/api/')) hasRuntimeApiImport = true;
+      const ref = { rel, line: lineOf(sf, node.getStart(sf)), spec, target };
       if (isSrc) checkFrontendRef(ref, push);
       else if (isServer) checkServerRef(ref, push);
     }
+    if (isUseHookFile && !hasHookCall && isHookCallExpr(node)) hasHookCall = true;
     if (isServer && isFreeBrowserGlobal(node)) {
       push(rel, lineOf(sf, node.getStart(sf)), 'soc/no-cross-runtime-imports', `Server code cannot reference browser global "${node.text}".`);
     }
@@ -182,6 +213,10 @@ export function checkFileBoundaries(entry, prodSet, push) {
     ts.forEachChild(node, visit);
   };
   visit(sf);
+
+  if (isUseHookFile && hasRuntimeApiImport && !hasHookCall) {
+    push(rel, 1, 'soc/no-pass-through-api-hook', 'Hook file src/hooks/use*.ts imports src/api/* without calling any React hook; avoid pass-through API wrappers.');
+  }
 }
 
 function canonicalCycleKey(nodes) {

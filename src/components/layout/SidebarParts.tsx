@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Activity, Calendar, Compass, Download, Settings } from 'lucide-react';
+import type { Compass } from 'lucide-react';
+import { Settings } from 'lucide-react';
 import type { NavTab } from '../../types';
 import { countOf } from '../../utils/anilist';
 import type { HealthTone } from '../../utils/serviceHealth';
@@ -18,13 +19,6 @@ export interface SidebarUtilityTab {
   adminOnly?: boolean;
   needs?: 'schedule' | 'discover' | 'downloads';
 }
-
-export const SIDEBAR_UTILITY_TABS: SidebarUtilityTab[] = [
-  { id: 'schedule', label: 'Schedule', icon: Calendar, needs: 'schedule' },
-  { id: 'discover', label: 'Discover', icon: Compass, adminOnly: true, needs: 'discover' },
-  { id: 'downloads', label: 'Downloads', icon: Download, adminOnly: true, needs: 'downloads' },
-  { id: 'system', label: 'System', icon: Activity, adminOnly: true },
-];
 
 export interface SidebarBadgeProps {
   id: NavTab;

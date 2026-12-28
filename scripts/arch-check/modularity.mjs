@@ -1,3 +1,4 @@
+import path from 'node:path';
 import ts from 'typescript';
 import { isPureTypeExport, isPureTypeImport, lineOf } from './files.mjs';
 import { ENTRY_FILES, STATEFUL_HOOK_NAMES, THRESHOLDS, TOKEN_FILES } from './rules.mjs';
@@ -62,11 +63,27 @@ function unwrapComponentFn(expr) {
   return null;
 }
 
-function collectTopLevelFns(sf) {
+function defaultExportName(rel) {
+  const base = path.posix.basename(rel, path.posix.extname(rel));
+  if (/^[A-Z]/.test(base)) return base;
+  return rel.endsWith('.tsx') ? 'DefaultComponent' : '<default>';
+}
+
+function hasDefaultModifier(node) {
+  return Boolean(node.modifiers?.some((mod) => mod.kind === ts.SyntaxKind.DefaultKeyword));
+}
+
+function collectTopLevelFns(sf, rel) {
   const topLevel = new Map();
   for (const st of sf.statements) {
     if (ts.isFunctionDeclaration(st)) {
-      topLevel.set(st, st.name?.text ?? '<anonymous>');
+      const name = st.name?.text ?? (hasDefaultModifier(st) ? defaultExportName(rel) : '<anonymous>');
+      topLevel.set(st, name);
+      continue;
+    }
+    if (ts.isExportAssignment(st)) {
+      const fn = unwrapComponentFn(st.expression);
+      if (fn) topLevel.set(fn, fn.name?.text ?? defaultExportName(rel));
       continue;
     }
     if (!ts.isVariableStatement(st)) continue;
@@ -257,7 +274,7 @@ export function checkModularity(entry, project, programs, push) {
   const ctx = {
     rel,
     sf,
-    topLevelFns: collectTopLevelFns(sf),
+    topLevelFns: collectTopLevelFns(sf, rel),
     typeCtx,
     paramMap: buildParamMap(typeCtx),
   };

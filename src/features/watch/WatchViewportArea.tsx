@@ -30,7 +30,7 @@ export const WatchViewportArea = memo(function WatchViewportArea() {
   return (
     <div
       ref={controls.playerRef}
-      className={`group flex w-full overflow-hidden border border-white/[0.12] bg-black shadow-[0_24px_70px_-20px_rgba(0,0,0,0.95)] select-none ${frameClass}`}
+      className={`group flex w-full overflow-hidden border border-white/[0.12] bg-black shadow-player select-none ${frameClass}`}
     >
       <div
         onMouseMove={controls.touch ? undefined : controls.bumpControlsVisibility}

@@ -82,11 +82,14 @@ function useDownloadsPolling(canView: boolean, isBusy: boolean, refresh: () => P
     // Asks again only after the last answer, or a slow server never gets to give one
     let timer: ReturnType<typeof setTimeout>;
     let isOver = false;
+    const tick = async () => {
+      if (!document.hidden) await refresh();
+      if (!isOver) wait();
+    };
     const wait = () => {
       timer = setTimeout(
-        async () => {
-          if (!document.hidden) await refresh();
-          if (!isOver) wait();
+        () => {
+          void tick();
         },
         isBusy ? BUSY_POLL_MS : IDLE_POLL_MS
       );

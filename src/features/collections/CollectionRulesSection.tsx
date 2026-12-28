@@ -8,13 +8,12 @@ import { nameLanguage } from '../../utils/subtitles';
 import {
   Chips,
   LIST_CLASS,
-  listFolders,
-  listOptions,
   RuleRow,
   SingleChips,
   YearField,
 } from './CollectionRuleInputs';
-import type { Option } from './CollectionRuleInputs';
+import { listFolders, listOptions } from './collectionRuleOptions';
+import type { Option } from './collectionRuleOptions';
 
 function formatYearRange(fromYear: number | null, toYear: number | null): string {
   if (fromYear && toYear) return `${fromYear} to ${toYear}`;

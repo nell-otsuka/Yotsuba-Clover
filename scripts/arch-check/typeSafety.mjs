@@ -70,6 +70,24 @@ function checkSilentEmptyCatch(rel, sf, node, push) {
   }
 }
 
+function unwrapParens(expr) {
+  let cur = expr;
+  while (ts.isParenthesizedExpression(cur)) cur = cur.expression;
+  return cur;
+}
+
+function isCastNode(node) {
+  return ts.isAsExpression(node) || ts.isTypeAssertionExpression(node);
+}
+
+function isDoubleCastNode(node) {
+  if (!isCastNode(node)) return false;
+  const inner = unwrapParens(node.expression);
+  if (!isCastNode(inner)) return false;
+  const k = inner.type.kind;
+  return k === ts.SyntaxKind.UnknownKeyword || k === ts.SyntaxKind.NeverKeyword;
+}
+
 function checkSyntaxTypeRules(entry, push) {
   const { rel, sf } = entry;
   if (!rel.endsWith('.ts') && !rel.endsWith('.tsx')) return;
@@ -79,12 +97,8 @@ function checkSyntaxTypeRules(entry, push) {
     if (node.kind === ts.SyntaxKind.AnyKeyword) {
       push(rel, lineOf(sf, node.getStart(sf)), 'ts/no-explicit-any', 'Avoid explicit "any"; use a concrete type or "unknown".');
     }
-    const isDoubleCast =
-      ts.isAsExpression(node) &&
-      ts.isAsExpression(node.expression) &&
-      node.expression.type.kind === ts.SyntaxKind.UnknownKeyword;
-    if (isDoubleCast) {
-      push(rel, lineOf(sf, node.getStart(sf)), 'ts/no-double-cast', 'Avoid "as unknown as T" double cast.');
+    if (isDoubleCastNode(node)) {
+      push(rel, lineOf(sf, node.getStart(sf)), 'ts/no-double-cast', 'Avoid double cast via unknown/never.');
     }
     if (ts.isImportDeclaration(node) && !isPureTypeImport(node) && node.importClause) {
       const names = collectImportLocalNames(node.importClause);
@@ -129,25 +143,66 @@ function isAlwaysPromiseType(checker, type) {
   return hasThenMethod(checker, type);
 }
 
-function unwrapFloatingExpr(expr) {
-  if (ts.isParenthesizedExpression(expr)) return unwrapFloatingExpr(expr.expression);
-  if (!ts.isBinaryExpression(expr)) return expr;
-  const kind = expr.operatorToken.kind;
-  if (kind >= ts.SyntaxKind.FirstAssignment && kind <= ts.SyntaxKind.LastAssignment) return null;
-  const isLogical =
-    kind === ts.SyntaxKind.AmpersandAmpersandToken ||
-    kind === ts.SyntaxKind.BarBarToken ||
-    kind === ts.SyntaxKind.QuestionQuestionToken;
-  return isLogical ? unwrapFloatingExpr(expr.right) : expr;
+function collectFloatingTargets(expr, out) {
+  if (ts.isParenthesizedExpression(expr)) {
+    collectFloatingTargets(expr.expression, out);
+    return;
+  }
+  if (ts.isConditionalExpression(expr)) {
+    collectFloatingTargets(expr.whenTrue, out);
+    collectFloatingTargets(expr.whenFalse, out);
+    return;
+  }
+  if (ts.isBinaryExpression(expr)) {
+    const kind = expr.operatorToken.kind;
+    if (kind >= ts.SyntaxKind.FirstAssignment && kind <= ts.SyntaxKind.LastAssignment) return;
+    if (kind === ts.SyntaxKind.CommaToken) {
+      collectFloatingTargets(expr.left, out);
+      collectFloatingTargets(expr.right, out);
+      return;
+    }
+    const isLogical =
+      kind === ts.SyntaxKind.AmpersandAmpersandToken ||
+      kind === ts.SyntaxKind.BarBarToken ||
+      kind === ts.SyntaxKind.QuestionQuestionToken;
+    if (isLogical) {
+      collectFloatingTargets(expr.right, out);
+      return;
+    }
+  }
+  out.push(expr);
 }
 
 function checkFloatingStmt(rel, sf, checker, node, push) {
   if (!ts.isExpressionStatement(node)) return;
-  const target = unwrapFloatingExpr(node.expression);
-  if (!target || ts.isAwaitExpression(target) || ts.isVoidExpression(target) || isHandledPromiseCall(target)) return;
-  if (isPromiseType(checker, checker.getTypeAtLocation(target))) {
-    push(rel, lineOf(sf, target.getStart(sf)), 'ts/no-floating-promises', 'Promise is not handled (use await, void, .catch(), or 2-arg .then()).');
+  const targets = [];
+  collectFloatingTargets(node.expression, targets);
+  for (const target of targets) {
+    if (ts.isAwaitExpression(target) || ts.isVoidExpression(target) || isHandledPromiseCall(target)) continue;
+    if (isPromiseType(checker, checker.getTypeAtLocation(target))) {
+      push(rel, lineOf(sf, target.getStart(sf)), 'ts/no-floating-promises', 'Promise is not handled (use await, void, .catch(), or 2-arg .then()).');
+    }
   }
+}
+
+function getMisusedCallbackArg(node) {
+  if (!ts.isCallExpression(node)) return null;
+  const expr = node.expression;
+  const method = ts.isIdentifier(expr)
+    ? expr.text
+    : ts.isPropertyAccessExpression(expr)
+      ? expr.name.text
+      : '';
+  if (method === 'forEach' && ts.isPropertyAccessExpression(expr) && node.arguments.length >= 1) {
+    return { arg: node.arguments[0], label: '.forEach()' };
+  }
+  if ((method === 'setInterval' || method === 'setTimeout') && node.arguments.length >= 1) {
+    return { arg: node.arguments[0], label: `${method}()` };
+  }
+  if (method === 'addEventListener' && ts.isPropertyAccessExpression(expr) && node.arguments.length >= 2) {
+    return { arg: node.arguments[1], label: 'addEventListener()' };
+  }
+  return null;
 }
 
 function checkMisusedPromise(rel, sf, checker, node, push) {
@@ -162,15 +217,11 @@ function checkMisusedPromise(rel, sf, checker, node, push) {
   if (cond && isAlwaysPromiseType(checker, checker.getTypeAtLocation(cond))) {
     push(rel, lineOf(sf, cond.getStart(sf)), 'ts/no-misused-promises', 'Promise used in boolean condition is always truthy; await it first.');
   }
-  const isForEach =
-    ts.isCallExpression(node) &&
-    ts.isPropertyAccessExpression(node.expression) &&
-    node.expression.name.text === 'forEach' &&
-    node.arguments.length >= 1;
-  if (!isForEach) return;
-  const sigs = checker.getTypeAtLocation(node.arguments[0]).getCallSignatures();
+  const cb = getMisusedCallbackArg(node);
+  if (!cb) return;
+  const sigs = checker.getTypeAtLocation(cb.arg).getCallSignatures();
   if (sigs.some((sig) => isPromiseType(checker, sig.getReturnType()))) {
-    push(rel, lineOf(sf, node.arguments[0].getStart(sf)), 'ts/no-misused-promises', 'Async callback passed to .forEach() leaves Promises unhandled.');
+    push(rel, lineOf(sf, cb.arg.getStart(sf)), 'ts/no-misused-promises', `Async callback passed to ${cb.label} leaves Promises unhandled.`);
   }
 }
 

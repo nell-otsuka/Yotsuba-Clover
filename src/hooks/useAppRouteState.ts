@@ -70,6 +70,7 @@ export function useResolvedRouteState(
     lastCollectionRef.current = undefined;
   }
 
+  const pinnedTitle = lastOpenedTitleRef.current;
   const resolvedItem = useMemo(
     () =>
       resolveRouteItem({
@@ -79,22 +80,27 @@ export function useResolvedRouteState(
         allVisibleItems: data.allVisibleItems,
         downloads: data.downloads.downloads,
         openedExternalItem: modals.openedExternalItem,
-        pinnedTitle: lastOpenedTitleRef.current,
+        pinnedTitle,
       }),
     [
-      userId,
       route.kind,
       routeItemId,
       data.items,
       data.allVisibleItems,
       data.downloads.downloads,
       modals.openedExternalItem,
+      pinnedTitle,
     ]
   );
 
   openedItemRef.current = resolvedItem;
   if (route.kind === 'title' && resolvedItem) {
-    lastOpenedTitleRef.current = { routeItemId: route.itemId, item: resolvedItem };
+    if (
+      lastOpenedTitleRef.current?.routeItemId !== route.itemId ||
+      lastOpenedTitleRef.current?.item !== resolvedItem
+    ) {
+      lastOpenedTitleRef.current = { routeItemId: route.itemId, item: resolvedItem };
+    }
   } else if (route.kind !== 'title') {
     lastOpenedTitleRef.current = null;
   }

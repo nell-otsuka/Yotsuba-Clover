@@ -13,9 +13,9 @@ import { useServices } from '../../hooks/useServices';
 import { useSubtitleAccount } from '../../hooks/useSubtitleAccount';
 import type { ServiceHealth } from '../../types';
 import { AniListWay } from './AniListWay';
-import { FoundServices, SERVICE_LIST_CLASS, withoutScheme } from './FoundServices';
+import { FoundServices, SERVICE_LIST_CLASS } from './FoundServices';
 import { ServiceForm } from './ServiceForm';
-import { SERVICE_INFO, SERVICE_ORDER } from './serviceInfo';
+import { SERVICE_INFO, SERVICE_ORDER, withoutScheme } from './serviceInfo';
 
 interface ServicesListProps {
   settings: GeneralSettings;
