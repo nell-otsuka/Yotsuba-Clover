@@ -1,13 +1,13 @@
-import { useRef } from 'react';
 import { X } from 'lucide-react';
 import { ModalShell } from '../../components/modals/ModalShell';
 import { CLOSE_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { CollectionIcon } from '../../components/ui/CollectionIcon';
 import { OVERLAY_HEADER_CLASS, OVERLAY_TITLE_CLASS } from '../../components/ui/overlayClasses';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
-import { usePresence } from '../../hooks/usePresence';
+import { useLatchedPresence } from '../../hooks/usePresence';
 import type { MediaItem } from '../../types';
-import { Collection, isInCollection, setInCollection } from '../../utils/collections';
+import type { Collection } from '../../utils/collections';
+import { isInCollection, setInCollection } from '../../utils/collections';
 
 interface TitleCollectionsDialogProps {
   /** Null while it is closed. */
@@ -26,10 +26,7 @@ export function TitleCollectionsDialog({
   onSave,
   onClose,
 }: TitleCollectionsDialogProps) {
-  const lastItemRef = useRef(item);
-  if (item) lastItemRef.current = item;
-  const shown = item ?? lastItemRef.current;
-  const { mounted, closing } = usePresence(Boolean(item), 180);
+  const { shown, mounted, closing } = useLatchedPresence(item, 180);
   if (!shown || !mounted) return null;
   return (
     <ModalShell

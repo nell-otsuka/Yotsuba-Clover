@@ -10,6 +10,37 @@ interface ScrollRowProps {
   arrowOffsetClass?: string;
 }
 
+interface ScrollArrowButtonProps {
+  direction: 'left' | 'right';
+  label: string;
+  visible: boolean;
+  arrowOffsetClass: string;
+  onClick: () => void;
+}
+
+function ScrollArrowButton({
+  direction,
+  label,
+  visible,
+  arrowOffsetClass,
+  onClick,
+}: ScrollArrowButtonProps) {
+  const isLeft = direction === 'left';
+  const Icon = isLeft ? ChevronLeft : ChevronRight;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={`Scroll ${label} ${direction}`}
+      aria-hidden={!visible}
+      tabIndex={visible ? 0 : -1}
+      className={`absolute ${isLeft ? 'left-1.5' : 'right-1.5'} ${arrowOffsetClass} z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-surface-dim/90 text-white shadow-xl backdrop-blur-md transition-[opacity,background-color,border-color] duration-300 hover:border-white/30 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 pointer-fine:sm:flex ${visible ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+    >
+      <Icon className="h-4 w-4" />
+    </button>
+  );
+}
+
 export function ScrollRow({
   label,
   children,
@@ -54,27 +85,21 @@ export function ScrollRow({
         {children}
       </div>
 
-      <button
-        type="button"
+      <ScrollArrowButton
+        direction="left"
+        label={label}
+        visible={canLeft}
+        arrowOffsetClass={arrowOffsetClass}
         onClick={() => scrollByDirection(-1)}
-        aria-label={`Scroll ${label} left`}
-        aria-hidden={!canLeft}
-        tabIndex={canLeft ? 0 : -1}
-        className={`absolute left-1.5 ${arrowOffsetClass} z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-surface-dim/90 text-white shadow-xl backdrop-blur-md transition-[opacity,background-color,border-color] duration-300 hover:border-white/30 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 pointer-fine:sm:flex ${canLeft ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
-      >
-        <ChevronLeft className="h-4 w-4" />
-      </button>
+      />
 
-      <button
-        type="button"
+      <ScrollArrowButton
+        direction="right"
+        label={label}
+        visible={canRight}
+        arrowOffsetClass={arrowOffsetClass}
         onClick={() => scrollByDirection(1)}
-        aria-label={`Scroll ${label} right`}
-        aria-hidden={!canRight}
-        tabIndex={canRight ? 0 : -1}
-        className={`absolute right-1.5 ${arrowOffsetClass} z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-surface-dim/90 text-white shadow-xl backdrop-blur-md transition-[opacity,background-color,border-color] duration-300 hover:border-white/30 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 pointer-fine:sm:flex ${canRight ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
-      >
-        <ChevronRight className="h-4 w-4" />
-      </button>
+      />
     </div>
   );
 }

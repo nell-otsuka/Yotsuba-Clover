@@ -1,22 +1,13 @@
-import { TouchEvent, useCallback, useLayoutEffect, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
 import { ChevronLeft, ChevronRight, Info } from 'lucide-react';
 import { BannerImage } from '../../components/ui/BannerImage';
 import { SECONDARY_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { MediaMetaBar } from '../../components/ui/MediaMetaBar';
 import { WatchButton } from '../../components/ui/WatchButton';
-import { useBannerRotation } from '../../hooks/useBannerRotation';
-import { DRAWER_EDGE_PX } from '../../hooks/useSwipeToOpen';
+import { useHeroCarousel } from '../../hooks/useHeroCarousel';
 import type { MediaItem } from '../../types';
 import { formatReadableType } from '../../utils/format';
 import { canWatch } from '../../utils/watchAction';
-import {
-  isKeyboardFocusTarget,
-  placeSlides,
-  settleSwipe,
-  SlideDirection,
-  SlideMove,
-} from './heroCarouselState';
+import { isKeyboardFocusTarget, placeSlides, settleSwipe } from './heroCarouselState';
 
 interface HeroCarouselProps {
   slides: MediaItem[];
@@ -35,12 +26,7 @@ interface HeroSlideCardProps {
   onOpen: (item: MediaItem) => void;
 }
 
-function HeroSlideCard({
-  slide,
-  side,
-  onWatch,
-  onOpen,
-}: HeroSlideCardProps) {
+function HeroSlideCard({ slide, side, onWatch, onOpen }: HeroSlideCardProps) {
   const isPlayable = canWatch(slide);
   const interactive = side === 0;
 
@@ -90,24 +76,6 @@ function HeroSlideCard({
   );
 }
 
-const SLIDE_MS = 420;
-/** Finger movement before a touch counts as a swipe or a scroll. */
-const SWIPE_START_PX = 6;
-/** A finger that rested this long before lifting was not flicking. */
-const FLICK_REST_MS = 80;
-
-interface Swipe {
-  x: number;
-  y: number;
-  /** Where the slides were when the finger landed. */
-  base: number;
-  offset: number;
-  axis: 'x' | 'y' | null;
-  speed: number;
-  lastX: number;
-  lastTime: number;
-}
-
 export function HeroCarousel({
   slides,
   activeIndex,
@@ -116,137 +84,25 @@ export function HeroCarousel({
   onWatch,
   onOpen,
 }: HeroCarouselProps) {
-  const [hovered, setHovered] = useState(false);
-  const [focused, setFocused] = useState(false);
-  const [touching, setTouching] = useState(false);
-  const [move, setMove] = useState<SlideMove | null>(null);
-  /** The side the finger pulls in, which matters when there are only two slides. */
-  const [pullDir, setPullDir] = useState<SlideDirection>(1);
-  const trackRef = useRef<HTMLDivElement>(null);
-  const swipeRef = useRef<Swipe | null>(null);
-
   const count = slides.length;
-  const index = count > 0 ? activeIndex % count : 0;
-  const neighbour = useCallback(
-    (dir: SlideDirection) => (index + dir + count) % Math.max(1, count),
-    [index, count]
-  );
-
-  // The track is moved directly: a render for every finger movement would stutter
-  const placeTrack = (x: number | string, animated: boolean) => {
-    const track = trackRef.current;
-    if (!track) return;
-    track.getBoundingClientRect();
-    track.style.transition = animated
-      ? `transform ${SLIDE_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`
-      : 'none';
-    track.style.transform = `translate3d(${typeof x === 'number' ? `${x}px` : x}, 0, 0)`;
-  };
-
-  useLayoutEffect(() => {
-    if (!move) {
-      placeTrack(0, false);
-      return;
-    }
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    placeTrack(`${-100 * move.dir}%`, !still);
-    const timer = window.setTimeout(
-      () => {
-        setMove(null);
-        onSelect(move.target);
-      },
-      still ? 0 : SLIDE_MS
-    );
-    return () => window.clearTimeout(timer);
-  }, [move, index, onSelect]);
-
-  /** Holds the slides where they are, even halfway through a change. */
-  const catchTrack = (): number => {
-    const track = trackRef.current;
-    if (!track) return 0;
-    let x = new DOMMatrixReadOnly(getComputedStyle(track).transform).m41;
-    if (move) {
-      x += move.dir * track.clientWidth;
-      flushSync(() => {
-        setMove(null);
-        onSelect(move.target);
-      });
-    }
-    placeTrack(x, false);
-    return x;
-  };
-
-  const goTo = (target: number, dir: SlideDirection) => {
-    if (count < 2) return;
-    catchTrack();
-    setMove({ target, dir });
-  };
-
-  const handleTouchStart = (e: TouchEvent) => {
-    if (count < 2 || e.touches.length > 1) return;
-    const { clientX: x, clientY: y } = e.touches[0];
-    if (x <= DRAWER_EDGE_PX && window.innerWidth < 640) return;
-    const base = catchTrack();
-    swipeRef.current = {
-      x,
-      y,
-      base,
-      offset: base,
-      axis: null,
-      speed: 0,
-      lastX: x,
-      lastTime: e.timeStamp,
-    };
-    setTouching(true);
-  };
-
-  const handleTouchMove = (e: TouchEvent) => {
-    const swipe = swipeRef.current;
-    const track = trackRef.current;
-    if (!swipe || !track) return;
-    const { clientX: x, clientY: y } = e.touches[0];
-    const dx = x - swipe.x;
-    const dy = y - swipe.y;
-    if (!swipe.axis) {
-      if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE_START_PX) return;
-      swipe.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
-    }
-    if (swipe.axis === 'y') return;
-
-    const elapsed = Math.max(1, e.timeStamp - swipe.lastTime);
-    swipe.speed = 0.4 * swipe.speed + 0.6 * ((x - swipe.lastX) / elapsed);
-    swipe.lastX = x;
-    swipe.lastTime = e.timeStamp;
-    swipe.offset = Math.max(-track.clientWidth, Math.min(track.clientWidth, swipe.base + dx));
-    if (swipe.offset !== 0) setPullDir(swipe.offset < 0 ? 1 : -1);
-    placeTrack(swipe.offset, false);
-  };
-
-  const handleTouchEnd = (e: TouchEvent) => {
-    const swipe = swipeRef.current;
-    if (!swipe) return;
-    swipeRef.current = null;
-    setTouching(false);
-    const speed = e.timeStamp - swipe.lastTime > FLICK_REST_MS ? 0 : swipe.speed;
-    const dir =
-      e.type === 'touchend' && swipe.axis === 'x'
-        ? settleSwipe(swipe.offset, speed, trackRef.current?.clientWidth ?? 0)
-        : 0;
-    if (dir) setMove({ target: neighbour(dir), dir });
-    else if (swipe.offset !== 0) placeTrack(0, true);
-  };
-
-  const advance = useCallback(
-    () => setMove((current) => current ?? { target: neighbour(1), dir: 1 }),
-    [neighbour]
-  );
-
-  useBannerRotation({
-    slideCount: count,
-    activeIndex: index,
-    intervalSec: bannerRotationSec,
-    paused: hovered || focused || touching,
-    onAdvance: advance,
+  const {
+    trackRef,
+    index,
+    move,
+    pullDir,
+    neighbour,
+    setHovered,
+    setFocused,
+    goTo,
+    handleTouchStart,
+    handleTouchMove,
+    handleTouchEnd,
+  } = useHeroCarousel({
+    count,
+    activeIndex,
+    bannerRotationSec,
+    onSelect,
+    onSettleSwipe: settleSwipe,
   });
 
   if (count === 0) return null;

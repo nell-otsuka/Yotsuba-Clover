@@ -1,8 +1,44 @@
 import { useState } from 'react';
+import type { FormEvent } from 'react';
 import { KeyRound, Loader2 } from 'lucide-react';
 
 interface PasswordCardProps {
   onChangePassword: (currentPassword: string, newPassword: string) => Promise<boolean>;
+}
+
+interface PasswordFieldProps {
+  label: string;
+  name: string;
+  autoComplete: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+}
+
+function PasswordField({
+  label,
+  name,
+  autoComplete,
+  value,
+  onChange,
+  placeholder,
+}: PasswordFieldProps) {
+  return (
+    <label className="flex flex-col gap-1.5">
+      <span className="text-xs font-medium text-zinc-400">{label}</span>
+      <input
+        type="password"
+        name={name}
+        autoComplete={autoComplete}
+        data-lpignore="true"
+        data-1p-ignore="true"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="h-10 rounded-xl border border-white/10 bg-black/45 px-3 text-sm text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
+      />
+    </label>
+  );
 }
 
 export function PasswordCard({ onChangePassword }: PasswordCardProps) {
@@ -12,7 +48,7 @@ export function PasswordCard({ onChangePassword }: PasswordCardProps) {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
 
@@ -51,49 +87,29 @@ export function PasswordCard({ onChangePassword }: PasswordCardProps) {
         className="flex flex-col gap-3"
       >
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-          <label className="flex flex-col gap-1.5">
-            <span className="text-xs font-medium text-zinc-400">Current Password</span>
-            <input
-              type="password"
-              name="yotsuba-current-password"
-              autoComplete="off"
-              data-lpignore="true"
-              data-1p-ignore="true"
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              placeholder="Leave blank if none"
-              className="h-10 rounded-xl border border-white/10 bg-black/45 px-3 text-sm text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
-            />
-          </label>
-
-          <label className="flex flex-col gap-1.5">
-            <span className="text-xs font-medium text-zinc-400">New Password</span>
-            <input
-              type="password"
-              name="yotsuba-new-password"
-              autoComplete="new-password"
-              data-lpignore="true"
-              data-1p-ignore="true"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="At least 4 characters"
-              className="h-10 rounded-xl border border-white/10 bg-black/45 px-3 text-sm text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
-            />
-          </label>
-
-          <label className="flex flex-col gap-1.5">
-            <span className="text-xs font-medium text-zinc-400">Confirm Password</span>
-            <input
-              type="password"
-              name="yotsuba-confirm-password"
-              autoComplete="new-password"
-              data-lpignore="true"
-              data-1p-ignore="true"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              className="h-10 rounded-xl border border-white/10 bg-black/45 px-3 text-sm text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
-            />
-          </label>
+          <PasswordField
+            label="Current Password"
+            name="yotsuba-current-password"
+            autoComplete="off"
+            value={currentPassword}
+            onChange={setCurrentPassword}
+            placeholder="Leave blank if none"
+          />
+          <PasswordField
+            label="New Password"
+            name="yotsuba-new-password"
+            autoComplete="new-password"
+            value={newPassword}
+            onChange={setNewPassword}
+            placeholder="At least 4 characters"
+          />
+          <PasswordField
+            label="Confirm Password"
+            name="yotsuba-confirm-password"
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={setConfirmPassword}
+          />
         </div>
 
         {error && <p className="text-xs text-red-300">{error}</p>}

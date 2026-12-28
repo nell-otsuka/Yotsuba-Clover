@@ -1,15 +1,13 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Folder, Plus, Trash2, X } from 'lucide-react';
 import type { CollectionChoices, LibraryUse, MediaLibrary } from '../../api/settingsApi';
-import { ConfirmDialog, ConfirmRequest } from '../../components/modals/ConfirmDialog';
-import { ModalShell } from '../../components/modals/ModalShell';
+import { EditorSheetModal } from '../../components/modals/EditorSheetModal';
 import { CLOSE_BUTTON_CLASS, SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { OVERLAY_HEADER_CLASS, OVERLAY_TITLE_CLASS } from '../../components/ui/overlayClasses';
 import { SelectMenu } from '../../components/ui/SelectMenu';
 import { SettingRow } from '../../components/ui/SettingRow';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { useFeatures } from '../../hooks/useFeatures';
-import { usePresence } from '../../hooks/usePresence';
 import { findDownloadFolder } from './downloadFolder';
 import { FolderPicker } from './FolderPicker';
 
@@ -63,45 +61,102 @@ const INPUT =
 const LIST =
   'flex flex-col divide-y divide-white/[0.06] rounded-xl border border-white/[0.07] bg-white/[0.02]';
 
-export function LibraryEditor({ library, onClose, ...rest }: LibraryEditorProps) {
-  const lastRef = useRef(library);
-  if (library) lastRef.current = library;
-  const { mounted, closing } = usePresence(Boolean(library), 180);
-  const shown = library ?? lastRef.current;
-  const isEditedRef = useRef(false);
-  const [question, setQuestion] = useState<ConfirmRequest | null>(null);
-  if (!shown || !mounted) return null;
-  const askClose = () => {
-    if (rest.saving) return;
-    if (!isEditedRef.current) return onClose();
-    setQuestion({
-      title: 'Discard Changes?',
-      message: 'What you changed in this library is not saved yet.',
-      confirmLabel: 'Discard',
-      cancelLabel: 'Cancel',
-      onConfirm: onClose,
-    });
-  };
+function getMissingDownloadApps(
+  library: MediaLibrary,
+  sources: CollectionChoices | null,
+  draft: LibraryDraft,
+  canDownload: (kind: 'movie' | 'tv') => boolean
+): string {
+  if (library.id || !sources || draft.folders.length === 0) return '';
+  const missing: string[] = [];
+  if (
+    draft.type !== 'tv' &&
+    canDownload('movie') &&
+    !findDownloadFolder(sources.movieFolders, draft.folders)
+  ) {
+    missing.push('Radarr');
+  }
+  if (
+    draft.type !== 'movies' &&
+    canDownload('tv') &&
+    !findDownloadFolder(sources.seriesFolders, draft.folders)
+  ) {
+    missing.push('Sonarr');
+  }
+  return missing.join(' and ');
+}
+
+interface LibraryFoldersSectionProps {
+  folders: string[];
+  missingIn: string;
+  onAdd: () => void;
+  onRemoveFolder: (path: string) => void;
+}
+
+function LibraryFoldersSection({
+  folders,
+  missingIn,
+  onAdd,
+  onRemoveFolder,
+}: LibraryFoldersSectionProps) {
   return (
-    <>
-      <ModalShell
-        mounted={mounted}
-        closing={closing}
-        onClose={askClose}
-        variant="sheet"
-        ariaLabel={shown.id ? `Edit ${shown.name}` : 'New Library'}
-        panelClassName="flex max-h-[92dvh] w-full max-w-md flex-col sm:max-h-[85dvh]"
-      >
+    <div className="flex flex-col gap-2.5">
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="font-display text-sm font-bold text-white">Folders</h3>
+        <button type="button" onClick={onAdd} className={SMALL_BUTTON_CLASS}>
+          <Plus className="h-3.5 w-3.5" />
+          Add Folder
+        </button>
+      </div>
+      {folders.length > 0 && (
+        <ul className={LIST}>
+          {folders.map((path) => (
+            <li key={path} className="flex h-12 items-center gap-3 pr-1.5 pl-4">
+              <Folder className="h-4 w-4 shrink-0 text-zinc-400" />
+              <span className="min-w-0 flex-1 truncate text-xs text-zinc-200" title={path}>
+                {path}
+              </span>
+              <button
+                type="button"
+                onClick={() => onRemoveFolder(path)}
+                aria-label={`Remove ${path}`}
+                title="Remove"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-red-500/15 hover:text-red-200"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {missingIn && (
+        <p className="text-[11px] leading-snug text-zinc-400">
+          {`To download into this folder, add it in ${missingIn} too.`}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function LibraryEditor({ library, onClose, ...rest }: LibraryEditorProps) {
+  return (
+    <EditorSheetModal
+      value={library}
+      ariaLabel={(shown) => (shown.id ? `Edit ${shown.name}` : 'New Library')}
+      discardMessage="What you changed in this library is not saved yet."
+      saving={rest.saving}
+      onClose={onClose}
+    >
+      {({ shown, onClose: askClose, onEdited }) => (
         <EditorBody
           key={shown.id}
           library={shown}
           onClose={askClose}
-          onEdited={(isEdited) => (isEditedRef.current = isEdited)}
+          onEdited={onEdited}
           {...rest}
         />
-      </ModalShell>
-      <ConfirmDialog request={question} onClose={() => setQuestion(null)} />
-    </>
+      )}
+    </EditorSheetModal>
   );
 }
 
@@ -125,23 +180,15 @@ function EditorBody({
   };
   const contents = listContents(library);
   const content = contents.find(([, c]) => c.type === draft.type && c.use === draft.use);
-
   const { canDownload } = useFeatures();
-  const missingIn =
-    !library.id && sources && draft.folders.length > 0
-      ? [
-          draft.type !== 'tv' &&
-            canDownload('movie') &&
-            !findDownloadFolder(sources.movieFolders, draft.folders) &&
-            'Radarr',
-          draft.type !== 'movies' &&
-            canDownload('tv') &&
-            !findDownloadFolder(sources.seriesFolders, draft.folders) &&
-            'Sonarr',
-        ]
-          .filter(Boolean)
-          .join(' and ')
-      : '';
+  const missingIn = getMissingDownloadApps(library, sources, draft, canDownload);
+  const submitLabel = library.id
+    ? saving
+      ? 'Saving'
+      : 'Save'
+    : saving
+      ? 'Creating'
+      : 'Create';
 
   if (isPicking) {
     return (
@@ -201,41 +248,14 @@ function EditorBody({
           />
         </div>
 
-        <div className="flex flex-col gap-2.5">
-          <div className="flex items-center justify-between gap-3">
-            <h3 className="font-display text-sm font-bold text-white">Folders</h3>
-            <button type="button" onClick={() => setIsPicking(true)} className={SMALL_BUTTON_CLASS}>
-              <Plus className="h-3.5 w-3.5" />
-              Add Folder
-            </button>
-          </div>
-          {draft.folders.length > 0 && (
-            <ul className={LIST}>
-              {draft.folders.map((path) => (
-                <li key={path} className="flex h-12 items-center gap-3 pr-1.5 pl-4">
-                  <Folder className="h-4 w-4 shrink-0 text-zinc-400" />
-                  <span className="min-w-0 flex-1 truncate text-xs text-zinc-200" title={path}>
-                    {path}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => change({ folders: draft.folders.filter((f) => f !== path) })}
-                    aria-label={`Remove ${path}`}
-                    title="Remove"
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-red-500/15 hover:text-red-200"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {missingIn && (
-            <p className="text-[11px] leading-snug text-zinc-400">
-              {`To download into this folder, add it in ${missingIn} too.`}
-            </p>
-          )}
-        </div>
+        <LibraryFoldersSection
+          folders={draft.folders}
+          missingIn={missingIn}
+          onAdd={() => setIsPicking(true)}
+          onRemoveFolder={(path) =>
+            change({ folders: draft.folders.filter((f) => f !== path) })
+          }
+        />
 
         {!library.id && (
           <div className={LIST}>
@@ -273,7 +293,7 @@ function EditorBody({
           disabled={saving || !draft.name.trim() || draft.folders.length === 0}
           className="bg-accent text-accent-fg h-11 rounded-xl px-4 text-sm font-semibold transition-opacity disabled:opacity-50"
         >
-          {library.id ? (saving ? 'Saving' : 'Save') : saving ? 'Creating' : 'Create'}
+          {submitLabel}
         </button>
       </div>
     </form>

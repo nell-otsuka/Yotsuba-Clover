@@ -24,29 +24,45 @@ const goOnAt = ({ season = 1, number, durationMin, progressPct }: EpisodeItem) =
     : {}),
 });
 
+function resumeFieldsForSeason(item: MediaItem, season: number): WatchFields | null {
+  if (item.resumeEpisode === undefined || shownSeason(item, item.resumeSeason ?? 1) !== season) {
+    return null;
+  }
+  const { resumeMinutes, resumeRuntimeMin, resumeSeason = 1, resumeEpisode } = item;
+  return { resumeSeason, resumeEpisode, resumeMinutes, resumeRuntimeMin };
+}
+
+function missingNextFields(
+  item: MediaItem,
+  episodes: EpisodeItem[],
+  after: EpisodeItem[],
+  season: number,
+  today: string
+): WatchFields | null {
+  // Nobody waits for a special, an optional in-season recap, or a season that was not started
+  const waits = season > 0 && after.length > 0 && after.length < episodes.length;
+  if (!waits) return null;
+  const nextRequired = after.find((e) => !isOptionalRecap(e));
+  if (!nextRequired || !isMissing(nextRequired, today) || listAnnounced(item).has(nextRequired)) {
+    return null;
+  }
+  return { nextMissing: { season: nextRequired.season ?? 1, episode: nextRequired.number } };
+}
+
 /** Where one season goes on, whatever the rest of the title does. */
 function watchFieldsOf(item: MediaItem, group: SeasonGroup, today: string): WatchFields {
   const { seasonNum: season, episodes } = group;
-  if (item.resumeEpisode !== undefined && shownSeason(item, item.resumeSeason ?? 1) === season) {
-    const { resumeMinutes, resumeRuntimeMin, resumeSeason = 1, resumeEpisode } = item;
-    return { resumeSeason, resumeEpisode, resumeMinutes, resumeRuntimeMin };
-  }
+  const resumed = resumeFieldsForSeason(item, season);
+  if (resumed) return resumed;
+
   const isLeft = (e: EpisodeItem) => e.downloaded && !e.watched;
   const started = episodes.find((e) => isLeft(e) && e.progressPct);
   if (started) return goOnAt(started);
 
   const after = episodes.slice(episodes.map((e) => e.watched).lastIndexOf(true) + 1);
-  // Nobody waits for a special, an optional in-season recap, or a season that was not started
-  const waits = season > 0 && after.length > 0 && after.length < episodes.length;
-  const nextRequired = after.find((e) => !isOptionalRecap(e));
-  if (
-    waits &&
-    nextRequired &&
-    isMissing(nextRequired, today) &&
-    !listAnnounced(item).has(nextRequired)
-  ) {
-    return { nextMissing: { season: nextRequired.season ?? 1, episode: nextRequired.number } };
-  }
+  const missing = missingNextFields(item, episodes, after, season, today);
+  if (missing) return missing;
+
   const next = after.find(isLeft) ?? episodes.find(isLeft);
   if (next) return goOnAt(next);
   // A rewatch is for seasons, so specials just start over

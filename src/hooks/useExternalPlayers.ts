@@ -3,9 +3,9 @@ import { playbackApi } from '../api/playbackApi';
 import { resolvePlayableJellyfinId } from '../utils/playbackHelpers';
 import type { MediaItem, UserAccount } from '../types';
 import { formatEpisodeName } from '../utils/format';
+import type { ExternalPlayers } from '../utils/tauriDesktop';
 import {
   chooseExternalPlayer,
-  ExternalPlayers,
   getExternalPlayers,
   launchExternalPlayer,
 } from '../utils/tauriDesktop';
@@ -15,6 +15,82 @@ const NO_ANSWER = 'MPV does not answer. Close it and try again.';
 
 const errorText = (err: unknown) =>
   err instanceof Error ? err.message : typeof err === 'string' ? err : NO_ANSWER;
+
+function formatLaunchTitle(item: MediaItem, epNumber: number | undefined, season: number): string {
+  const episodeTag =
+    epNumber !== undefined ? ` ${formatEpisodeName(item, epNumber, season)}` : '';
+  return `${item.title}${episodeTag}`;
+}
+
+function resolveInitialStartSec(
+  item: MediaItem,
+  epNumber: number | undefined,
+  season: number,
+  startSecOverride?: number
+): number {
+  if (startSecOverride !== undefined) return Math.max(0, Math.floor(startSecOverride));
+  const isResumePoint =
+    epNumber === undefined ||
+    (epNumber === item.resumeEpisode && season === (item.resumeSeason ?? 1));
+  return isResumePoint ? Math.floor((item.resumeMinutes || 0) * 60) : 0;
+}
+
+function resolveFinalStartSec(
+  startSecOverride: number | undefined,
+  infoResumeSec: number | undefined,
+  fallbackSec: number
+): number {
+  if (startSecOverride !== undefined) return Math.max(0, Math.floor(startSecOverride));
+  if (infoResumeSec && infoResumeSec > 0) return Math.floor(infoResumeSec);
+  return fallbackSec;
+}
+
+interface LaunchMpvArgs {
+  item: MediaItem;
+  currentUser: UserAccount;
+  subtitleLanguages: string;
+  notify: NotifyFn;
+  epNumber?: number;
+  seasonNumber?: number;
+  startSecOverride?: number;
+}
+
+async function runMpvLaunch({
+  item,
+  currentUser,
+  subtitleLanguages,
+  notify,
+  epNumber,
+  seasonNumber,
+  startSecOverride,
+}: LaunchMpvArgs): Promise<void> {
+  const playableId = resolvePlayableJellyfinId(item, epNumber, seasonNumber);
+  if (!playableId) {
+    notify('Not Installed', item.title, 'warning');
+    return;
+  }
+
+  const season = seasonNumber ?? 1;
+  const title = formatLaunchTitle(item, epNumber, season);
+  const startSec = resolveInitialStartSec(item, epNumber, season, startSecOverride);
+
+  try {
+    const info = await playbackApi.getInfo(playableId).catch(() => null);
+    const resolvedStartSec = resolveFinalStartSec(startSecOverride, info?.resumeSec, startSec);
+    const { streamPath } = await playbackApi.getNativeSource(playableId, info?.mediaSourceId);
+    await launchExternalPlayer({
+      streamPath,
+      title,
+      startSec: resolvedStartSec,
+      isAnime: item.category === 'anime',
+      subtitlesOff: currentUser.preferredSubs === 'off',
+      subtitleLanguages,
+    });
+    notify('Opened in MPV', title, 'success');
+  } catch (err) {
+    notify('Could Not Open MPV', errorText(err), 'warning');
+  }
+}
 
 /** `players` stays null in browsers and in desktop versions without external player support. */
 export function useExternalPlayers(
@@ -50,63 +126,23 @@ export function useExternalPlayers(
     return false;
   }, [players, notify, onNeedsSetup]);
 
-  const launch = async (
+  const launchMpv = (
     item: MediaItem,
     epNumber?: number,
     seasonNumber?: number,
     startSecOverride?: number
   ) => {
-    if (!currentUser || !players) return;
-    if (!requireMpv()) return;
-    const playableId = resolvePlayableJellyfinId(item, epNumber, seasonNumber);
-    if (!playableId) {
-      notify('Not Installed', item.title, 'warning');
-      return;
-    }
-
-    const season = seasonNumber ?? 1;
-    const episodeTag = epNumber !== undefined
-      ? ` ${formatEpisodeName(item, epNumber, season)}`
-      : '';
-    const title = `${item.title}${episodeTag}`;
-    const isResumePoint =
-      epNumber === undefined || (epNumber === item.resumeEpisode && season === (item.resumeSeason ?? 1));
-
-    const startSec =
-      startSecOverride !== undefined
-        ? Math.max(0, Math.floor(startSecOverride))
-        : isResumePoint
-          ? Math.floor((item.resumeMinutes || 0) * 60)
-          : 0;
-
-    try {
-      const info = await playbackApi.getInfo(playableId).catch(() => null);
-      const resolvedStartSec =
-        startSecOverride !== undefined
-          ? Math.max(0, Math.floor(startSecOverride))
-          : info && info.resumeSec > 0
-            ? Math.floor(info.resumeSec)
-            : startSec;
-      const { streamPath } = await playbackApi.getNativeSource(playableId, info?.mediaSourceId);
-      await launchExternalPlayer({
-        streamPath,
-        title,
-        startSec: resolvedStartSec,
-        isAnime: item.category === 'anime',
-        subtitlesOff: currentUser.preferredSubs === 'off',
-        subtitleLanguages,
-      });
-      notify('Opened in MPV', title, 'success');
-    } catch (err) {
-      notify('Could Not Open MPV', errorText(err), 'warning');
-    }
+    if (!currentUser || !players || !requireMpv()) return;
+    void runMpvLaunch({
+      item,
+      currentUser,
+      subtitleLanguages,
+      notify,
+      epNumber,
+      seasonNumber,
+      startSecOverride,
+    });
   };
 
-  return {
-    players,
-    choose,
-    requireMpv,
-    launchMpv: (item: MediaItem, epNumber?: number, seasonNumber?: number, startSec?: number) =>
-      void launch(item, epNumber, seasonNumber, startSec),
-  };
+  return { players, choose, requireMpv, launchMpv };
 }

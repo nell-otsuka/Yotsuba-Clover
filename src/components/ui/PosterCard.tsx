@@ -22,6 +22,99 @@ interface PosterCardProps {
   onToggleInCatalog?: (item: MediaItem) => void;
 }
 
+interface PosterCardActionsProps {
+  item: MediaItem;
+  isReady: boolean;
+  isUnreleased: boolean;
+  download: ReturnType<typeof summarizeDownloads>;
+  canDownloadItem: boolean;
+  onWatch?: (item: MediaItem) => void;
+  onDownload?: (item: MediaItem) => void;
+  onToggleInCatalog?: (item: MediaItem) => void;
+}
+
+function PosterCardActions({
+  item,
+  isReady,
+  isUnreleased,
+  download,
+  canDownloadItem,
+  onWatch,
+  onDownload,
+  onToggleInCatalog,
+}: PosterCardActionsProps) {
+  if (onWatch && canWatch(item)) {
+    return <CardWatchButton item={item} onWatch={onWatch} />;
+  }
+  if (isReady) return null;
+  const showPick = (!download || download.needsAttention) && !isUnreleased && onDownload && canDownloadItem;
+  return (
+    <>
+      {showPick && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onDownload(item);
+          }}
+          aria-label="Pick Release"
+          title="Pick Release"
+          className={`bg-accent text-accent-fg ${CARD_BUTTON_CLASS}`}
+        >
+          <Download className="h-5 w-5" />
+        </button>
+      )}
+      {onToggleInCatalog && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleInCatalog(item);
+          }}
+          aria-label={item.inWatchlist ? 'Remove from Library' : 'Add to Library'}
+          title={item.inWatchlist ? 'Remove from Library' : 'Add to Library'}
+          className={`border backdrop-blur-md ${CARD_BUTTON_CLASS} ${
+            item.inWatchlist
+              ? 'border-white/35 bg-white/20 text-white hover:bg-white/30'
+              : 'border-white/20 bg-black/70 text-zinc-100 hover:border-white/35 hover:bg-black/85'
+          }`}
+        >
+          <Bookmark className={`h-5 w-5 ${item.inWatchlist ? 'fill-current' : ''}`} />
+        </button>
+      )}
+    </>
+  );
+}
+
+function PosterCardStatusBadge({
+  item,
+  isReady,
+  marksInstalled,
+  hasDownload,
+}: {
+  item: MediaItem;
+  isReady: boolean;
+  marksInstalled: boolean;
+  hasDownload: boolean;
+}) {
+  if (hasDownload || !(isReady ? marksInstalled : isInLibrary(item))) return null;
+  const label = isReady ? 'Installed' : marksInstalled ? 'In Library' : 'Not Installed';
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      title={label}
+      className="absolute left-2 top-2 rounded-md bg-black/80 p-1.5 text-white"
+    >
+      {isReady ? (
+        <HardDrive className="h-3 w-3" />
+      ) : (
+        <Bookmark className="h-3 w-3 fill-current" />
+      )}
+    </span>
+  );
+}
+
 export function PosterCard({
   item,
   marksInstalled = false,
@@ -51,64 +144,25 @@ export function PosterCard({
         className="aspect-[2/3]"
         progressPct={isReady ? resumePercent(item) : 0}
         actions={
-          onWatch && canWatch(item) ? (
-            <CardWatchButton item={item} onWatch={onWatch} />
-          ) : !isReady ? (
-            <>
-              {(!download || download.needsAttention) &&
-                !isUnreleased &&
-                onDownload &&
-                canDownload(item.format) && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onDownload(item);
-                    }}
-                    aria-label="Pick Release"
-                    title="Pick Release"
-                    className={`bg-accent text-accent-fg ${CARD_BUTTON_CLASS}`}
-                  >
-                    <Download className="h-5 w-5" />
-                  </button>
-                )}
-              {onToggleInCatalog && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onToggleInCatalog(item);
-                  }}
-                  aria-label={item.inWatchlist ? 'Remove from Library' : 'Add to Library'}
-                  title={item.inWatchlist ? 'Remove from Library' : 'Add to Library'}
-                  className={`border backdrop-blur-md ${CARD_BUTTON_CLASS} ${
-                    item.inWatchlist
-                      ? 'border-white/35 bg-white/20 text-white hover:bg-white/30'
-                      : 'border-white/20 bg-black/70 text-zinc-100 hover:border-white/35 hover:bg-black/85'
-                  }`}
-                >
-                  <Bookmark className={`h-5 w-5 ${item.inWatchlist ? 'fill-current' : ''}`} />
-                </button>
-              )}
-            </>
-          ) : null
+          <PosterCardActions
+            item={item}
+            isReady={isReady}
+            isUnreleased={isUnreleased}
+            download={download}
+            canDownloadItem={canDownload(item.format)}
+            onWatch={onWatch}
+            onDownload={onDownload}
+            onToggleInCatalog={onToggleInCatalog}
+          />
         }
       >
         <DownloadBadge download={download} />
-        {!download && (isReady ? marksInstalled : isInLibrary(item)) && (
-          <span
-            role="img"
-            aria-label={isReady ? 'Installed' : marksInstalled ? 'In Library' : 'Not Installed'}
-            title={isReady ? 'Installed' : marksInstalled ? 'In Library' : 'Not Installed'}
-            className="absolute left-2 top-2 rounded-md bg-black/80 p-1.5 text-white"
-          >
-            {isReady ? (
-              <HardDrive className="h-3 w-3" />
-            ) : (
-              <Bookmark className="h-3 w-3 fill-current" />
-            )}
-          </span>
-        )}
+        <PosterCardStatusBadge
+          item={item}
+          isReady={isReady}
+          marksInstalled={marksInstalled}
+          hasDownload={Boolean(download)}
+        />
       </CardCover>
 
       {/* Metadata footer */}

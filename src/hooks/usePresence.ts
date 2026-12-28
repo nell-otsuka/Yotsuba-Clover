@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 /**
  * Keeps a floating surface (modal, dropdown, popover) mounted briefly while
@@ -19,5 +19,20 @@ export function usePresence(open: boolean, exitDurationMs = 130) {
   return {
     mounted: open || mounted,
     closing: !open && mounted,
+  };
+}
+
+/**
+ * Keeps the last non-null value available while a modal or sheet plays its exit
+ * transition so its contents do not vanish before unmounting.
+ */
+export function useLatchedPresence<T>(value: T | null, exitDurationMs = 180) {
+  const lastRef = useRef(value);
+  if (value !== null) lastRef.current = value;
+  const { mounted, closing } = usePresence(value !== null, exitDurationMs);
+  return {
+    shown: value ?? lastRef.current,
+    mounted,
+    closing,
   };
 }

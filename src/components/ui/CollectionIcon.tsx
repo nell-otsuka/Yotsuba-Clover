@@ -13,8 +13,7 @@ import {
   Heart,
   Laugh,
   Leaf,
-  LucideIcon,
-  LucideProps,
+  type LucideIcon,
   Moon,
   Music,
   Popcorn,
@@ -56,7 +55,28 @@ const ICONS: Record<string, LucideIcon> = {
 
 export const COLLECTION_ICONS = Object.keys(ICONS);
 
-export function CollectionIcon({ name, ...props }: LucideProps & { name: string }) {
+interface CollectionIconProps {
+  name: string;
+  className?: string;
+  size?: number | string;
+  strokeWidth?: number | string;
+  'aria-hidden'?: boolean;
+}
+
+export function CollectionIcon({
+  name,
+  className,
+  size,
+  strokeWidth,
+  'aria-hidden': ariaHidden,
+}: CollectionIconProps) {
   const Icon = ICONS[name] ?? Folder;
-  return <Icon {...props} />;
+  return (
+    <Icon
+      className={className}
+      size={size}
+      strokeWidth={strokeWidth}
+      aria-hidden={ariaHidden}
+    />
+  );
 }

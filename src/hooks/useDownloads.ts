@@ -1,3 +1,4 @@
+import type { MutableRefObject } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NO_ANSWER } from '../api/client';
 import { downloadsApi } from '../api/downloadsApi';
@@ -49,81 +50,33 @@ function withJoined(download: Download, items: MediaItem[]): Download {
   return joined ? { ...download, joined } : download;
 }
 
-export function useDownloads({ notify, canView, items, onFinished }: UseDownloadsOptions) {
-  const [overview, setOverview] = useState<DownloadOverview | null>(null);
-  /** Shown right away, before the server says so itself. */
-  const [cancelling, setCancelling] = useState<ReadonlySet<string>>(new Set());
-  const [recent, setRecent] = useState<RecentImport[]>([]);
-  const [isServerAnswering, setIsServerAnswering] = useState(true);
-  const isPatient = usePatience();
-  const steps = useRef<Map<string, Download['step']> | null>(null);
-  const suppressedGoneIdsRef = useRef<Set<string>>(new Set());
-  const refreshSeqRef = useRef(0);
-  const recentSeqRef = useRef(0);
-  const itemsRef = useRef(items);
-  itemsRef.current = items;
-  const onFinishedRef = useRef(onFinished);
-  onFinishedRef.current = onFinished;
+function pruneSuppressed(suppressed: Set<string>, nextSteps: Map<string, Download['step']>): void {
+  for (const id of suppressed) {
+    if (!nextSteps.has(id)) suppressed.delete(id);
+  }
+}
 
-  const refreshRecent = useCallback(async () => {
-    const seq = ++recentSeqRef.current;
-    try {
-      const next = (await downloadsApi.getRecent()).items;
-      if (seq === recentSeqRef.current) setRecent(next);
-    } catch {
-      // The list from before stays
+function notifyStepChanges(
+  changed: Download[],
+  items: MediaItem[],
+  notify: NotifyFn
+): void {
+  for (const d of changed) {
+    const name = nameDownload(withJoined(d, items));
+    if (d.step === 'ready') {
+      notify(d.replacing ? 'Release Replaced' : 'Ready to Watch', name, 'success');
     }
-  }, []);
-
-  /** Tells about results of downloads that were running a moment ago. */
-  const announce = useCallback(
-    (downloads: Download[]) => {
-      const before = steps.current;
-      const nextSteps = new Map(downloads.map((d) => [d.id, d.step]));
-      steps.current = nextSteps;
-      if (!before) {
-        for (const id of suppressedGoneIdsRef.current) {
-          if (!nextSteps.has(id)) suppressedGoneIdsRef.current.delete(id);
-        }
-        return;
-      }
-      const changed = downloads.filter((d) => before.has(d.id) && before.get(d.id) !== d.step);
-      for (const d of changed) {
-        const name = nameDownload(withJoined(d, itemsRef.current));
-        if (d.step === 'ready') {
-          notify(d.replacing ? 'Release Replaced' : 'Ready to Watch', name, 'success');
-        }
-        if (d.step === 'failed') {
-          notify(
-            d.replacing ? 'Replacement Failed' : 'Download Failed',
-            [name, d.reason].filter(Boolean).join(': '),
-            'warning'
-          );
-        }
-      }
-      const isGone = hasUnannouncedGone(before, nextSteps, suppressedGoneIdsRef.current);
-      if (isGone || changed.some((d) => d.step === 'ready')) {
-        onFinishedRef.current();
-        void refreshRecent();
-      }
-    },
-    [notify, refreshRecent]
-  );
-
-  const refresh = useCallback(async () => {
-    const seq = ++refreshSeqRef.current;
-    try {
-      const next = await downloadsApi.getOverview();
-      if (seq !== refreshSeqRef.current) return;
-      announce(next.downloads);
-      setOverview(next);
-      setIsServerAnswering(true);
-    } catch {
-      if (seq === refreshSeqRef.current) setIsServerAnswering(false);
+    if (d.step === 'failed') {
+      notify(
+        d.replacing ? 'Replacement Failed' : 'Download Failed',
+        [name, d.reason].filter(Boolean).join(': '),
+        'warning'
+      );
     }
-  }, [announce]);
+  }
+}
 
-  const isBusy = overview?.downloads.some(isRunning) ?? false;
+function useDownloadsPolling(canView: boolean, isBusy: boolean, refresh: () => Promise<void>) {
   useEffect(() => {
     if (!canView) return;
     // Asks again only after the last answer, or a slow server never gets to give one
@@ -149,20 +102,48 @@ export function useDownloads({ notify, canView, items, onFinished }: UseDownload
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [canView, isBusy, refresh]);
+}
 
-  useEffect(() => {
-    if (canView) {
-      void refresh();
-      void refreshRecent();
-      return;
-    }
-    refreshSeqRef.current += 1;
-    recentSeqRef.current += 1;
-    suppressedGoneIdsRef.current.clear();
-    steps.current = null;
-    setOverview(null);
-    setRecent([]);
-  }, [canView, refresh, refreshRecent]);
+function useDownloadsAnnouncer(
+  itemsRef: MutableRefObject<MediaItem[]>,
+  notify: NotifyFn,
+  onFinishedRef: MutableRefObject<() => void>,
+  refreshRecent: () => Promise<void>
+) {
+  const stepsRef = useRef<Map<string, Download['step']> | null>(null);
+  const suppressedGoneIdsRef = useRef<Set<string>>(new Set());
+
+  const announce = useCallback(
+    (downloads: Download[]) => {
+      const before = stepsRef.current;
+      const nextSteps = new Map(downloads.map((d) => [d.id, d.step]));
+      stepsRef.current = nextSteps;
+      if (!before) {
+        pruneSuppressed(suppressedGoneIdsRef.current, nextSteps);
+        return;
+      }
+      const changed = downloads.filter((d) => before.has(d.id) && before.get(d.id) !== d.step);
+      notifyStepChanges(changed, itemsRef.current, notify);
+      const isGone = hasUnannouncedGone(before, nextSteps, suppressedGoneIdsRef.current);
+      if (isGone || changed.some((d) => d.step === 'ready')) {
+        onFinishedRef.current();
+        void refreshRecent();
+      }
+    },
+    [itemsRef, notify, onFinishedRef, refreshRecent]
+  );
+
+  return { stepsRef, suppressedGoneIdsRef, announce };
+}
+
+function useDownloadsActions(
+  suppressedGoneIdsRef: MutableRefObject<Set<string>>,
+  onFinishedRef: MutableRefObject<() => void>,
+  refresh: () => Promise<void>,
+  notify: NotifyFn
+) {
+  /** Shown right away, before the server says so itself. */
+  const [cancelling, setCancelling] = useState<ReadonlySet<string>>(new Set());
 
   const act = async (
     work: () => Promise<unknown>,
@@ -192,23 +173,101 @@ export function useDownloads({ notify, canView, items, onFinished }: UseDownload
     onFinishedRef.current();
   };
 
-  /** Downloads the release picked in Pick Release. */
-  const start = async (
-    item: MediaItem,
-    season: SeasonChoice,
-    options: DownloadStart
-  ): Promise<void> => {
-    try {
-      await downloadsApi.start(item, season, options);
-      await refresh();
-    } catch (err) {
-      notify(
-        'Could Not Start Download',
-        err instanceof Error ? err.message : NO_ANSWER,
-        'warning'
-      );
-    }
+  return {
+    cancelling,
+    start: async (item: MediaItem, season: SeasonChoice, options: DownloadStart): Promise<void> => {
+      await act(() => downloadsApi.start(item, season, options), 'Could Not Start Download');
+    },
+    retry: (d: Download) => void act(() => downloadsApi.retry(d.id), 'Could Not Try Again'),
+    cancel: (d: Download) => void cancel(d),
+    dismiss: (d: Download) =>
+      void act(() => downloadsApi.dismiss(d.id), 'Could Not Remove from List', d.id),
+    searchSubtitles: (d: Download) =>
+      void act(() => downloadsApi.searchSubtitles(d.id), 'Could Not Search Subtitles'),
   };
+}
+
+function useDownloadsFeed(
+  canView: boolean,
+  itemsRef: MutableRefObject<MediaItem[]>,
+  notify: NotifyFn,
+  onFinishedRef: MutableRefObject<() => void>
+) {
+  const [overview, setOverview] = useState<DownloadOverview | null>(null);
+  const [recent, setRecent] = useState<RecentImport[]>([]);
+  const [isServerAnswering, setIsServerAnswering] = useState(true);
+  const refreshSeqRef = useRef(0);
+  const recentSeqRef = useRef(0);
+
+  const refreshRecent = useCallback(async () => {
+    const seq = ++recentSeqRef.current;
+    try {
+      const next = (await downloadsApi.getRecent()).items;
+      if (seq === recentSeqRef.current) setRecent(next);
+    } catch {
+      // The list from before stays
+    }
+  }, []);
+
+  const { stepsRef, suppressedGoneIdsRef, announce } = useDownloadsAnnouncer(
+    itemsRef,
+    notify,
+    onFinishedRef,
+    refreshRecent
+  );
+
+  const refresh = useCallback(async () => {
+    const seq = ++refreshSeqRef.current;
+    try {
+      const next = await downloadsApi.getOverview();
+      if (seq !== refreshSeqRef.current) return;
+      announce(next.downloads);
+      setOverview(next);
+      setIsServerAnswering(true);
+    } catch {
+      if (seq === refreshSeqRef.current) setIsServerAnswering(false);
+    }
+  }, [announce]);
+
+  useDownloadsPolling(canView, overview?.downloads.some(isRunning) ?? false, refresh);
+
+  useEffect(() => {
+    if (canView) {
+      void refresh();
+      void refreshRecent();
+      return;
+    }
+    refreshSeqRef.current += 1;
+    recentSeqRef.current += 1;
+    suppressedGoneIdsRef.current.clear();
+    stepsRef.current = null;
+    setOverview(null);
+    setRecent([]);
+  }, [canView, refresh, refreshRecent, stepsRef, suppressedGoneIdsRef]);
+
+  return { overview, recent, isServerAnswering, suppressedGoneIdsRef, refresh };
+}
+
+export function useDownloads({ notify, canView, items, onFinished }: UseDownloadsOptions) {
+  const isPatient = usePatience();
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const onFinishedRef = useRef(onFinished);
+  onFinishedRef.current = onFinished;
+
+  const { overview, recent, isServerAnswering, suppressedGoneIdsRef, refresh } = useDownloadsFeed(
+    canView,
+    itemsRef,
+    notify,
+    onFinishedRef
+  );
+
+  const { cancelling, ...actions } = useDownloadsActions(
+    suppressedGoneIdsRef,
+    onFinishedRef,
+    refresh,
+    notify
+  );
 
   const known = overview ?? NOTHING;
   const shown = useMemo(
@@ -227,12 +286,6 @@ export function useDownloads({ notify, canView, items, onFinished }: UseDownload
     /** Nothing has to wait for the first answer any longer. */
     isSettled: overview !== null || !isServerAnswering || !isPatient,
     isServerAnswering,
-    start,
-    retry: (d: Download) => void act(() => downloadsApi.retry(d.id), 'Could Not Try Again'),
-    cancel: (d: Download) => void cancel(d),
-    dismiss: (d: Download) =>
-      void act(() => downloadsApi.dismiss(d.id), 'Could Not Remove from List', d.id),
-    searchSubtitles: (d: Download) =>
-      void act(() => downloadsApi.searchSubtitles(d.id), 'Could Not Search Subtitles'),
+    ...actions,
   };
 }

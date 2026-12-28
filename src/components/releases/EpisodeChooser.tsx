@@ -1,19 +1,20 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowLeftRight, Check, Download as DownloadIcon } from 'lucide-react';
 import { fetchReleaseContents } from '../../hooks/useReleaseSearch';
 import type { Download, EpisodeItem, MediaItem, ReleaseContents } from '../../types';
-import {
-  describeEpisodes,
-  formatGB,
-  formatNumbers,
-  isEpisodeDownloading,
-} from '../../utils/downloads';
+import { formatNumbers, isEpisodeDownloading } from '../../utils/downloads';
 import { episodeTitle, shownNumber } from '../../utils/format';
-import { estimateGB, isTooBig, ReleaseChoice, ReleasePick } from '../../utils/releaseChoices';
-import { describeQuality, getInstalledSizeGB } from '../../utils/releases';
-import { CLOSE_BUTTON_CLASS, SMALL_BUTTON_CLASS } from '../ui/buttonClasses';
-import { MetaLine } from '../ui/MetaLine';
-import { SelectMenu } from '../ui/SelectMenu';
+import { estimateGB, isTooBig } from '../../utils/releaseChoices';
+import type { ReleaseChoice, ReleasePick } from '../../utils/releaseChoices';
+import { getInstalledSizeGB } from '../../utils/releases';
+import {
+  EpisodeChooserFooter,
+  EpisodeChooserHeader,
+  EpisodeChooserRow,
+  EpisodeChooserSkeleton,
+  EpisodeChooserToolbar,
+  UnknownFilesSection,
+} from './EpisodeChooserParts';
+import type { ChooserRow } from './EpisodeChooserParts';
 
 interface EpisodeChooserProps {
   item: MediaItem;
@@ -26,16 +27,8 @@ interface EpisodeChooserProps {
   onPick: (picks: ReleasePick[]) => void;
 }
 
-/** One file, which can hold more than one episode. */
-interface Row {
-  key: string;
-  numbers: number[];
-  sizeGB: number;
-  release: ReleasePick['release'];
-}
-
 /** What the chosen releases hold, when each one is known without opening it. */
-function listKnownRows({ picks }: ReleaseChoice): Row[] | null {
+function listKnownRows({ picks }: ReleaseChoice): ChooserRow[] | null {
   if (picks.length === 1) return null;
   return picks
     .flatMap(({ release, episodes }) =>
@@ -47,6 +40,22 @@ function listKnownRows({ picks }: ReleaseChoice): Row[] | null {
       }))
     )
     .sort((a, b) => a.numbers[0] - b.numbers[0]);
+}
+
+function resolveRows(
+  known: ChooserRow[] | null,
+  contents: ReleaseContents | null,
+  release: ReleasePick['release']
+): ChooserRow[] {
+  if (known) return known;
+  return (
+    contents?.files.map((f) => ({
+      key: f.episodes.join('-'),
+      numbers: f.episodes,
+      sizeGB: f.sizeGB,
+      release,
+    })) ?? []
+  );
 }
 
 /** Shows the episodes of a release, to download only some of them. */
@@ -63,6 +72,7 @@ export function EpisodeChooser({
   const known = listKnownRows(choice);
   const [contents, setContents] = useState<ReleaseContents | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [isTouched, setIsTouched] = useState(false);
   const [ticked, setTicked] = useState<ReadonlySet<number>>(
     () => new Set(choice.picks.flatMap((p) => p.episodes ?? []))
   );
@@ -81,31 +91,21 @@ export function EpisodeChooser({
     return () => controller.abort();
   }, [needsOpening, item, season, release.id]);
 
-  const rows: Row[] =
-    known ??
-    contents?.files.map((f) => ({
-      key: f.episodes.join('-'),
-      numbers: f.episodes,
-      sizeGB: f.sizeGB,
-      release,
-    })) ??
-    [];
+  const rows = resolveRows(known, contents, release);
   const episodeOf = (number: number): EpisodeItem | undefined =>
     item.episodes?.find((e) => (e.season ?? 1) === season && e.number === number);
-  const isComing = (row: Row) => row.numbers.some((n) => isEpisodeDownloading(running, n));
-  const isInstalled = (row: Row) => row.numbers.every((n) => episodeOf(n)?.downloaded);
+  const isComing = (row: ChooserRow) => row.numbers.some((n) => isEpisodeDownloading(running, n));
+  const isInstalled = (row: ChooserRow) => row.numbers.every((n) => Boolean(episodeOf(n)?.downloaded));
   const open = rows.filter((row) => !isComing(row));
-  // Null stands for the whole season, and then all of them are ticked
   const isEverything = choice.picks.some((p) => !p.episodes);
-  const [isTouched, setIsTouched] = useState(false);
-  const isTicked = (row: Row) =>
+  const isTicked = (row: ChooserRow) =>
     !isComing(row) && (isEverything && !isTouched ? true : row.numbers.some((n) => ticked.has(n)));
   const chosen = rows.filter(isTicked);
-  const tick = (next: Row[]) => {
+  const tick = (next: ChooserRow[]) => {
     setIsTouched(true);
     setTicked(new Set(next.flatMap((row) => row.numbers)));
   };
-  const toggle = (row: Row) =>
+  const toggle = (row: ChooserRow) =>
     tick(isTicked(row) ? chosen.filter((r) => r !== row) : [...chosen, row]);
 
   const needsGB = chosen.reduce((sum, row) => sum + row.sizeGB, 0);
@@ -113,7 +113,6 @@ export function EpisodeChooser({
   const oldGB = getInstalledSizeGB(item, season, numbers) ?? 0;
   const tooBig = isTooBig(needsGB, freeGB === null ? null : freeGB + oldGB);
   const isReplacing = chosen.some((row) => row.numbers.some((n) => episodeOf(n)?.downloaded));
-  // "From Episode 5" when exactly everything from one on is ticked
   const from = open.findIndex(isTicked);
   const isFrom = from >= 0 && open.every((row, i) => isTicked(row) === i >= from);
   const showNumbers = (own: number[]) =>
@@ -132,57 +131,25 @@ export function EpisodeChooser({
 
   return (
     <>
-      <div className="flex items-center gap-3 border-b border-white/[0.08] px-4 py-3 sm:px-5">
-        <button type="button" onClick={onBack} aria-label="Back" className={CLOSE_BUTTON_CLASS}>
-          <ArrowLeft className="h-4 w-4" />
-        </button>
-        <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-semibold text-white">
-            Pick {season === 0 ? 'Specials' : 'Episodes'}
-          </h3>
-          <MetaLine tight className="h-4 text-xs text-zinc-400">
-            {[
-              describeQuality(release),
-              release.source,
-              release.group,
-              known && `${choice.picks.length} Releases`,
-            ].filter(Boolean)}
-          </MetaLine>
-        </div>
-      </div>
+      <EpisodeChooserHeader
+        season={season}
+        choice={choice}
+        hasMultipleReleases={Boolean(known)}
+        onBack={onBack}
+      />
 
       {rows.length > 0 && (
-        <div className="grid grid-cols-3 gap-2 border-b border-white/[0.08] px-4 py-3 sm:flex sm:px-5">
-          <button
-            type="button"
-            onClick={() => tick(open)}
-            disabled={chosen.length === open.length}
-            className={`${SMALL_BUTTON_CLASS} max-sm:h-10!`}
-          >
-            Select All
-          </button>
-          <button
-            type="button"
-            onClick={() => tick([])}
-            disabled={chosen.length === 0}
-            className={`${SMALL_BUTTON_CLASS} max-sm:h-10!`}
-          >
-            Select None
-          </button>
-          <div className="min-w-0 sm:ml-auto">
-            <SelectMenu
-              ariaLabel="Start From"
-              fullWidth
-              value={isFrom ? open[from].key : ''}
-              valueLabel="Start From"
-              options={open.map((row) => ({
-                value: row.key,
-                label: `From ${what} ${showNumbers(row.numbers)}`,
-              }))}
-              onChange={(key) => tick(open.slice(open.findIndex((row) => row.key === key)))}
-            />
-          </div>
-        </div>
+        <EpisodeChooserToolbar
+          openRows={open}
+          chosenCount={chosen.length}
+          isFrom={isFrom}
+          fromIndex={from}
+          what={what}
+          showNumbers={showNumbers}
+          onSelectAll={() => tick(open)}
+          onSelectNone={() => tick([])}
+          onStartFrom={(key) => tick(open.slice(open.findIndex((row) => row.key === key)))}
+        />
       )}
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] px-2 py-2 sm:px-3">
@@ -194,15 +161,7 @@ export function EpisodeChooser({
             {error}
           </p>
         ) : isOpening ? (
-          <div role="status" aria-label="Opening the release" className="animate-pulse">
-            {Array.from({ length: 8 }, (_, i) => (
-              <div key={i} className="flex h-12 items-center gap-3 px-2">
-                <div className="h-5 w-5 rounded-md bg-white/10" />
-                <div className="h-2.5 w-1/2 rounded bg-white/10" />
-                <div className="ml-auto h-2.5 w-12 rounded bg-white/10" />
-              </div>
-            ))}
-          </div>
+          <EpisodeChooserSkeleton />
         ) : rows.length === 0 ? (
           <p className="py-10 text-center text-sm text-zinc-300">
             {season === 0
@@ -211,102 +170,40 @@ export function EpisodeChooser({
           </p>
         ) : (
           <ul aria-label={season === 0 ? 'Specials' : 'Episodes'}>
-            {rows.map((row) => {
-              const coming = isComing(row);
-              const on = isTicked(row);
-              const title = row.numbers
-                .flatMap((n) => episodeOf(n) ?? [])
-                .map((e) => episodeTitle(item, e))
-                .join(', ');
-              return (
-                <li key={row.key}>
-                  <button
-                    type="button"
-                    role="checkbox"
-                    aria-checked={on}
-                    disabled={coming}
-                    onClick={() => toggle(row)}
-                    className="flex min-h-12 w-full items-center gap-3 rounded-xl px-2 py-1.5 text-left transition-colors enabled:hover:bg-white/[0.05]"
-                  >
-                    <span
-                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors ${
-                        on
-                          ? 'bg-accent text-accent-fg border-transparent'
-                          : 'border-white/25 bg-white/[0.03]'
-                      } ${coming ? 'opacity-30' : ''}`}
-                    >
-                      {on && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
-                    </span>
-                    <span className="min-w-6 shrink-0 text-right text-xs tabular-nums text-zinc-400">
-                      {showNumbers(row.numbers)}
-                    </span>
-                    <span
-                      className={`min-w-0 flex-1 truncate text-sm ${on ? 'text-white' : 'text-zinc-400'}`}
-                    >
-                      {title || `${what} ${showNumbers(row.numbers)}`}
-                    </span>
-                    {(coming || isInstalled(row)) && (
-                      <span
-                        className={`shrink-0 text-[11px] font-medium ${coming ? 'text-zinc-400' : 'text-emerald-300'}`}
-                      >
-                        {coming ? 'Downloading' : 'Installed'}
-                      </span>
-                    )}
-                    <span className="w-14 shrink-0 text-right text-xs tabular-nums text-zinc-300">
-                      {formatGB(row.sizeGB)}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
+            {rows.map((row) => (
+              <EpisodeChooserRow
+                key={row.key}
+                sizeGB={row.sizeGB}
+                numberLabel={showNumbers(row.numbers)}
+                title={row.numbers
+                  .flatMap((n) => episodeOf(n) ?? [])
+                  .map((e) => episodeTitle(item, e))
+                  .join(', ')}
+                what={what}
+                coming={isComing(row)}
+                installed={isInstalled(row)}
+                checked={isTicked(row)}
+                onToggle={() => toggle(row)}
+              />
+            ))}
           </ul>
         )}
-        {contents && contents.unknown.length > 0 && (
-          <section className="mt-3 px-2 pb-2">
-            <h4 className="text-xs font-semibold text-zinc-300">Not Included</h4>
-            <p className="mt-0.5 text-xs text-zinc-500">
-              It is not clear which {what.toLowerCase()}s these are.
-            </p>
-            <ul className="mt-2 flex flex-col gap-1.5 font-mono text-[11px] text-zinc-500">
-              {contents.unknown.map(({ name, sizeGB }, i) => (
-                <li key={i} className="flex gap-3">
-                  <span className="min-w-0 flex-1 truncate">{name}</span>
-                  <span className="shrink-0 tabular-nums">{formatGB(sizeGB)}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+        {contents && <UnknownFilesSection unknown={contents.unknown} what={what} />}
       </div>
 
-      <footer className="flex items-center gap-3 border-t border-white/[0.08] px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
-        <div role="status" className="min-w-0 flex-1 tabular-nums">
-          <div className="truncate text-sm font-semibold text-white">
-            {isOpening
-              ? 'Opening the release'
-              : chosen.length === 0
-                ? 'Nothing selected'
-                : describeEpisodes(numbers, season, item.joined)}
-          </div>
-          <div className={`text-xs ${tooBig ? 'text-amber-300' : 'text-zinc-400'}`}>
-            {rows.length > 0 && `${known ? '~' : ''}${formatGB(needsGB)}`}
-            {tooBig && ', not enough space'}
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={pick}
-          disabled={chosen.length === 0 || tooBig}
-          className="bg-accent text-accent-fg inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl px-5 text-sm font-semibold transition-colors disabled:opacity-40"
-        >
-          {isReplacing ? (
-            <ArrowLeftRight className="h-4 w-4" />
-          ) : (
-            <DownloadIcon className="h-4 w-4" />
-          )}
-          {isReplacing ? 'Replace' : 'Download'}
-        </button>
-      </footer>
+      <EpisodeChooserFooter
+        isOpening={isOpening}
+        hasRows={rows.length > 0}
+        chosenCount={chosen.length}
+        numbers={numbers}
+        season={season}
+        joined={item.joined}
+        isKnown={Boolean(known)}
+        needsGB={needsGB}
+        tooBig={tooBig}
+        isReplacing={isReplacing}
+        onPick={pick}
+      />
     </>
   );
 }

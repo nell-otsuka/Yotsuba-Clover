@@ -38,20 +38,39 @@ export interface DiscoverBrowseResponse {
   genres: string[];
 }
 
+function setOptionalParam(
+  params: URLSearchParams,
+  key: string,
+  value: string | undefined,
+  excluded?: string
+): void {
+  if (value && value !== excluded) params.set(key, value);
+}
+
+function buildDiscoverParams(input: DiscoverBrowseParams): URLSearchParams {
+  const params = new URLSearchParams({ tab: input.tab });
+  const library = input.library === 'not-in-library' ? input.library : undefined;
+  const page = input.page && input.page > 1 ? String(input.page) : undefined;
+  const entries: [string, string | undefined, string?][] = [
+    ['q', input.query?.trim()],
+    ['genre', input.genre, 'All'],
+    ['sort', input.sort, 'newest'],
+    ['dir', input.dir],
+    ['status', input.status, 'all'],
+    ['season', input.season, 'all'],
+    ['list', input.list, 'all'],
+    ['library', library],
+    ['page', page],
+  ];
+  for (const [key, value, excluded] of entries) {
+    setOptionalParam(params, key, value, excluded);
+  }
+  return params;
+}
+
 export const discoverApi = {
-  browse: ({ tab, query, genre, sort, dir, status, season, list, library, page }: DiscoverBrowseParams) => {
-    const params = new URLSearchParams({ tab });
-    if (query?.trim()) params.set('q', query.trim());
-    if (genre && genre !== 'All') params.set('genre', genre);
-    if (sort && sort !== 'newest') params.set('sort', sort);
-    if (dir) params.set('dir', dir);
-    if (status && status !== 'all') params.set('status', status);
-    if (season && season !== 'all') params.set('season', season);
-    if (list && list !== 'all') params.set('list', list);
-    if (library === 'not-in-library') params.set('library', library);
-    if (page && page > 1) params.set('page', String(page));
-    return apiFetch<DiscoverBrowseResponse>(`/api/discover?${params.toString()}`);
-  },
+  browse: (input: DiscoverBrowseParams) =>
+    apiFetch<DiscoverBrowseResponse>(`/api/discover?${buildDiscoverParams(input).toString()}`),
 };
 
 export const scheduleApi = {
