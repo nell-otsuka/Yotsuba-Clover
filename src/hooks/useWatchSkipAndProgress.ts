@@ -129,7 +129,7 @@ function useAutoSkipLogic(
       skipStateRef.current.suppressed.add(kind);
       const next = automatic ? autoNextEp : nextEpObj;
       if (kind === 'outro' && outroEndsVideo && next) {
-        if (playableJellyfinId) sync.finishedRef.current = { id: playableJellyfinId, durationSec };
+        if (playableJellyfinId) sync.saveFinished(playableJellyfinId);
         sync.progressDirtyRef.current = true;
         setCurrentTime(durationSec);
         setAdvanceTo(next);
@@ -138,7 +138,7 @@ function useAutoSkipLogic(
         setLastSkip({ kind, fromSec: automatic ? range.startSec : from, toSec: range.endSec });
       }
     },
-    [skipRanges, currentPositionRef, skipStateRef, autoNextEp, nextEpObj, outroEndsVideo, playableJellyfinId, sync.finishedRef, sync.progressDirtyRef, setCurrentTime, handleSeek, durationSec]
+    [skipRanges, currentPositionRef, skipStateRef, autoNextEp, nextEpObj, outroEndsVideo, playableJellyfinId, sync.saveFinished, sync.progressDirtyRef, setCurrentTime, handleSeek, durationSec]
   );
 
   useEffect(() => {
@@ -197,17 +197,18 @@ export function useWatchSkipAndProgress(options: UseWatchSkipAndProgressOptions)
     onSkipSegment: auto.skipSegment, onUnskip: auto.unskip,
   });
 
-  const { reportEndedProgress, triggerSeek, setSeekRequest, progressDirtyRef } = sync;
+  const { reportEndedProgress, triggerSeek, setSeekRequest, progressDirtyRef, reopen } = sync;
   const { setLastSkip, autoNextEp } = auto;
   const { item, autoNext, missingEp, currentEffectiveSeason, onSelectEpisode, setIsPlaying, playableJellyfinId, onNotify } = options;
 
   const resetForStream = useCallback((nextItemId: string | null, itemChanged: boolean) => {
     if (itemChanged) progressDirtyRef.current = false;
+    reopen(nextItemId);
     skipStateRef.current = createSkipEpisodeState(nextItemId ?? null);
     resumeClearedRef.current = false;
     setLastSkip(null);
     setSeekRequest(null);
-  }, [progressDirtyRef, setSeekRequest, setLastSkip]);
+  }, [progressDirtyRef, reopen, setSeekRequest, setLastSkip]);
 
   const handleEnded = useCallback(() => {
     reportEndedProgress();

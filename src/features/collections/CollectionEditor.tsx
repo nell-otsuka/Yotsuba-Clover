@@ -39,7 +39,6 @@ export function CollectionEditor({ collection, onClose, ...rest }: CollectionEdi
     >
       {({ shown, onClose: askClose, onEdited }) => (
         <EditorBody
-          key={shown.id}
           collection={shown}
           onClose={askClose}
           onEdited={onEdited}
@@ -132,8 +131,7 @@ function EditorBody({
   const [draft, setDraft] = useState(collection);
   useEffect(() => {
     onEdited(JSON.stringify(draft) !== JSON.stringify(collection));
-    return () => onEdited(false);
-  });
+  }, [draft, collection, onEdited]);
   const [openRow, setOpenRow] = useState<string | null>(null);
   const [copyError, setCopyError] = useState('');
   const boxSets = sources?.boxSets ?? [];

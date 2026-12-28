@@ -1,6 +1,47 @@
+import { StrictMode } from 'react';
+import { act, fireEvent, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { shouldIgnorePlayerShortcut } from '../usePlayer';
+import { createItem } from '../../utils/__tests__/fixtures';
+import { shouldIgnorePlayerShortcut, usePlayer } from '../usePlayer';
 import { hasEscapeHandlers, registerEscapeHandler } from '../useEscapeKey';
+import { createUser } from './watchFixtures';
+
+function renderPlayer(playLock: string | null = null) {
+  return renderHook(
+    (props: { itemId: string; playLock: string | null }) =>
+      usePlayer({
+        item: createItem({ id: props.itemId }), currentUser: createUser(), durationSec: 1440,
+        initialTimeSec: 0, playLock: props.playLock, playerRef: { current: null },
+      }),
+    { initialProps: { itemId: 'one', playLock }, wrapper: StrictMode }
+  );
+}
+
+describe('usePlayer', () => {
+  it('counts every volume key, mutes at zero and comes back with sound', () => {
+    const { result } = renderPlayer();
+    act(() => result.current.setVolumeSafe(15));
+    act(() => {
+      for (let i = 0; i < 2; i += 1) fireEvent.keyDown(document.body, { key: 'ArrowDown' });
+    });
+    expect(result.current.volume).toBe(5);
+    expect(result.current.muted).toBe(false);
+
+    fireEvent.keyDown(document.body, { key: 'ArrowDown' });
+    expect(result.current).toMatchObject({ volume: 0, muted: true });
+    fireEvent.keyDown(document.body, { key: 'ArrowUp' });
+    expect(result.current).toMatchObject({ volume: 5, muted: false });
+  });
+
+  it('does not start by itself while the room waits, also for the next title', () => {
+    const { result, rerender } = renderPlayer('Mark yourself as ready to play');
+    expect(result.current.isPlaying).toBe(false);
+    rerender({ itemId: 'two', playLock: 'Mark yourself as ready to play' });
+    expect(result.current.isPlaying).toBe(false);
+    rerender({ itemId: 'three', playLock: null });
+    expect(result.current.isPlaying).toBe(true);
+  });
+});
 
 function stubDocument(modalOpen: boolean) {
   vi.stubGlobal('document', {

@@ -171,7 +171,11 @@ export function TouchPlayerLayout({
 
       <div
         className="pointer-events-none absolute inset-x-0 bottom-0 px-3 landscape:px-6 landscape:pb-2"
-        onPointerDown={actions.onActivity}
+        // The seek bar keeps its touches to itself
+        onPointerDownCapture={actions.onActivity}
+        // After a long drag they stay for a moment
+        onPointerUpCapture={actions.onActivity}
+        onPointerCancelCapture={actions.onActivity}
       >
         <div className="flex items-center gap-1">
           <div className={`mr-auto transition-opacity duration-200 ${shown}`}>{slots.time}</div>

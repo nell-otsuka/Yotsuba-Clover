@@ -29,6 +29,8 @@ function renderWatchRoute(
   return (
     <div className="flex flex-col gap-8 pb-16 max-md:gap-6">
       <WatchView
+        // Another title is another player
+        key={item.id}
         item={item}
         currentUser={currentUser}
         sync={ctrl.data.sync}
@@ -90,8 +92,8 @@ function renderDetailRoute(
 
   return (
     <DetailView
-      // Another season is another page
-      key={route.season ?? 'title'}
+      // Another title or season is another page
+      key={`${item.id}:${route.season ?? 'title'}`}
       item={item}
       season={route.season}
       allItems={ctrl.data.items}

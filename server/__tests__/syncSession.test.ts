@@ -10,7 +10,7 @@ function setup(options: { board?: PartyBoard; identity?: () => MemberIdentity; i
   const toServer: Message[] = [];
   const toBrowser: Message[] = [];
   const board = options.board ?? new PartyBoard();
-  const session = new SyncSession(
+  const session: SyncSession = new SyncSession(
     {
       username: 'me',
       room: 'Room',
@@ -24,7 +24,7 @@ function setup(options: { board?: PartyBoard; identity?: () => MemberIdentity; i
     {
       toServer: (m) => toServer.push(m),
       toBrowser: (m) => toBrowser.push(m),
-      joinParty: (member) =>
+      joinParty: (member): ReturnType<PartyBoard['join']> =>
         board.join(
           { name: session.settings.room, server: 's:1' },
           options.identity ? { ...member, identity: options.identity } : member,

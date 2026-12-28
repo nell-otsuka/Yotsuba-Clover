@@ -158,7 +158,13 @@ describe('ArrTitles', () => {
         Response.json(url.endsWith('/rootfolder') ? [{ path: '/films' }] : [])
       )
     );
-    const titles = makeTitles({ getMovieDefaults: vi.fn(async () => null) });
+    const titles = makeTitles({
+      getMovieDefaults: vi.fn(async () => ({
+        rootFolderPath: '/films',
+        qualityProfileId: 1,
+        minimumAvailability: undefined,
+      })),
+    });
     await expect(
       titles.addMovie({ tmdbId: 10, format: 'movie', title: 'Film', folder: '/gone' })
     ).rejects.toThrow('The folder "/gone" was not found in Radarr');

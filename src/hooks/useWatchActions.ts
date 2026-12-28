@@ -1,5 +1,5 @@
 import type { MutableRefObject } from 'react';
-import { useCallback, useEffect } from 'react';
+import { useCallback } from 'react';
 import type { EpisodeItem, MediaItem } from '../types';
 import { formatEpisodeLabel, formatEpisodeName } from '../utils/format';
 import { reactToPick } from '../utils/watchPartyPick';
@@ -70,25 +70,24 @@ function useEpisodeSelection(options: UseWatchActionsOptions) {
     [playingSeason, switchEpisode, sync, isPlaying, item]
   );
 
-  useEffect(() => {
-    followPickRef.current = (pick: RoomPick) => {
-      const reaction = reactToPick(pick, {
-        itemId: item.id,
-        season: currentEpisode ? playingSeason : undefined,
-        episode: currentEpisode?.number,
-      });
-      if (reaction.kind === 'follow') {
-        switchEpisode(reaction.episode, reaction.season);
-        sync.pushSystem(`${pick.username} switched to ${episodeLabelFor(item, reaction.episode, reaction.season)}`);
-      } else if (reaction.kind === 'tell') {
-        sync.pushSystem(
-          pick.syncToRoom
-            ? `The room is watching ${pick.label}`
-            : `${pick.username} opened ${pick.label}`
-        );
-      }
-    };
-  });
+  // Set while rendering: a pick that waited for the player arrives in its first effects
+  followPickRef.current = (pick: RoomPick) => {
+    const reaction = reactToPick(pick, {
+      itemId: item.id,
+      season: currentEpisode ? playingSeason : undefined,
+      episode: currentEpisode?.number,
+    });
+    if (reaction.kind === 'follow') {
+      switchEpisode(reaction.episode, reaction.season);
+      sync.pushSystem(`${pick.username} switched to ${episodeLabelFor(item, reaction.episode, reaction.season)}`);
+    } else if (reaction.kind === 'tell') {
+      sync.pushSystem(
+        pick.syncToRoom
+          ? `The room is watching ${pick.label}`
+          : `${pick.username} opened ${pick.label}`
+      );
+    }
+  };
 
   return selectEpisode;
 }

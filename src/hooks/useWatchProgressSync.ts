@@ -4,6 +4,10 @@ import type { PlaybackInfo, ProgressReport } from '../api/playbackApi';
 import type { EpisodeItem, MediaItem, WatchThresholds } from '../types';
 import { computeWatchedPct } from '../utils/playbackHelpers';
 import type { WatchProgressUpdate } from '../utils/watchProgress';
+import { reportPlaybackProgress } from './usePlaybackApi';
+
+/** While the page closes, only a request that outlives it arrives. */
+export type SaveProgress = (report: ProgressReport, leavingPage?: boolean) => Promise<void>;
 
 interface LatestProgressSnapshot {
   item: MediaItem;
@@ -28,10 +32,11 @@ interface UseWatchProgressSyncOptions {
 function useProgressFlushCallbacks(
   options: UseWatchProgressSyncOptions,
   progressDirtyRef: MutableRefObject<boolean>,
-  latestProgressRef: MutableRefObject<LatestProgressSnapshot>,
-  finishedRef: MutableRefObject<{ id: string; durationSec: number } | null>
+  latestProgressRef: MutableRefObject<LatestProgressSnapshot>
 ) {
-  const { item, currentEpisode, playingSeason, durationSec, onWatchProgress, onSaveProgress } = options;
+  const { item, currentEpisode, playingSeason, chosenInfo, durationSec, onWatchProgress, onSaveProgress } = options;
+  /** The video that was saved as finished before the player left it. */
+  const savedFinishedIdRef = useRef<string | null>(null);
   const onWatchProgressRef = useRef(onWatchProgress);
   onWatchProgressRef.current = onWatchProgress;
 
@@ -71,21 +76,33 @@ function useProgressFlushCallbacks(
     });
   }, [progressDirtyRef, item, durationSec, currentEpisode, playingSeason]);
 
-  const saveProgress = (report: ProgressReport) => {
-    const finished = finishedRef.current;
-    if (!report.stopped || report.itemId !== finished?.id) return onSaveProgress(item, report);
-    finishedRef.current = null;
-    return onSaveProgress(item, { ...report, positionSec: finished.durationSec });
+  const saveProgress: SaveProgress = async (report, leavingPage = false) => {
+    // Its player still says where it was when the outro was skipped
+    if (report.itemId === savedFinishedIdRef.current) return;
+    if (leavingPage) await reportPlaybackProgress(report, { keepalive: true });
+    else await onSaveProgress(item, report);
   };
 
-  return { onWatchProgressRef, flushDirtyProgress, reportEndedProgress, saveProgress };
+  const mediaSourceId = chosenInfo?.mediaSourceId;
+  const saveFinished = useCallback((itemId: string) => {
+    if (savedFinishedIdRef.current === itemId) return;
+    savedFinishedIdRef.current = itemId;
+    void onSaveProgress(item, {
+      itemId, mediaSourceId: mediaSourceId ?? itemId, positionSec: durationSec, isPaused: true, stopped: true,
+    }).catch(() => {});
+  }, [item, mediaSourceId, durationSec, onSaveProgress]);
+
+  const reopen = useCallback((itemId: string | null) => {
+    if (savedFinishedIdRef.current === itemId) savedFinishedIdRef.current = null;
+  }, []);
+
+  return { onWatchProgressRef, flushDirtyProgress, reportEndedProgress, saveProgress, saveFinished, reopen };
 }
 
 export function useWatchProgressSync(options: UseWatchProgressSyncOptions) {
   const { item, currentEpisode, playingSeason, chosenInfo, durationSec, currentTime, watchThresholds } = options;
   const [seekRequest, setSeekRequest] = useState<{ sec: number; nonce: number; save?: boolean } | null>(null);
   const seekNonceRef = useRef(0);
-  const finishedRef = useRef<{ id: string; durationSec: number } | null>(null);
   const progressDirtyRef = useRef(false);
   const latestProgressRef = useRef<LatestProgressSnapshot>({ item, positionSec: 0, durationSec: 0 });
   latestProgressRef.current = {
@@ -94,7 +111,7 @@ export function useWatchProgressSync(options: UseWatchProgressSyncOptions) {
     episodeNumber: currentEpisode?.number,
   };
 
-  const flush = useProgressFlushCallbacks(options, progressDirtyRef, latestProgressRef, finishedRef);
+  const flush = useProgressFlushCallbacks(options, progressDirtyRef, latestProgressRef);
   const triggerSeek = useCallback((sec: number, save = true) => {
     progressDirtyRef.current = true;
     seekNonceRef.current += 1;
@@ -119,7 +136,8 @@ export function useWatchProgressSync(options: UseWatchProgressSyncOptions) {
   return {
     seekRequest,
     setSeekRequest,
-    finishedRef,
+    saveFinished: flush.saveFinished,
+    reopen: flush.reopen,
     progressDirtyRef,
     watchedPct,
     triggerSeek,

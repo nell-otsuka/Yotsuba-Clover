@@ -111,11 +111,20 @@ describe('server resilience', () => {
     ['no body', undefined, 'application/json', 400],
     ['plain text', 'hi', 'text/plain', 400],
     ['wrong types', '{"username":{"a":1}}', 'application/json', 400],
-    ['a huge body', JSON.stringify({ a: 'x'.repeat(9_000_000) }), 'application/json', 413],
+    ['a huge body', JSON.stringify({ a: 'x'.repeat(11_000_000) }), 'application/json', 413],
   ])('answers sign-in with %s in plain words', async (_name, body, type, status) => {
     const res = await signIn(body, type);
     expect(res.status).toBe(status);
     expect(Object.keys((await res.json()) as object)).toEqual(['error']);
+  });
+
+  it('never lets a browser guess what kind of file an answer is', async () => {
+    expect((await get('/api/health')).headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
+  it('reads artwork of 6 MB, which is a third bigger as text', async () => {
+    const body = JSON.stringify({ username: '', padding: 'x'.repeat(9 * 1024 * 1024) });
+    expect((await signIn(body)).status).toBe(400);
   });
 
   it('answers unknown API addresses with an error instead of the app', async () => {

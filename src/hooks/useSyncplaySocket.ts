@@ -48,7 +48,12 @@ function resetDisconnectedState(refs: SyncplayRefs, setters: SyncplaySetters) {
   }
   setters.setConnected(false);
   setters.setConnecting(false);
+  setters.setReturning(false);
+  setters.setNeedsPassword(false);
   setters.setConnectionError(null);
+  // An open player keeps its file for the next room
+  setters.setCurrentFileName(refs.bindingRef.current?.fileName ?? '');
+  setters.setMessages([]);
   refs.isReadyRef.current = false;
   setters.setIsReady(false);
   setters.setPeers([]);

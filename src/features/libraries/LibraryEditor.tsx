@@ -7,6 +7,7 @@ import { OVERLAY_HEADER_CLASS, OVERLAY_TITLE_CLASS } from '../../components/ui/o
 import { SelectMenu } from '../../components/ui/SelectMenu';
 import { SettingRow } from '../../components/ui/SettingRow';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useFeatures } from '../../hooks/useFeatures';
 import { findDownloadFolder } from './downloadFolder';
 import { FolderPicker } from './FolderPicker';
@@ -149,7 +150,6 @@ export function LibraryEditor({ library, onClose, ...rest }: LibraryEditorProps)
     >
       {({ shown, onClose: askClose, onEdited }) => (
         <EditorBody
-          key={shown.id}
           library={shown}
           onClose={askClose}
           onEdited={onEdited}
@@ -173,6 +173,8 @@ function EditorBody({
 }: LibraryEditorProps & { library: LibraryDraft; onEdited: (isEdited: boolean) => void }) {
   const [draft, setDraft] = useState(library);
   const [isPicking, setIsPicking] = useState(false);
+  // Escape goes back to the form first, like the arrow of the folder list
+  useEscapeKey(isPicking, () => setIsPicking(false));
   const change = (patch: Partial<LibraryDraft>) => {
     const next = { ...draft, ...patch };
     setDraft(next);

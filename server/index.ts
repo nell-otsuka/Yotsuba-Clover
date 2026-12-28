@@ -14,7 +14,12 @@ import { removeLeftovers } from './store/jsonFile.js';
 export function createApp(config: ServerConfig) {
   const app = express();
   removeLeftovers(config.dataDir);
-  app.use(express.json({ limit: '8mb' }));
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    next();
+  });
+  // Artwork of 6 MB is a third bigger as text
+  app.use(express.json({ limit: '10mb' }));
   app.use(ensureBody);
   app.use(cookieParser());
 

@@ -168,6 +168,13 @@ describe('useRouter scroll restoration', () => {
     }
   );
 
+  it('tells only once that the first address was unknown', () => {
+    stubBrowser('navigate', null, '/no-such-page/at/all');
+    const router = mountRouter();
+    expect(router.consumeFirstAddress()).toEqual({ isCanonical: false, isUnknown: true });
+    expect(router.consumeFirstAddress()).toEqual({ isCanonical: true, isUnknown: false });
+  });
+
   it('restores saved scrollY on back_forward load once', () => {
     const browser = stubBrowser('back_forward', { idx: 1, scrollY: 900 });
     const router = mountRouter();

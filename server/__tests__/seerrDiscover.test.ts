@@ -322,12 +322,27 @@ describe('SeerrClient discover and search pagination', () => {
 });
 
 describe('matchesSearchFilters', () => {
-  const show = {
+  const show: DiscoverMediaDto = {
+    id: 'tmdb-tv-1',
+    tmdbId: 1,
+    category: 'tv',
+    title: 'Sample Show',
+    year: '2025',
+    rating: 7.5,
+    ratingVotes: 100,
+    poster: '',
+    backdrop: '',
+    overview: '',
     genres: ['Drama'],
+    runtimeMin: 45,
+    studio: '',
+    libraryStatus: 'discover',
+    inWatchlist: false,
+    cast: [],
     releaseDate: '2025-05-01',
-    format: 'tv-series',
+    format: 'tv',
     releaseStatus: 'Releasing',
-  } as DiscoverMediaDto;
+  };
   const today = '2025-06-01';
   const matches = (filters: object, item = show) => matchesSearchFilters(item, filters, today);
 

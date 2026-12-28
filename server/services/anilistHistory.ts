@@ -240,7 +240,7 @@ export class AniListHistory {
     return applyHistoryChanges(user, titles, {
       jellyfin: this.deps.jellyfin,
       saving: this.saving,
-      marks: this.deps.store.get(userId).marks,
+      getMarks: () => this.deps.store.get(userId).marks,
       updateMarks: (change) => this.updateMarks(userId, change),
     });
   }

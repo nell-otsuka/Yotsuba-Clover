@@ -68,27 +68,53 @@ function useScanRefreshTimer(onAfterScan?: () => void) {
   return { clearScanTimer, scheduleScanRefresh };
 }
 
+/** Runs one action at a time. What was started for someone else is not shown. */
+function useActionRunner(adminId: string | null, notify: NotifyFn, clearScanTimer: () => void) {
+  const [busyAction, setBusyAction] = useState<SystemAction | null>(null);
+  const sessionSeqRef = useRef(0);
+
+  useEffect(
+    () => () => {
+      sessionSeqRef.current += 1;
+      clearScanTimer();
+      setBusyAction(null);
+    },
+    [adminId, clearScanTimer]
+  );
+
+  const runAction = useCallback(
+    <T,>({ action, work, failTitle, fallbackError, onSuccess }: SystemActionSpec<T>) => {
+      const session = sessionSeqRef.current;
+      const isSameSession = () => session === sessionSeqRef.current;
+      setBusyAction(action);
+      void work()
+        .then((res) => {
+          if (isSameSession()) onSuccess(res);
+        })
+        .catch((err) => {
+          if (!isSameSession()) return;
+          notify(failTitle, err instanceof Error ? err.message : fallbackError, 'warning');
+        })
+        .finally(() => {
+          if (isSameSession()) setBusyAction(null);
+        });
+    },
+    [notify]
+  );
+
+  return { busyAction, runAction };
+}
+
 function useSystemActions(
+  /** Whoever may use them, or null. */
+  adminId: string | null,
   notify: NotifyFn,
   refreshSystem: () => Promise<void>,
   setStatus: Dispatch<SetStateAction<LiveSystemStatus | null>>,
   onAfterScan?: () => void
 ) {
-  const [busyAction, setBusyAction] = useState<SystemAction | null>(null);
   const { clearScanTimer, scheduleScanRefresh } = useScanRefreshTimer(onAfterScan);
-
-  const runAction = useCallback(
-    <T,>({ action, work, failTitle, fallbackError, onSuccess }: SystemActionSpec<T>) => {
-      setBusyAction(action);
-      void work()
-        .then(onSuccess)
-        .catch((err) => {
-          notify(failTitle, err instanceof Error ? err.message : fallbackError, 'warning');
-        })
-        .finally(() => setBusyAction(null));
-    },
-    [notify]
-  );
+  const { busyAction, runAction } = useActionRunner(adminId, notify, clearScanTimer);
 
   const switchVpn = useCallback(() => {
     notify('Reconnecting the VPN', 'Downloads stop for a moment');
@@ -141,7 +167,7 @@ function useSystemActions(
     });
   }, [notify, runAction, setStatus]);
 
-  return { busyAction, clearScanTimer, switchVpn, scanJellyfin, syncProwlarr, matchSeasons };
+  return { busyAction, switchVpn, scanJellyfin, syncProwlarr, matchSeasons };
 }
 
 export function useSystemState(
@@ -170,7 +196,8 @@ export function useSystemState(
     }
   }, [canViewAdmin]);
 
-  const { clearScanTimer, ...actions } = useSystemActions(
+  const actions = useSystemActions(
+    canViewAdmin ? (currentUser?.id ?? null) : null,
     notify,
     refreshSystem,
     setStatus,
@@ -180,14 +207,13 @@ export function useSystemState(
   useEffect(() => {
     if (!canViewAdmin) {
       reqSeqRef.current += 1;
-      clearScanTimer();
       setStatus(null);
       return;
     }
     void refreshSystem();
     const timer = setInterval(() => void refreshSystem(), POLL_MS);
     return () => clearInterval(timer);
-  }, [canViewAdmin, refreshSystem, clearScanTimer]);
+  }, [canViewAdmin, refreshSystem]);
 
   const services = status?.services ?? [];
   return {

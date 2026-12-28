@@ -1,3 +1,4 @@
+import { render, screen } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { ScheduleView } from '../../features/schedule/ScheduleView';
@@ -75,14 +76,14 @@ describe('UI cleanups', () => {
   });
 
   it('ModalShell renders an accessible modal dialog container', () => {
-    const closedHtml = renderToStaticMarkup(
+    const { rerender } = render(
       <ModalShell mounted={false} closing={false} onClose={noop} ariaLabel="Hidden modal">
         <div>Hidden</div>
       </ModalShell>
     );
-    expect(closedHtml).toBe('');
+    expect(screen.queryByText('Hidden')).not.toBeInTheDocument();
 
-    const openHtml = renderToStaticMarkup(
+    rerender(
       <ModalShell
         mounted={true}
         closing={false}
@@ -93,9 +94,8 @@ describe('UI cleanups', () => {
         <div>Body</div>
       </ModalShell>
     );
-    expect(openHtml).toContain('role="alertdialog"');
-    expect(openHtml).toContain('aria-modal="true"');
-    expect(openHtml).toContain('aria-label="Confirm action"');
-    expect(openHtml).toContain('Body');
+    const dialog = screen.getByRole('alertdialog', { name: 'Confirm action' });
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(dialog).toHaveTextContent('Body');
   });
 });

@@ -1,12 +1,13 @@
 import type { RefObject } from 'react';
 import { useCallback, useRef } from 'react';
-import type { PlaybackInfo, PlaybackSubtitleTrack, ProgressReport } from '../../api/playbackApi';
+import type { PlaybackInfo, PlaybackSubtitleTrack } from '../../api/playbackApi';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { usePictureBox } from '../../hooks/usePictureBox';
 import { useVideoElementSync } from '../../hooks/useVideoElementSync';
 import { useVideoProgress } from '../../hooks/useVideoProgress';
 import { useVideoStream } from '../../hooks/useVideoStream';
 import { useVideoSubtitles } from '../../hooks/useVideoSubtitles';
+import type { SaveProgress } from '../../hooks/useWatchProgressSync';
 import type { SubtitleSize } from '../../types';
 import {
   BigPlayIcon,
@@ -69,7 +70,7 @@ export interface VideoViewportCallbacks {
   onSubtitlesFailed?: () => void;
   onEnded: (itemId?: string) => void;
   /** Saves the position in Jellyfin. */
-  saveProgress: (report: ProgressReport) => Promise<void>;
+  saveProgress: SaveProgress;
 }
 
 export interface VideoViewportRefs {
@@ -100,7 +101,7 @@ function useViewportState(props: VideoViewportProps) {
   );
 
   const { playbackInfo, loadingStream, selectedAudioIndex, quality } = source;
-  const { isPlaying, volume, muted, playbackRate, touch, seekRequest } = playback;
+  const { isPlaying, volume, muted, playbackRate, touch, playLock, seekRequest } = playback;
   const { selectedSubtitle, keepHonorifics, keepSoundDescriptions } = subtitles;
   const {
     onPipChange, onTogglePlay, onToggleFullscreen, onPlayingStateChange,
@@ -109,7 +110,7 @@ function useViewportState(props: VideoViewportProps) {
   } = callbacks;
 
   const progress = useVideoProgress({
-    videoRef, playbackInfo, isPlaying, seekRequest, saveProgress,
+    videoRef, playbackInfo, isPlaying, playLock, seekRequest, saveProgress,
     onPlayingStateChange, onLoadingChange, onTimeUpdate, onDurationChange, onBufferedChange, onEnded,
   });
   const stream = useVideoStream({

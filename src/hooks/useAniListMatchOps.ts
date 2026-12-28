@@ -62,6 +62,7 @@ export interface AniListMatchMutationsOptions {
   matchEntryRef: MutableRefObject<MatchEntryState | null>;
   setMatchEntry: Dispatch<SetStateAction<MatchEntryState | null>>;
   setSyncedKey: Dispatch<SetStateAction<string | null>>;
+  setLoading: Dispatch<SetStateAction<boolean>>;
   setBusy: Dispatch<SetStateAction<boolean>>;
   handleDisconnect: (err: unknown) => boolean;
   onNotify: NotifyFn;
@@ -73,66 +74,58 @@ export function useAniListMatchMutations({
   matchEntryRef,
   setMatchEntry,
   setSyncedKey,
+  setLoading,
   setBusy,
   handleDisconnect,
   onNotify,
   reload,
 }: AniListMatchMutationsOptions) {
-  const resetForMutation = useCallback(() => {
-    refs.generationRef.current++;
-    refs.requestRef.current++;
-    refs.coordinatorRef.current.reset();
-    const before = matchEntryRef.current;
-    setSyncedKey(null);
-    setMatchEntry(null);
-    return before;
-  }, [refs, matchEntryRef, setSyncedKey, setMatchEntry]);
-
-  const choose = useCallback(
-    async (mediaId: number | null) => {
-      const partKey = refs.partKeyRef.current;
-      const before = resetForMutation();
+  /** Saves a change and reads the entry again, unless something newer took its place meanwhile. */
+  const change = useCallback(
+    async (failTitle: string, save: () => Promise<unknown>) => {
+      const generation = ++refs.generationRef.current;
+      refs.requestRef.current++;
+      refs.coordinatorRef.current.reset();
+      const before = matchEntryRef.current;
+      setSyncedKey(null);
+      setMatchEntry(null);
+      setLoading(false);
       setBusy(true);
+      const isCurrent = () => generation === refs.generationRef.current;
       try {
-        await anilistApi.setMatch(refs.queryRef.current, mediaId, partKey);
+        await save();
+        if (!isCurrent()) return;
         refs.onChangedRef.current?.();
         await reload();
       } catch (err) {
-        if (!handleDisconnect(err)) {
-          setMatchEntry(before);
-          onNotify(
-            'Could Not Save AniList Entry',
-            err instanceof Error ? err.message : 'AniList does not answer',
-            'warning'
-          );
-        }
+        if (!isCurrent() || handleDisconnect(err)) return;
+        const { key, episode } = refs.queryRef.current;
+        if (before?.key === `${key}:${episode}`) setMatchEntry(before);
+        // Another episode is shown by now, and its entry was not read yet
+        else void reload();
+        onNotify(failTitle, err instanceof Error ? err.message : 'AniList does not answer', 'warning');
       } finally {
-        setBusy(false);
+        if (isCurrent()) setBusy(false);
       }
     },
-    [refs, resetForMutation, setBusy, handleDisconnect, setMatchEntry, onNotify, reload]
+    [refs, matchEntryRef, setSyncedKey, setMatchEntry, setLoading, setBusy, handleDisconnect, onNotify, reload]
+  );
+
+  const choose = useCallback(
+    (mediaId: number | null) =>
+      change('Could Not Save AniList Entry', () =>
+        anilistApi.setMatch(refs.queryRef.current, mediaId, refs.partKeyRef.current)
+      ),
+    [refs, change]
   );
 
   const forget = useCallback(() => {
     const { key: firstKey, legacyKey } = refs.queryRef.current;
     const partKey = refs.partKeyRef.current ?? firstKey;
-    const before = resetForMutation();
-    void anilistApi
-      .removeMatch(partKey, partKey === firstKey ? legacyKey : undefined)
-      .then(() => {
-        refs.onChangedRef.current?.();
-        return reload();
-      })
-      .catch((err) => {
-        if (handleDisconnect(err)) return;
-        setMatchEntry(before);
-        onNotify(
-          'Could Not Change AniList Entry',
-          err instanceof Error ? err.message : 'AniList does not answer',
-          'warning'
-        );
-      });
-  }, [refs, resetForMutation, handleDisconnect, setMatchEntry, onNotify, reload]);
+    void change('Could Not Change AniList Entry', () =>
+      anilistApi.removeMatch(partKey, partKey === firstKey ? legacyKey : undefined)
+    );
+  }, [refs, change]);
 
   return { choose, forget };
 }
@@ -145,6 +138,7 @@ interface AniListMatchLoaderOptions {
   setError: Dispatch<SetStateAction<string | null>>;
   setDisconnected: Dispatch<SetStateAction<boolean>>;
   setSyncedKey: Dispatch<SetStateAction<string | null>>;
+  setBusy: Dispatch<SetStateAction<boolean>>;
 }
 
 export function useAniListMatchLoader({
@@ -155,6 +149,7 @@ export function useAniListMatchLoader({
   setError,
   setDisconnected,
   setSyncedKey,
+  setBusy,
 }: AniListMatchLoaderOptions) {
   const handleDisconnect = useCallback(
     (err: unknown): boolean => {
@@ -164,6 +159,8 @@ export function useAniListMatchLoader({
       refs.coordinatorRef.current.reset();
       setSyncedKey(null);
       setMatchEntry(null);
+      setLoading(false);
+      setBusy(false);
       setDisconnected(true);
       setError(err instanceof Error ? err.message : 'AniList is not connected');
       if (!refs.disconnectedNotifiedRef.current) {
@@ -172,7 +169,7 @@ export function useAniListMatchLoader({
       }
       return true;
     },
-    [refs, setSyncedKey, setMatchEntry, setDisconnected, setError]
+    [refs, setSyncedKey, setMatchEntry, setLoading, setBusy, setDisconnected, setError]
   );
 
   const reload = useCallback(async () => {
@@ -215,6 +212,7 @@ interface AniListAutoSyncOptions {
   setDisconnected: Dispatch<SetStateAction<boolean>>;
   setSyncedKey: Dispatch<SetStateAction<string | null>>;
   setMatchEntry: Dispatch<SetStateAction<MatchEntryState | null>>;
+  setLoading: Dispatch<SetStateAction<boolean>>;
   setError: Dispatch<SetStateAction<string | null>>;
   setBusy: Dispatch<SetStateAction<boolean>>;
   handleDisconnect: (err: unknown) => boolean;
@@ -225,7 +223,7 @@ interface AniListAutoSyncOptions {
 export function useAniListAutoSync(opts: AniListAutoSyncOptions) {
   const {
     enabled, key, episode, autoSync, canSync, thresholdReached, busy, currentSyncKey, syncedKey,
-    refs, setDisconnected, setSyncedKey, setMatchEntry, setError, setBusy, handleDisconnect, onNotify, reload,
+    refs, setDisconnected, setSyncedKey, setMatchEntry, setLoading, setError, setBusy, handleDisconnect, onNotify, reload,
   } = opts;
 
   useEffect(() => {
@@ -237,11 +235,13 @@ export function useAniListAutoSync(opts: AniListAutoSyncOptions) {
       setDisconnected(false);
       setSyncedKey(null);
       setMatchEntry(null);
+      setLoading(false);
+      setBusy(false);
       setError(null);
       return;
     }
     void reload();
-  }, [enabled, key, episode, reload, refs, setDisconnected, setSyncedKey, setMatchEntry, setError]);
+  }, [enabled, key, episode, reload, refs, setDisconnected, setSyncedKey, setMatchEntry, setLoading, setBusy, setError]);
 
   const syncNow = useCallback(
     (manual: boolean) =>

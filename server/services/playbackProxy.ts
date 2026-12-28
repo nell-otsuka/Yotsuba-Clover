@@ -9,8 +9,12 @@ import { applyVideoQuality, takeSourceVideo } from './videoQuality.js';
 const STOP_TRANSCODE_TIMEOUT_MS = 5_000;
 const TRICKPLAY_TIMEOUT_MS = 8_000;
 // Jellyfin calls its token api_key or ApiKey depending on the version
-const TOKEN_PARAM = /^api_?key$/i;
-const TOKEN_IN_PLAYLIST = /(?<=\?)api_?key=[^&\s"]+&?|&api_?key=[^&\s"]+/gi;
+const TOKEN_PARAM = /^(?:api_?key|x-emby-token)$/i;
+const TOKEN_IN_PLAYLIST =
+  /(?<=\?)(?:api_?key|x-emby-token)=[^&\s"]*&?|&(?:api_?key|x-emby-token)=[^&\s"]*/gi;
+const MASTER_PLAYLIST = /^master\.m3u8$/i;
+/** Everything Jellyfin sends for a conversion. The rest of its video paths are not for players. */
+const HLS_FILE = /\.(?:m3u8|ts|m4s|mp4|m4a|aac|mp3|vtt)$/i;
 
 export interface StreamSource {
   itemId: string;
@@ -54,8 +58,14 @@ export function isSafeHlsSubPath(subPath: string): boolean {
     return false;
   }
   if (decoded.startsWith('/') || decoded.includes('\\') || decoded.includes('\0')) return false;
+  if (!HLS_FILE.test(subPath) || !HLS_FILE.test(decoded)) return false;
   const segments = decoded.split('/');
   return !segments.some((seg) => seg === '' || seg === '.' || seg === '..');
+}
+
+/** Whether an answer is a playlist, which can hold the token of the viewer. */
+export function isPlaylist(subPath: string, contentType: string | null): boolean {
+  return /\.m3u8$/i.test(subPath) || /mpegurl/i.test(contentType ?? '');
 }
 
 /** Strips Jellyfin token query params from proxied HLS playlists. */
@@ -198,7 +208,7 @@ export function buildHlsParams(
     if (typeof v === 'string' && !TOKEN_PARAM.test(k)) params.set(k, v);
   }
   const startedPlaySessionId =
-    ctx.subPath === 'master.m3u8'
+    MASTER_PLAYLIST.test(ctx.subPath)
       ? configureMasterPlaylistParams(params, ctx, tracker)
       : null;
   params.set('api_key', ctx.token);

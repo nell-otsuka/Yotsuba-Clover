@@ -35,7 +35,7 @@ export function useReleaseSearch(item: MediaItem, season: SeasonChoice, specials
   const running = useRef<AbortController | null>(null);
   const isSearching = !state.finished && !error;
 
-  const { tmdbId, format, title } = item;
+  const { tmdbId, format, title, folder } = item;
   const specialKey = specials?.join(',');
 
   const search = useCallback(
@@ -48,7 +48,7 @@ export function useReleaseSearch(item: MediaItem, season: SeasonChoice, specials
       setElapsedSeconds(0);
       setSearchSeq((n) => n + 1);
       downloadsApi
-        .searchReleases({ tmdbId, format, title, poster: '' }, season, {
+        .searchReleases({ tmdbId, format, title, poster: '', folder }, season, {
           fresh,
           specials: specialKey ? specialKey.split(',').map(Number) : undefined,
           signal: controller.signal,
@@ -61,7 +61,7 @@ export function useReleaseSearch(item: MediaItem, season: SeasonChoice, specials
           setError(err instanceof Error ? err.message : 'The search failed');
         });
     },
-    [tmdbId, format, title, season, specialKey]
+    [tmdbId, format, title, folder, season, specialKey]
   );
 
   useEffect(() => {

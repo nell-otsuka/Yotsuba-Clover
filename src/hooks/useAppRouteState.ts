@@ -62,6 +62,13 @@ export function useResolvedRouteState(
 ) {
   const lastOpenedTitleRef = useRef<{ routeItemId: string; item: MediaItem } | null>(null);
   const lastCollectionRef = useRef<string | undefined>(undefined);
+  const userId = data.accounts.currentUser?.id ?? null;
+  const pinnedForRef = useRef(userId);
+  if (pinnedForRef.current !== userId) {
+    pinnedForRef.current = userId;
+    lastOpenedTitleRef.current = null;
+    lastCollectionRef.current = undefined;
+  }
 
   const resolvedItem = useMemo(
     () =>
@@ -75,6 +82,7 @@ export function useResolvedRouteState(
         pinnedTitle: lastOpenedTitleRef.current,
       }),
     [
+      userId,
       route.kind,
       routeItemId,
       data.items,

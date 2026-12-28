@@ -20,7 +20,8 @@ interface UseWatchEpisodeStateOptions {
   initialSeason?: number;
   initialEpisode?: number;
   skipRecaps: boolean;
-  onItemChanged: (hasEpisodes: boolean) => void;
+  /** Another episode was opened from outside the player, for example with Back. */
+  onEpisodeLeft: () => void;
 }
 
 function findEpisodeDisplaySeason(
@@ -41,7 +42,7 @@ interface EpisodeNavSyncParams {
   seasonGroups: SeasonGroup[];
   epNum: number;
   playingSeason: number;
-  onItemChanged: (hasEpisodes: boolean) => void;
+  onEpisodeLeft: () => void;
   setPlayingSeason: (s: number) => void;
   setBrowsingSeason: (s: number) => void;
   setEpNum: (e: number) => void;
@@ -49,34 +50,30 @@ interface EpisodeNavSyncParams {
 
 function useEpisodeNavSync(p: EpisodeNavSyncParams) {
   const { item, initialSeason, initialEpisode, firstDownloadedSeason, hasEpisodes, seasonGroups } = p;
-  const onItemChangedRef = useRef(p.onItemChanged);
-  onItemChangedRef.current = p.onItemChanged;
+  const onEpisodeLeftRef = useRef(p.onEpisodeLeft);
+  onEpisodeLeftRef.current = p.onEpisodeLeft;
   const defaultsRef = useRef({
     resumeSeason: item.resumeSeason,
     resumeEpisode: item.resumeEpisode,
     firstDownloadedSeason,
-    hasEpisodes,
     seasonGroups,
   });
   defaultsRef.current = {
     resumeSeason: item.resumeSeason,
     resumeEpisode: item.resumeEpisode,
     firstDownloadedSeason,
-    hasEpisodes,
     seasonGroups,
   };
-  const lastNavKeyRef = useRef(`${item.id}:${initialSeason ?? ''}:${initialEpisode ?? ''}`);
-  const lastItemIdRef = useRef(item.id);
+  const lastNavKeyRef = useRef(`${initialSeason ?? ''}:${initialEpisode ?? ''}`);
   const { setPlayingSeason, setBrowsingSeason, setEpNum } = p;
+  const playingRef = useRef({ season: p.playingSeason, episode: p.epNum });
+  playingRef.current = { season: p.playingSeason, episode: p.epNum };
 
   useEffect(() => {
-    const navKey = `${item.id}:${initialSeason ?? ''}:${initialEpisode ?? ''}`;
+    const navKey = `${initialSeason ?? ''}:${initialEpisode ?? ''}`;
     if (navKey === lastNavKeyRef.current) return;
     lastNavKeyRef.current = navKey;
-    const itemChanged = lastItemIdRef.current !== item.id;
-    lastItemIdRef.current = item.id;
     const d = defaultsRef.current;
-    if (itemChanged) onItemChangedRef.current(d.hasEpisodes);
     const nextSeason = resolveInitialSeason({
       initialSeason,
       resumeSeason: d.resumeSeason,
@@ -86,13 +83,16 @@ function useEpisodeNavSync(p: EpisodeNavSyncParams) {
       initialEpisode,
       resumeEpisode: d.resumeEpisode,
     });
+    // One picked in the player was saved already, and the time can still be from the last video
+    if (nextSeason === playingRef.current.season && nextEp === playingRef.current.episode) return;
+    onEpisodeLeftRef.current();
     const nextEpObj = d.seasonGroups
       .flatMap((g) => g.episodes)
       .find((e) => (e.season ?? 1) === nextSeason && e.number === nextEp);
     setPlayingSeason(nextSeason);
     setBrowsingSeason(nextEpObj?.displaySeason ?? nextSeason);
     setEpNum(nextEp);
-  }, [item.id, initialSeason, initialEpisode, setPlayingSeason, setBrowsingSeason, setEpNum]);
+  }, [initialSeason, initialEpisode, setPlayingSeason, setBrowsingSeason, setEpNum]);
 
   // Cold-playing an unwatched series mounts with epNum=0 before loadItemDetail hydrates episodes
   useEffect(() => {
@@ -151,7 +151,7 @@ function useEpisodeAdjacency(
 }
 
 export function useWatchEpisodeState(options: UseWatchEpisodeStateOptions) {
-  const { item, initialSeason, initialEpisode, skipRecaps, onItemChanged } = options;
+  const { item, initialSeason, initialEpisode, skipRecaps, onEpisodeLeft } = options;
   const seasonGroups = useMemo(() => groupEpisodesBySeason(item.episodes), [item.episodes]);
   const shownGroups = useMemo(() => groupForDisplay(item), [item]);
   const hasEpisodes = seasonGroups.length > 0;
@@ -174,7 +174,7 @@ export function useWatchEpisodeState(options: UseWatchEpisodeStateOptions) {
 
   useEpisodeNavSync({
     item, initialSeason, initialEpisode, firstDownloadedSeason, hasEpisodes, seasonGroups,
-    epNum, playingSeason, onItemChanged, setPlayingSeason, setBrowsingSeason, setEpNum,
+    epNum, playingSeason, onEpisodeLeft, setPlayingSeason, setBrowsingSeason, setEpNum,
   });
 
   const playableJellyfinId = useMemo(

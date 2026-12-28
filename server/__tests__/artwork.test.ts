@@ -18,6 +18,7 @@ import {
 } from '../routes/libraryRoutes.js';
 import { JellyfinClient } from '../services/jellyfinClient.js';
 import { keepTitle } from '../services/keptTitle.js';
+import { parseDataUrlImage } from '../services/remoteArtwork.js';
 import { SeerrClient } from '../services/seerrClient.js';
 import { ArtworkStore } from '../store/artworkStore.js';
 import { CatalogStore } from '../store/catalogStore.js';
@@ -638,7 +639,7 @@ describe('remote artwork SSRF protection', () => {
   it('rejects hostnames that resolve to private/loopback IPs including mixed DNS results', async () => {
     const lookup = createSafeImageLookup((_host, _opts, cb) => {
       cb(null, [
-        { address: '93.184.216.34', family: 4 },
+        { address: '2606:4700::1111', family: 6 },
         { address: '127.0.0.1', family: 4 },
       ]);
     });
@@ -694,7 +695,7 @@ describe('remote artwork SSRF protection', () => {
         err: NodeJS.ErrnoException | null,
         addresses: dns.LookupAddress[]
       ) => void;
-      cb(null, [{ address: '93.184.216.34', family: 4 }]);
+      cb(null, [{ address: '2606:4700::1111', family: 6 }]);
     });
     const { spy, calls } = mockHttpsHop([
       { statusCode: 302, headers: { location: 'http://192.168.1.10/admin.png' } },
@@ -706,13 +707,42 @@ describe('remote artwork SSRF protection', () => {
     expect((calls[0].headers as Record<string, string>).Host).toBe('cdn.example');
   });
 
+  it('refuses addresses with a password, also after a redirect', async () => {
+    await expect(fetchImageBuffer('https://user:pass@cdn.example.com/a.png')).rejects.toThrow(/password/i);
+    await expect(fetchImageBuffer('https://user@cdn.example.com/a.png')).rejects.toThrow(/password/i);
+  });
+
+  it('looks into a downloaded picture instead of trusting its header', async () => {
+    vi.spyOn(dns, 'lookup').mockImplementation((...args: unknown[]) => {
+      const cb = args[args.length - 1] as (err: null, addresses: dns.LookupAddress[]) => void;
+      cb(null, [{ address: '2606:4700::1111', family: 6 }]);
+    });
+    const webp = Buffer.from('RIFF\0\0\0\0WEBPVP8 ', 'latin1');
+    mockHttpsHop([
+      { statusCode: 200, headers: { 'content-type': 'image/png' }, chunks: [Buffer.from('<html>')] },
+      { statusCode: 200, headers: { 'content-type': 'image/png' }, chunks: [webp] },
+    ]);
+    await expect(fetchImageBuffer('https://cdn.example/a.png')).rejects.toThrow(/not a PNG/i);
+    expect((await fetchImageBuffer('https://cdn.example/b.png')).contentType).toBe('image/webp');
+  });
+
+  it('reads uploads by their content and size', () => {
+    const asUrl = (type: string, bytes: Buffer) => `data:${type};base64,${bytes.toString('base64')}`;
+    const jpeg = Buffer.from('ffd8ffe000104a464946', 'hex');
+    expect(parseDataUrlImage(asUrl('image/png', jpeg))?.contentType).toBe('image/jpeg');
+    expect(parseDataUrlImage(asUrl('image/png', Buffer.from('plain text')))).toBeNull();
+    expect(parseDataUrlImage(asUrl('image/jpeg', jpeg), jpeg.length)).not.toBeNull();
+    expect(parseDataUrlImage(asUrl('image/jpeg', jpeg), jpeg.length - 1)).toBeNull();
+    expect(parseDataUrlImage(undefined)).toBeNull();
+  });
+
   it('rejects redirects to non-HTTP schemes and chains exceeding 3 hops', async () => {
     vi.spyOn(dns, 'lookup').mockImplementation((...args: unknown[]) => {
       const cb = args[args.length - 1] as (
         err: NodeJS.ErrnoException | null,
         addresses: dns.LookupAddress[]
       ) => void;
-      cb(null, [{ address: '93.184.216.34', family: 4 }]);
+      cb(null, [{ address: '2606:4700::1111', family: 6 }]);
     });
     const first = mockHttpsHop([
       { statusCode: 302, headers: { location: 'file:///etc/passwd' } },
@@ -741,7 +771,7 @@ describe('remote artwork SSRF protection', () => {
         err: NodeJS.ErrnoException | null,
         addresses: dns.LookupAddress[]
       ) => void;
-      cb(null, [{ address: '93.184.216.34', family: 4 }]);
+      cb(null, [{ address: '2606:4700::1111', family: 6 }]);
     });
     const pngBytes = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
     const ok = mockHttpsHop([

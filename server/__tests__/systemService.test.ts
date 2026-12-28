@@ -430,6 +430,7 @@ describe('SystemService', () => {
           radarrUrl: '',
           prowlarrUrl: '',
           bazarrUrl: '',
+          syncplayServer: '',
         },
       },
       {} as JellyfinClient,

@@ -1,8 +1,9 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { renderHook, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { scheduleApi } from '../../api/arrApi';
 import { ApiError } from '../../api/client';
-import { MediaItem } from '../../types';
+import { libraryApi } from '../../api/libraryApi';
+import type { MediaItem, UserAccount } from '../../types';
 import {
   buildDeletedTitlePatch,
   buildRemovedCatalogPatch,
@@ -10,6 +11,7 @@ import {
   createSessionRequestTracker,
   isNoAnswer,
   mergeRefreshedItem,
+  useLibrary,
 } from '../useLibrary';
 
 function makeItem(overrides: Partial<MediaItem> = {}): MediaItem {
@@ -256,13 +258,35 @@ describe('useLibrary helpers and guards', () => {
     expect(showBFirst()).toBe(false);
   });
 
-  it('keys refreshLibrary and refreshSchedule on userId instead of full currentUser object', () => {
-    const src = readFileSync(resolve(process.cwd(), 'src/hooks/useLibrary.ts'), 'utf8');
-    expect(src).toContain('const userId = currentUser?.id ?? null;');
-    expect(src).toContain('}, [userId, notify, scheduleTimer]);');
-    expect(src).toContain('}, [userId]);');
-    expect(src).not.toContain('}, [currentUser, notify]);');
-    expect(src).not.toContain('}, [currentUser]);');
+  it('keys refreshLibrary and refreshSchedule on userId instead of full currentUser object', async () => {
+    const getLibrarySpy = vi.spyOn(libraryApi, 'getLibrary').mockResolvedValue({ items: [] });
+    const getCalendarSpy = vi
+      .spyOn(scheduleApi, 'getCalendar')
+      .mockResolvedValue({ events: [], isComplete: true });
+    const notify = vi.fn();
+    const userA = { id: 'u1', displayName: 'Mika', role: 'member' } as UserAccount;
+    const userACopy = { id: 'u1', displayName: 'Mika Updated', role: 'member' } as UserAccount;
+    const categories = ['anime'] as const;
+
+    const { result, rerender } = renderHook(
+      ({ currentUser }) => useLibrary({ notify, currentUser, categories: [...categories] }),
+      { initialProps: { currentUser: userA } }
+    );
+    await waitFor(() => {
+      expect(getLibrarySpy).toHaveBeenCalledTimes(1);
+      expect(getCalendarSpy).toHaveBeenCalledTimes(1);
+    });
+    const firstRefreshLibrary = result.current.refreshLibrary;
+    const firstRefreshSchedule = result.current.refreshSchedule;
+
+    rerender({ currentUser: userACopy });
+    expect(result.current.refreshLibrary).toBe(firstRefreshLibrary);
+    expect(result.current.refreshSchedule).toBe(firstRefreshSchedule);
+    expect(getLibrarySpy).toHaveBeenCalledTimes(1);
+    expect(getCalendarSpy).toHaveBeenCalledTimes(1);
+
+    getLibrarySpy.mockRestore();
+    getCalendarSpy.mockRestore();
   });
 });
 

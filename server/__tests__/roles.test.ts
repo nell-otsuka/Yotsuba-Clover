@@ -82,6 +82,7 @@ describe('role permissions', () => {
   let cookies: Record<'admin' | 'mod' | 'watcher', string>;
   const listUsers = vi.fn();
   const mutation = vi.fn();
+  const uploadAvatar = vi.fn();
   const running = { id: 'd1', startedBy: 'app', tmdbId: 5, format: 'tv', season: 1, step: 'downloading' };
 
   const call = (who: keyof typeof cookies | null, method: string, url: string, body?: unknown) =>
@@ -99,8 +100,6 @@ describe('role permissions', () => {
     sessions = new SessionStore(dir);
     profiles = new UserProfileStore(dir, {
       syncplayServer: '',
-      defaultMpvPath: '',
-      defaultSyncplayPath: '',
     });
     users = {
       admin: { Id: 'admin', Name: 'Admin', Policy: { IsAdministrator: true } },
@@ -119,6 +118,7 @@ describe('role permissions', () => {
 
     listUsers.mockReset().mockImplementation(async () => Object.values(users));
     mutation.mockReset().mockResolvedValue({});
+    uploadAvatar.mockReset().mockResolvedValue(undefined);
     const jellyfin = {
       listUsers,
       getPublicUsers: async () => [users.admin],
@@ -138,6 +138,7 @@ describe('role permissions', () => {
       },
       createUser: mutation,
       deleteUser: mutation,
+      uploadAvatar,
       resetPassword: mutation,
       refreshLibrary: mutation,
       fetchAvatarStream: async () =>
@@ -161,11 +162,12 @@ describe('role permissions', () => {
     const keyLoader = { getKeys: () => ({ jellyfin: 'server-jf-key' }) } as unknown as ServiceKeyLoader;
     const guards = createAuthMiddleware(sessions, profiles);
     const app = express();
-    app.use(express.json());
+    app.use(express.json({ limit: '10mb' }));
     app.use(cookieParser());
     const readHost = async () => ({
       services: [],
       categories: [],
+      collections: [],
       subtitleLanguage: { code: 'en', name: 'English', codes: [] },
       setupDone: true,
     });
@@ -197,6 +199,7 @@ describe('role permissions', () => {
         titles: { findExisting: mutation } as unknown as ArrTitles,
         bazarr: { searchMissing: mutation } as unknown as BazarrClient,
         catalog: new CatalogStore(dir),
+        seerr,
         ...guards,
       })
     );
@@ -238,13 +241,37 @@ describe('role permissions', () => {
     '/api/discover',
     '/api/downloads',
     '/api/downloads/recent',
-    '/api/downloads/releases?tmdbId=1&format=movie&title=Alien',
     '/api/system/status',
   ])('lets Admins and Moderators read %s but not Watchers', async (url) => {
     expect((await call('admin', 'GET', url)).status).toBe(200);
     expect((await call('mod', 'GET', url)).status).toBe(200);
     expect((await call('watcher', 'GET', url)).status).toBe(403);
     expect((await call(null, 'GET', url)).status).toBe(401);
+  });
+
+  it('lets only Admins search for releases', async () => {
+    const url = '/api/downloads/releases?tmdbId=1&format=movie&title=Alien';
+    expect((await call('admin', 'GET', url)).status).toBe(200);
+    expect((await call('mod', 'GET', url)).status).toBe(403);
+    expect((await call('watcher', 'GET', url)).status).toBe(403);
+  });
+
+  it('takes only real pictures under 5 MB as a profile picture', async () => {
+    const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
+    const upload = async (bytes: Buffer) => {
+      const res = await fetch(`${base}/api/users/me/avatar`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: `${SESSION_COOKIE}=${cookies.watcher}` },
+        body: JSON.stringify({ dataUrl: `data:image/jpeg;base64,${bytes.toString('base64')}` }),
+      });
+      return res.status;
+    };
+    expect(await upload(Buffer.from('<svg onload="x">'))).toBe(400);
+    expect(await upload(Buffer.concat([png, Buffer.alloc(5 * 1024 * 1024)]))).toBe(400);
+    expect(uploadAvatar).not.toHaveBeenCalled();
+
+    expect(await upload(png)).toBe(200);
+    expect(uploadAvatar).toHaveBeenCalledWith('watcher', 'tok-watcher', png.toString('base64'), 'image/png');
   });
 
   it.each([

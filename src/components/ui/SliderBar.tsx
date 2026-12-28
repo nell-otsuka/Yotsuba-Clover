@@ -101,7 +101,9 @@ export function SliderBar({
     return Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
   };
 
-  const commitDrag = (pct?: number) => {
+  /** A finger leaves nothing hovering behind, unlike a mouse. */
+  const endPointer = (pointerType: string, pct?: number) => {
+    if (pointerType !== 'mouse') setHoverPct(null);
     if (!draggingRef.current) return;
     draggingRef.current = false;
     const finalPct = pct ?? lastDragPctRef.current;
@@ -165,10 +167,10 @@ export function SliderBar({
         if (e.currentTarget.hasPointerCapture(e.pointerId)) {
           e.currentTarget.releasePointerCapture(e.pointerId);
         }
-        commitDrag(computePct(e.clientX));
+        endPointer(e.pointerType, computePct(e.clientX));
       }}
-      onPointerCancel={() => commitDrag()}
-      onLostPointerCapture={() => commitDrag()}
+      onPointerCancel={(e) => endPointer(e.pointerType)}
+      onLostPointerCapture={(e) => endPointer(e.pointerType)}
       onPointerLeave={() => setHoverPct(null)}
       className={`group/slider relative flex h-5 touch-none pointer-coarse:h-9 items-center select-none ${className}`}
     >

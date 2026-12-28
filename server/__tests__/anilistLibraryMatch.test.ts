@@ -94,12 +94,12 @@ describe('matching the library with a list', () => {
   });
 
   it('follows one entry through the seasons of a long series', () => {
-    const seasons = {
+    const seasons: Record<number, [string, number[]]> = {
       1: ['2021-01-08', upTo(3)],
       2: ['2022-01-07', upTo(4)],
       3: ['2023-01-06', upTo(5)],
     };
-    const title = show(seasons as Record<number, [string, number[]]>, { isWhole: true });
+    const title = show(seasons, { isWhole: true });
     const long = entry(1, 'Paper Fox', '2021-01-08', {
       status: 'DROPPED',
       progress: 5,

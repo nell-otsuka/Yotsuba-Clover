@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import type { MediaItem } from '../types';
 import { homeRoute } from '../utils/routes';
 import { storagePressureTone } from '../utils/storage';
@@ -27,6 +27,10 @@ export function useAppController() {
     setOpenedExternalItem: modals.setOpenedExternalItem,
     openedItemRef,
   });
+
+  const userId = data.accounts.currentUser?.id ?? null;
+  const { closeAll } = modals;
+  useEffect(() => closeAll, [userId, closeAll]);
 
   const needsSetup = data.accounts.isAdmin && !data.accounts.host.setupDone;
   const nav = useAppNavigation({ data, modals, router, openedItemRef, needsSetup, notify });

@@ -184,7 +184,8 @@ describe('VPN health', () => {
   it('does not include a hardcoded killswitch claim in VPN detail', async () => {
     vpnReplies(CONNECTED);
     const status = await vpn.getStatus();
-    expect(status.detail).not.toMatch(/killswitch/i);
+    expect(status).not.toBeNull();
+    expect(status!.detail).not.toMatch(/killswitch/i);
   });
 
   it('serializes concurrent switchNode calls', async () => {

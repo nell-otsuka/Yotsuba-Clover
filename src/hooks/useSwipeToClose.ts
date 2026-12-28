@@ -51,21 +51,43 @@ function placePanel(panel: HTMLElement, dir: SwipeDirection, px: number, animate
   panel.style.transform = isVertical(dir) ? `translateY(${offset})` : `translateX(${offset})`;
 }
 
+function createStyleReset(panel: HTMLElement, timerRef: MutableRefObject<number | null>) {
+  const stopReset = () => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = null;
+  };
+  const scheduleReset = (delay: number) => {
+    stopReset();
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      clearSwipeStyles([panel]);
+    }, delay);
+  };
+  // Opened again while it was still on its way out
+  if (timerRef.current !== null) {
+    stopReset();
+    clearSwipeStyles([panel]);
+    panel.style.animation = '';
+  }
+  return { stopReset, scheduleReset };
+}
+
 function attachSwipeToClose(
   panel: HTMLElement,
-  latest: MutableRefObject<{ directions: () => SwipeDirection[]; onClose: () => void }>
+  latest: MutableRefObject<{ directions: () => SwipeDirection[]; onClose: () => void }>,
+  resetTimerRef: MutableRefObject<number | null>
 ): () => void {
   let start: { x: number; y: number; target: EventTarget | null } | null = null;
   let dir: SwipeDirection | null = null;
   let sample = INITIAL_SWIPE_SAMPLE;
-  let resetTimer: number | undefined;
+  const { stopReset, scheduleReset } = createStyleReset(panel, resetTimerRef);
 
   const onStart = (e: TouchEvent) => {
     if (e.touches.length > 1) {
       onEnd(e);
       return;
     }
-    window.clearTimeout(resetTimer);
+    stopReset();
     start = { x: e.touches[0].clientX, y: e.touches[0].clientY, target: e.target };
     dir = null;
     sample = { distance: 0, time: e.timeStamp, speed: 0 };
@@ -112,7 +134,7 @@ function attachSwipeToClose(
       latest.current.onClose();
     }
     // Also brings the panel back when it could not be closed
-    resetTimer = window.setTimeout(() => clearSwipeStyles([panel]), closes ? SETTLE_MS * 2 : SETTLE_MS);
+    scheduleReset(closes ? SETTLE_MS * 2 : SETTLE_MS);
   };
 
   panel.addEventListener('touchstart', onStart, { passive: true });
@@ -124,6 +146,8 @@ function attachSwipeToClose(
     panel.removeEventListener('touchmove', onMove);
     panel.removeEventListener('touchend', onEnd);
     panel.removeEventListener('touchcancel', onEnd);
+    // Closed another way after a swipe that went back, so its closing animation plays again
+    if (resetTimerRef.current === null) panel.style.animation = '';
   };
 }
 
@@ -139,10 +163,11 @@ export function useSwipeToClose(
 ) {
   const latest = useRef({ directions, onClose });
   latest.current = { directions, onClose };
+  const resetTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     const panel = ref.current;
     if (!active || !panel) return;
-    return attachSwipeToClose(panel, latest);
+    return attachSwipeToClose(panel, latest, resetTimerRef);
   }, [ref, active]);
 }

@@ -271,7 +271,8 @@ export function listShelved(titles: MatchedTitle[]): Set<string> {
 export interface HistoryApplyContext {
   jellyfin: JellyfinClient;
   saving: Set<string>;
-  marks: Record<string, HistoryMark>;
+  /** As they are now, since a correction changes them on the way. */
+  getMarks: () => Record<string, HistoryMark>;
   updateMarks: (change: (marks: Record<string, HistoryMark>) => void) => void;
 }
 
@@ -280,7 +281,7 @@ export function applyHistoryChanges(
   titles: MatchedTitle[],
   ctx: HistoryApplyContext
 ): Promise<void> {
-  const outdated = findOutdatedEntries(ctx.marks, titles);
+  const outdated = findOutdatedEntries(ctx.getMarks(), titles);
   const removed = outdated.filter(
     ({ item, mark, isStillSeen }) =>
       !isStillSeen && isSameTime(item.UserData?.LastPlayedDate, mark.at)
@@ -295,7 +296,7 @@ export function applyHistoryChanges(
       }
     });
   }
-  const added = findUnmarkedEntries(ctx.marks, titles);
+  const added = findUnmarkedEntries(ctx.getMarks(), titles);
   removed.forEach(({ item }) => markUnplayed(item));
   added.forEach(({ item, mark }) => markPlayed(item, mark.at));
   return Promise.all([

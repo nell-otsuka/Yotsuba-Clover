@@ -1,6 +1,7 @@
 import http from 'node:http';
 import net, { AddressInfo } from 'node:net';
-import { afterEach, describe, expect, it } from 'vitest';
+import tls from 'node:tls';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { SESSION_COOKIE } from '../middleware/auth.js';
 import {
@@ -91,7 +92,10 @@ describe('Syncplay bridge hardening', () => {
     }
   });
 
-  async function startBridge(configuredServer?: string) {
+  async function startBridge(
+    configuredServer?: string | (() => string),
+    acceptsAnyCertificate?: () => boolean
+  ) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-bridge-'));
     tempDirs.push(dir);
     const sessions = new SessionStore(dir);
@@ -103,7 +107,7 @@ describe('Syncplay bridge hardening', () => {
     });
     const server = http.createServer((_req, res) => res.end('ok'));
     servers.push(server);
-    attachSyncplayBridge(server, sessions, undefined, undefined, { configuredServer });
+    attachSyncplayBridge(server, sessions, undefined, undefined, { configuredServer, acceptsAnyCertificate });
     server.listen(0, '127.0.0.1');
     await new Promise((resolve) => server.once('listening', resolve));
     const port = (server.address() as AddressInfo).port;
@@ -165,6 +169,42 @@ describe('Syncplay bridge hardening', () => {
     expect(back.readyState).toBe(WebSocket.OPEN);
     other.close();
     back.close();
+  });
+
+  it('skips the certificate check only for the server of the host, as it is set right now', async () => {
+    const options: tls.ConnectionOptions[] = [];
+    const real = net.createConnection.bind(net);
+    const tcpPort = await startFakeTcp((sock) => {
+      sock.on('error', () => undefined);
+      sock.once('data', () => sock.write('{"TLS":{"startTLS":"true"}}\r\n'));
+    });
+    vi.spyOn(net, 'createConnection').mockImplementation(((_target: unknown, done: () => void) =>
+      real({ host: '127.0.0.1', port: tcpPort }, done)) as typeof net.createConnection);
+    let onSecure = () => undefined as void;
+    vi.spyOn(tls, 'connect').mockImplementation(((given: tls.ConnectionOptions) => {
+      options.push(given);
+      given.socket?.destroy();
+      onSecure();
+      return new net.Socket();
+    }) as typeof tls.connect);
+
+    const host = { server: 'own.example.com:8999', acceptsAny: false };
+    const { ws } = await startBridge(() => host.server, () => host.acceptsAny);
+    const checks = async (server: string) => {
+      const secured = new Promise<void>((resolve) => (onSecure = resolve));
+      ws.send(JSON.stringify({ type: 'join', server, room: 'Test' }));
+      await secured;
+      return options.at(-1)?.rejectUnauthorized;
+    };
+    expect(await checks('own.example.com:8999')).toBe(true);
+    host.acceptsAny = true;
+    expect(await checks('own.example.com:8999')).toBe(false);
+    expect(await checks('own.example.com:9000')).toBe(true);
+    expect(await checks('other.example.com:8999')).toBe(true);
+    host.server = 'other.example.com:8999';
+    expect(await checks('other.example.com:8999')).toBe(false);
+    ws.close();
+    vi.restoreAllMocks();
   });
 
   it('rejects malformed, null, and array server frames without crashing', async () => {

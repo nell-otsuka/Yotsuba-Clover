@@ -8,7 +8,6 @@ const context: RankingContext = {
   episodes: createEpisodes([10, 10]),
   inOwnLanguage: false,
   quality: 1080,
-  freeGB: 100,
   minSeeders: 3,
 };
 const rank = (releases: Partial<Release>[], change: Partial<RankingContext> = {}) =>

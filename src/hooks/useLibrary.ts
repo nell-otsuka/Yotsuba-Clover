@@ -93,6 +93,7 @@ function useLibraryRefsAndTimers(
     libraryReqRef.current.bumpSession();
     scheduleReqRef.current.bumpSession();
     detailSeqRef.current.clear();
+    inFlightCatalogRef.current.clear();
     saveProgressSeqRef.current.clear();
     clearPendingTimers();
     libraryRetryRef.current = null;
@@ -160,7 +161,7 @@ export function useLibrary({
     saveProgressSeqRef: refs.saveProgressSeqRef, watchThresholds, patchItem, notify,
   });
   const actions = useLibraryActions({
-    isAdmin, inFlightCatalogRef: refs.inFlightCatalogRef, onItemMutatedRef: refs.onItemMutatedRef,
+    isAdmin, sessionSeqRef: refs.sessionSeqRef, inFlightCatalogRef: refs.inFlightCatalogRef, onItemMutatedRef: refs.onItemMutatedRef,
     onRefreshSystemRef: refs.onRefreshSystemRef, setItems, patchItem,
     refreshLibrary, loadItemDetail, scheduleTimer, notify,
   });

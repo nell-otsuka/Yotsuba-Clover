@@ -35,38 +35,55 @@ function useHostChoicesPolling(
   onHostChangedRef: MutableRefObject<() => void>
 ) {
   const [choices, setChoices] = useState<HostChoices | null>(null);
+  const choicesReqRef = useRef(0);
+  /** The newest request that was answered. Answers to older ones are out of date. */
+  const answeredReqRef = useRef(0);
+  const isScanningRef = useRef(false);
+  const canLoad = Boolean(userId) && isAdmin;
 
-  const loadChoices = useCallback(
-    () =>
-      settingsApi
-        .getChoices()
-        .then(setChoices)
-        .catch(() => {}),
-    []
+  const loadChoices = useCallback(async () => {
+    if (!canLoad) return;
+    const request = ++choicesReqRef.current;
+    const next = await settingsApi.getChoices().catch(() => null);
+    if (!next || request <= answeredReqRef.current) return;
+    answeredReqRef.current = request;
+    const hasFinishedScan = isScanningRef.current && !next.isScanning;
+    isScanningRef.current = next.isScanning;
+    setChoices(next);
+    // What it found can be shown now
+    if (hasFinishedScan) onHostChangedRef.current();
+  }, [canLoad, onHostChangedRef]);
+
+  useEffect(
+    () => () => {
+      answeredReqRef.current = choicesReqRef.current;
+      isScanningRef.current = false;
+      setChoices(null);
+    },
+    [userId, canLoad]
   );
+
   const isIncomplete = !choices || Boolean(choices.isJellyfinAway);
   useEffect(() => {
-    if (!userId || !isAdmin || !isIncomplete) return;
+    if (!canLoad || !isIncomplete) return;
     void loadChoices();
     const timer = setInterval(() => void loadChoices(), RETRY_MS);
     return () => clearInterval(timer);
-  }, [userId, isAdmin, isIncomplete, loadChoices]);
+  }, [userId, canLoad, isIncomplete, loadChoices]);
 
   const isScanning = choices?.isScanning ?? false;
   useEffect(() => {
     if (!isScanning) return;
     const timer = setInterval(() => void loadChoices(), SCAN_CHECK_MS);
-    return () => {
-      clearInterval(timer);
-      // What it found can be shown now
-      onHostChangedRef.current();
-    };
+    return () => clearInterval(timer);
   }, [isScanning, loadChoices]);
 
   return { choices, loadChoices };
 }
 
 function useGeneralSettingsLoader(userId: string | undefined) {
+  const userIdRef = useRef(userId);
+  userIdRef.current = userId;
   const [settings, setSettings] = useState<GeneralSettings>(DEFAULT_SETTINGS);
   /** Nothing can be changed before, or the usual values would be saved over the real ones. */
   const [isLoaded, setIsLoaded] = useState(false);
@@ -75,6 +92,7 @@ function useGeneralSettingsLoader(userId: string | undefined) {
 
   /** Reads them again, since another admin or another device can have changed them. */
   const reload = useCallback(async () => {
+    if (!userIdRef.current) return;
     const request = ++requestRef.current;
     clearTimeout(retryRef.current);
     try {
@@ -101,7 +119,7 @@ function useGeneralSettingsLoader(userId: string | undefined) {
     };
   }, [userId, reload]);
 
-  return { settings, setSettings, isLoaded, requestRef, reload };
+  return { settings, setSettings, isLoaded, requestRef, userIdRef, reload };
 }
 
 export function useGeneralSettings(
@@ -115,19 +133,22 @@ export function useGeneralSettings(
 
   const userId = currentUser?.id;
   const isAdmin = currentUser?.role === 'admin';
-  const { settings, setSettings, isLoaded, requestRef, reload } = useGeneralSettingsLoader(userId);
+  const { settings, setSettings, isLoaded, requestRef, userIdRef, reload } = useGeneralSettingsLoader(userId);
   const { choices, loadChoices } = useHostChoicesPolling(userId, isAdmin, onHostChangedRef);
 
   const updateSettings = useCallback(
     async (patch: Partial<GeneralSettings>): Promise<boolean> => {
       setSaving(true);
       requestRef.current += 1;
+      const isSameUser = () => userIdRef.current === userId;
       try {
         const next = await settingsApi.updateGeneral(patch);
+        if (!isSameUser()) return true;
         setSettings(next);
         if (HOST_KEYS.some((key) => key in patch)) onHostChangedRef.current();
         return true;
       } catch (err) {
+        if (!isSameUser()) return false;
         notify(
           'Could Not Save Setting',
           err instanceof Error ? err.message : 'Yotsuba does not answer',
@@ -138,7 +159,7 @@ export function useGeneralSettings(
         setSaving(false);
       }
     },
-    [notify, requestRef, setSettings]
+    [userId, notify, requestRef, userIdRef, setSettings]
   );
 
   /** After a library was made, changed or removed. A renamed one has a new id everywhere. */

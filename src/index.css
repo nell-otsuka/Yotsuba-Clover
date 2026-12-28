@@ -469,6 +469,7 @@ body:has(.window-fullscreen) .app-chrome {
   pointer-events: none;
 }
 .sheet.is-closing .sheet-panel {
+  animation: none;
   transform: var(--sheet-from);
   transition: transform 180ms cubic-bezier(0.4, 0, 1, 1);
 }
