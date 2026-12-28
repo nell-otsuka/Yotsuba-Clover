@@ -246,6 +246,8 @@ export function useSubtitlesModalState({
   activeItemIdRef.current = selection.jellyfinItemId;
   const scopeRef = useRef<SubtitleScope>(scope);
   scopeRef.current = scope;
+  const seasonRef = useRef<number | undefined>(selection.season);
+  seasonRef.current = selection.season;
   const canBatchScopeRef = useRef(canBatchScope);
   canBatchScopeRef.current = canBatchScope;
   const loadStateRef = useRef(queries.loadState);
@@ -255,7 +257,7 @@ export function useSubtitlesModalState({
 
   const actions = useSubtitleActions({
     item, season: selection.season, jellyfinItemId: selection.jellyfinItemId,
-    targetQuery: selection.targetQuery, scope, isOpenRef, activeItemIdRef, scopeRef,
+    targetQuery: selection.targetQuery, scope, isOpenRef, activeItemIdRef, scopeRef, seasonRef,
     canBatchScopeRef, loadStateRef, loadSeriesStateRef, setTracks: queries.setTracks,
     setSeriesState: queries.setSeriesState, setResults: queries.setResults,
     setError: queries.setError, setSearchError: queries.setSearchError, onChanged, onFailed,

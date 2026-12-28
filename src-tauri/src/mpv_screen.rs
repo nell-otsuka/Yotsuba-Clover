@@ -8,7 +8,7 @@ use std::path::Path;
 #[cfg(unix)]
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex, TryLockError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -185,6 +185,19 @@ struct ScreenState {
     screen: Mutex<Option<Screen>>,
     active_child: Mutex<Option<Arc<ChildProcess>>>,
     shutting_down: AtomicBool,
+    open_generation: AtomicU64,
+}
+
+impl ScreenState {
+    fn abort_reason(&self, generation: u64) -> Option<String> {
+        if self.shutting_down.load(Ordering::SeqCst) {
+            Some("The app is closing".into())
+        } else if self.open_generation.load(Ordering::SeqCst) != generation {
+            Some("MPV was closed".into())
+        } else {
+            None
+        }
+    }
 }
 
 #[derive(Default)]
@@ -224,6 +237,7 @@ pub(crate) fn shutdown_on_exit(app: &AppHandle) {
         return;
     };
     state.0.shutting_down.store(true, Ordering::SeqCst);
+    state.0.open_generation.fetch_add(1, Ordering::SeqCst);
     // Kill the active child first without blocking on any hung IPC call holding `screen`.
     let proc = state
         .0
@@ -357,6 +371,7 @@ fn start(
     subtitles: &[String],
     request: &OpenRequest,
     state: &ScreenState,
+    generation: u64,
 ) -> Result<Screen, String> {
     let pipe = pipe_path();
     let mut command = Command::new(program);
@@ -378,10 +393,10 @@ fn start(
 
     let deadline = Instant::now() + CONNECT_TIMEOUT;
     loop {
-        if state.shutting_down.load(Ordering::SeqCst) {
+        if let Some(reason) = state.abort_reason(generation) {
             clear_matching_child(&state.active_child, &process);
             process.kill_and_wait();
-            return Err("The app is closing".into());
+            return Err(reason);
         }
         match connect(&pipe) {
             Ok(ipc) => {
@@ -463,13 +478,17 @@ pub async fn mpv_open(
         .map(|path| stream_url(&page, path).map(|url| url.to_string()))
         .collect::<Result<Vec<_>, _>>()?;
     let slot = screen.shared();
+    let generation = slot.open_generation.load(Ordering::SeqCst);
 
     tauri::async_runtime::spawn_blocking(move || {
-        if slot.shutting_down.load(Ordering::SeqCst) {
-            return Err("The app is closing".into());
+        if let Some(reason) = slot.abort_reason(generation) {
+            return Err(reason);
         }
         // Hold the slot lock across reuse/spawn so concurrent mpv_open calls cannot race.
         let mut guard = slot.screen.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(reason) = slot.abort_reason(generation) {
+            return Err(reason);
+        }
         if let Some(open) = guard.as_ref() {
             if !open.alive() {
                 clear_matching_child(&slot.active_child, &open.process);
@@ -492,15 +511,24 @@ pub async fn mpv_open(
                         drop(stale.ipc_tx);
                         stale.process.kill_and_wait();
                     }
+                    if let Some(reason) = slot.abort_reason(generation) {
+                        return Err(reason);
+                    }
                 }
             }
         }
 
-        if slot.shutting_down.load(Ordering::SeqCst) {
-            return Err("The app is closing".into());
+        if let Some(reason) = slot.abort_reason(generation) {
+            return Err(reason);
         }
         let program = mpv_program(&app)?;
-        let opened = start(&program, &url, &subtitles, &request, &slot)?;
+        let opened = start(&program, &url, &subtitles, &request, &slot, generation)?;
+        if let Some(reason) = slot.abort_reason(generation) {
+            clear_matching_child(&slot.active_child, &opened.process);
+            drop(opened.ipc_tx);
+            opened.process.kill_and_wait();
+            return Err(reason);
+        }
         *guard = Some(opened);
         Ok(())
     })
@@ -628,6 +656,7 @@ pub async fn mpv_show_text(screen: State<'_, MpvScreen>, text: String) -> Result
 #[tauri::command]
 pub async fn mpv_close(screen: State<'_, MpvScreen>) -> Result<(), String> {
     let slot = screen.shared();
+    slot.open_generation.fetch_add(1, Ordering::SeqCst);
     tauri::async_runtime::spawn_blocking(move || {
         match slot.screen.try_lock() {
             Ok(mut guard) => {
@@ -867,5 +896,24 @@ mod tests {
         let _ = release_tx.send(());
         drop(ipc_tx);
         worker.join().unwrap();
+    }
+
+    #[test]
+    fn abort_reason_detects_close_generation_and_shutdown() {
+        let state = ScreenState::default();
+        let gen = state.open_generation.load(Ordering::SeqCst);
+        assert!(state.abort_reason(gen).is_none());
+
+        state.open_generation.fetch_add(1, Ordering::SeqCst);
+        assert_eq!(state.abort_reason(gen).as_deref(), Some("MPV was closed"));
+
+        let next_gen = state.open_generation.load(Ordering::SeqCst);
+        assert!(state.abort_reason(next_gen).is_none());
+
+        state.shutting_down.store(true, Ordering::SeqCst);
+        assert_eq!(
+            state.abort_reason(next_gen).as_deref(),
+            Some("The app is closing")
+        );
     }
 }

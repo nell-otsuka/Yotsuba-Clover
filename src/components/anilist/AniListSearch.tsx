@@ -1,5 +1,5 @@
 import type { FormEvent } from 'react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, Loader2, Search, X } from 'lucide-react';
 import type { AniListMedia } from '../../api/anilistApi';
 import { describeAniListProblem } from '../../hooks/useAniListSync';
@@ -29,24 +29,37 @@ export function AniListSearch({ initialQuery, onSearch, onPick, onBack }: AniLis
   const [results, setResults] = useState<AniListMedia[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [problem, setProblem] = useState('');
+  const reqIdRef = useRef(0);
 
   const run = useCallback(
     async (query: string) => {
-      if (!query.trim()) return;
+      const trimmed = query.trim();
+      if (!trimmed) return;
+      const id = ++reqIdRef.current;
       setLoading(true);
       setProblem('');
+      setResults(null);
       try {
-        setResults(await onSearch(query.trim()));
+        const next = await onSearch(trimmed);
+        if (reqIdRef.current === id) setResults(next);
       } catch (err) {
-        setProblem(describeAniListProblem(err));
+        if (reqIdRef.current === id) {
+          setResults(null);
+          setProblem(describeAniListProblem(err));
+        }
       } finally {
-        setLoading(false);
+        if (reqIdRef.current === id) setLoading(false);
       }
     },
     [onSearch]
   );
 
-  useEffect(() => void run(initialQuery), [run, initialQuery]);
+  useEffect(() => {
+    void run(initialQuery);
+    return () => {
+      reqIdRef.current += 1;
+    };
+  }, [run, initialQuery]);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();

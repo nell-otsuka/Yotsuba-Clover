@@ -152,9 +152,10 @@ function updateStallState(
   if (!connected || refs.stallReportedRef.current || !snap || snap.paused) return;
   refs.stallTimerRef.current = window.setTimeout(() => {
     refs.stallTimerRef.current = null;
-    refs.stallReportedRef.current = true;
     const latest = refs.bindingRef.current?.getPlayer();
-    if (latest) sendWs({ type: 'stalled', position: latest.position });
+    if (!latest || latest.paused) return;
+    refs.stallReportedRef.current = true;
+    sendWs({ type: 'stalled', position: latest.position });
   }, STALL_NOTICE_MS);
 }
 

@@ -168,11 +168,13 @@ export function useMpvScreenPolling(ready: boolean, deps: PollDeps) {
     const progress = window.setInterval(() => {
       if (!expected.current.paused) report(false);
     }, PROGRESS_MS);
+    const clearLoading = () => latest.current.onLoading(false);
     return () => {
       stopped = true;
       window.clearTimeout(timer);
       window.clearInterval(progress);
       positionRef.current = null;
+      clearLoading();
     };
   }, [ready, latest, expected, apply, report]);
 }

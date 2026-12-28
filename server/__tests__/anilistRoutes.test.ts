@@ -246,10 +246,14 @@ describe('AniList routes', () => {
     expect(profiles.getAniListMatches('u1')).toEqual({});
   });
 
-  it('rejects bad keys and ids', async () => {
+  it('rejects bad keys, non-string tokens, and invalid ids', async () => {
+    expect((await post('/api/anilist/connect', { token: 123 })).status).toBe(400);
+    expect((await post('/api/anilist/connect', { token: ['tok'] })).status).toBe(400);
+    expect((await post('/api/anilist/connect', { token: { value: 'tok' } })).status).toBe(400);
     expect((await post('/api/anilist/match', { ...query, key: '../x' })).status).toBe(400);
     expect((await post('/api/anilist/match', { ...query, mediaId: -3 }, 'PUT')).status).toBe(400);
     expect((await post('/api/anilist/scrobble', { key: 'x' })).status).toBe(400);
+    expect((await post('/api/anilist/scrobble', { key: 123, episodeNumber: 1 })).status).toBe(400);
     expect((await post('/api/anilist/scrobble', { key: 'jf-1:1', episodeNumber: 0 })).status).toBe(400);
     expect((await post('/api/anilist/scrobble', { key: 'jf-1:1', episodeNumber: -2 })).status).toBe(400);
     expect((await post('/api/anilist/scrobble', { key: 'jf-1:1', episodeNumber: 1.5 })).status).toBe(400);

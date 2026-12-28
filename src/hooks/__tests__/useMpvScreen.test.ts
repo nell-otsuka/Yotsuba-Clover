@@ -16,7 +16,10 @@ function createOptions(itemId: string | null): MpvScreenOptions {
 }
 
 describe('useMpvScreen', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
 
   it('closes a window that opens after its video was left, unless the next one takes it over', async () => {
     vi.spyOn(playbackApi, 'getNativeSource').mockResolvedValue({ streamPath: '/stream' });
@@ -37,6 +40,28 @@ describe('useMpvScreen', () => {
     view.rerender(createOptions(null));
     await act(async () => openSecond());
     expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears loading state when unmounted while MPV is buffering', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(playbackApi, 'getNativeSource').mockResolvedValue({ streamPath: '/stream' });
+    vi.spyOn(mpvScreen, 'open').mockResolvedValue(undefined);
+    vi.spyOn(mpvScreen, 'close').mockResolvedValue(undefined);
+    vi.spyOn(mpvScreen, 'apply').mockResolvedValue(undefined);
+    vi.spyOn(mpvScreen, 'state').mockResolvedValue({
+      position: 10, paused: false, loading: true, ended: false,
+    });
+
+    const options = createOptions('ep-1');
+    const view = renderHook((props: MpvScreenOptions) => useMpvScreen(props), { initialProps: options });
+    await act(async () => {});
+    await act(async () => {
+      vi.advanceTimersByTime(250);
+    });
+    expect(options.onLoading).toHaveBeenCalledWith(true);
+
+    view.unmount();
+    expect(options.onLoading).toHaveBeenLastCalledWith(false);
   });
 });
 

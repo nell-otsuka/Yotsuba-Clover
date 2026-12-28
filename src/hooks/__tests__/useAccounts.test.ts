@@ -1,9 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { authApi } from '../../api/authApi';
 import { UserAccount } from '../../types';
 import {
   canApplyAvatarUpdate,
   composePendingProfile,
   mergeConfirmedProfileFields,
+  useAccounts,
 } from '../useAccounts';
 
 function makeUser(overrides: Partial<UserAccount> = {}): UserAccount {
@@ -87,5 +90,34 @@ describe('useAccounts profile and avatar concurrency guards', () => {
     expect(canApplyAvatarUpdate(1, 1, 1, 2, 'u1', 'u1')).toBe(false);
     expect(canApplyAvatarUpdate(1, 1, 2, 2, 'u1', null)).toBe(false);
     expect(canApplyAvatarUpdate(1, 1, 2, 2, 'u1', 'u2')).toBe(false);
+  });
+});
+
+describe('useAccounts signOut', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('returns false and keeps the session when authApi.logout rejects, and returns true on success', async () => {
+    const user = makeUser({ role: 'member' });
+    vi.spyOn(authApi, 'getMe').mockResolvedValue({ user });
+    const logout = vi.spyOn(authApi, 'logout').mockRejectedValueOnce(new Error('offline'));
+    const notify = vi.fn();
+
+    const { result } = renderHook(() => useAccounts(notify));
+    await waitFor(() => expect(result.current.currentUser?.id).toBe('u1'));
+
+    let ok = true;
+    await act(async () => {
+      ok = await result.current.signOut();
+    });
+    expect(ok).toBe(false);
+    expect(result.current.currentUser?.id).toBe('u1');
+    expect(notify).toHaveBeenCalledWith('Could Not Sign Out', 'Yotsuba does not answer', 'warning');
+
+    logout.mockResolvedValueOnce({ ok: true });
+    await act(async () => {
+      ok = await result.current.signOut();
+    });
+    expect(ok).toBe(true);
+    expect(result.current.currentUser).toBeNull();
   });
 });

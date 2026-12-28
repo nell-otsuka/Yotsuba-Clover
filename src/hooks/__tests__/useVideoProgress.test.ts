@@ -153,4 +153,30 @@ describe('useVideoProgress', () => {
     expect(options.onTimeUpdate).toHaveBeenCalledTimes(1);
     expect(view.result.current.refs.lastTimeRef.current).toBe(60);
   });
+
+  it('clears loading state on unmount using the latest callback without re-firing on identity change', () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    const { options, view } = setup({ onLoadingChange: first });
+    act(() => view.result.current.handlers.onWaiting());
+    expect(first).toHaveBeenCalledWith(true);
+
+    options.onLoadingChange = second;
+    view.rerender();
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).not.toHaveBeenCalled();
+
+    view.unmount();
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledWith(false);
+  });
+
+  it('records a seek to 0 for a newly switched item before its stream attaches', () => {
+    const { options, view, event } = setup();
+    event({ readyState: 4 });
+    options.playbackInfo = createPlaybackInfo({ itemId: 'ep-2', mediaSourceId: 'src-2', resumeSec: 600 });
+    options.seekRequest = { sec: 0, nonce: 1, save: false };
+    view.rerender();
+    expect(view.result.current.refs.initialSeekSecRef.current).toBe(0);
+  });
 });

@@ -159,8 +159,8 @@ export function requestExternalTorrentHop(
         const status = res.statusCode ?? 0;
         const rawLocation = res.headers.location;
         const location = Array.isArray(rawLocation) ? (rawLocation[0] ?? null) : (rawLocation ?? null);
-        if (status >= 300 && status < 400) {
-          res.resume();
+        if (status < 200 || status >= 300) {
+          res.destroy();
           resolve({ status, location, blob: () => Promise.resolve(new Blob()) });
           return;
         }

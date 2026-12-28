@@ -222,6 +222,24 @@ describe('useSyncplay in a room', () => {
     expect(socket.ofType('loaded')).toHaveLength(1);
   });
 
+  it('does not send stalled or latch stall state when paused before the stall timer fires', () => {
+    const state = { position: 42, paused: false };
+    const { result, socket } = joined(createBinding({ getPlayer: () => ({ ...state }) }));
+    act(() => result.current.reportLoading(true));
+    act(() => vi.advanceTimersByTime(500));
+    state.paused = true;
+    act(() => vi.advanceTimersByTime(600));
+    expect(socket.ofType('stalled')).toEqual([]);
+
+    act(() => result.current.reportLoading(false));
+    expect(socket.ofType('loaded')).toEqual([]);
+
+    state.paused = false;
+    act(() => result.current.reportLoading(true));
+    act(() => vi.advanceTimersByTime(1000));
+    expect(socket.ofType('stalled')).toEqual([{ type: 'stalled', position: 42 }]);
+  });
+
   it('goes back into a lost room by itself and keeps the chat', () => {
     const { result, socket } = joined();
     socket.say({ type: 'chat', username: 'Rin', message: 'hello' });

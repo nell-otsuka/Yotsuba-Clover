@@ -72,5 +72,6 @@ pub async fn install_update(app: AppHandle, on_progress: Channel<u64>) -> Result
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| e.to_string())?;
+    crate::mpv_screen::shutdown_on_exit(&app);
     app.restart();
 }

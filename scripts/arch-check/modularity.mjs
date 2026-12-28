@@ -163,7 +163,7 @@ function measureMaxNesting(body) {
     if (ts.isIfStatement(node)) {
       visit(node.expression, depth, false);
       visit(node.thenStatement, nextDepth, false);
-      if (node.elseStatement) visit(node.elseStatement, depth, ts.isIfStatement(node.elseStatement));
+      if (node.elseStatement) visit(node.elseStatement, nextDepth, ts.isIfStatement(node.elseStatement));
       return;
     }
     ts.forEachChild(node, (child) => visit(child, nextDepth, false));

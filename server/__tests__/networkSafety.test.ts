@@ -57,9 +57,9 @@ describe('names of Syncplay servers', () => {
       done: (err: null, found: dns.LookupAddress[]) => void
     ) => done(null, addresses.map((address) => ({ address, family: net.isIP(address) })))) as unknown as typeof nodeDns.lookup);
 
-  const look = (host: string) =>
+  const look = (host: string, allowConfigured = false) =>
     new Promise<string>((resolve, reject) => {
-      createSyncplayLookup(false)(host, { all: false }, (err, address) =>
+      createSyncplayLookup(allowConfigured)(host, { all: false }, (err, address) =>
         err ? reject(err) : resolve(String(address))
       );
     });
@@ -69,9 +69,12 @@ describe('names of Syncplay servers', () => {
     await expect(look('sync.example.com')).rejects.toThrow('Blocked Syncplay server address');
   });
 
-  it('knows a computer in the local network that also gives a link-local address', async () => {
+  it('skips link-local addresses for public servers and blocks unconfigured private ULA addresses', async () => {
+    resolveTo('fe80::1', '2606:4700::1111');
+    await expect(look('player.example.com')).resolves.toBe('2606:4700::1111');
     resolveTo('fe80::1', 'fd12::1');
-    await expect(look('player.example.com')).resolves.toBe('fd12::1');
+    await expect(look('player.example.com')).rejects.toThrow('Blocked Syncplay server address');
+    await expect(look('player.example.com', true)).resolves.toBeDefined();
     resolveTo('fe80::1');
     await expect(look('player.example.com')).rejects.toThrow('Blocked Syncplay server address');
   });

@@ -89,6 +89,7 @@ function useProgressSyncEffects(
     refs.explicitSeekRef.current = true;
     refs.stoppedReportedRef.current = false;
     refs.lastTimeRef.current = seekRequest.sec;
+    if (!refs.resumeAppliedRef.current) refs.initialSeekSecRef.current = seekRequest.sec;
     const isLoaded = video.readyState >= 1;
     if (isLoaded) video.currentTime = seekRequest.sec;
     refs.pendingSeekRef.current = isLoaded ? null : seekRequest.sec;
@@ -253,6 +254,9 @@ export interface UseVideoProgressOptions {
 export function useVideoProgress(options: UseVideoProgressOptions) {
   const [buffering, setBuffering] = useState(false);
   const refs = useProgressRefs(options.saveProgress, options.isPlaying, options.seekRequest);
+  const onLoadingChangeRef = useRef(options.onLoadingChange);
+  onLoadingChangeRef.current = options.onLoadingChange;
+  useEffect(() => () => onLoadingChangeRef.current?.(false), []);
   const noteReported = useCallback((sec: number) => {
     refs.reportedRef.current = { sec, at: Date.now() };
   }, [refs.reportedRef]);

@@ -1207,6 +1207,27 @@ describe('DownloadManager', () => {
     }
   });
 
+  it('aborts in-flight task signals when stop() is called', async () => {
+    let taskSignal: AbortSignal | undefined;
+    let entered = () => {};
+    const started = new Promise<void>((resolve) => (entered = resolve));
+    inspect.mockImplementationOnce(
+      (_result: unknown, opts: { signal?: AbortSignal }) =>
+        new Promise<void>((_resolve, reject) => {
+          taskSignal = opts.signal;
+          entered();
+          opts.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+        })
+    );
+
+    await manager.start(target, 1, pick('good'));
+    await started;
+    expect(taskSignal?.aborted).toBe(false);
+
+    manager.stop();
+    expect(taskSignal?.aborted).toBe(true);
+  });
+
   it('does not call followUpcoming when cancelled after addPart starts the torrent', async () => {
     let releaseStart = () => {};
     const enteredStart = new Promise<void>((resolve) => {

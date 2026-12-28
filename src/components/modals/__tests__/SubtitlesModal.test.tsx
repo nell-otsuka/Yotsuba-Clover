@@ -1,7 +1,8 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { subtitlesApi } from '../../../api/subtitlesApi';
+import type { SeriesSubtitleTrack } from '../../../api/subtitlesApi';
 import { createEpisode } from '../../../hooks/__tests__/watchFixtures';
 import { createItem } from '../../../utils/__tests__/fixtures';
 import { SubtitlesModal } from '../SubtitlesModal';
@@ -94,5 +95,58 @@ describe('SubtitlesModal', () => {
     expect(
       await screen.findByText('opensubtitlescom, daily limit reached (in 2h)')
     ).toBeInTheDocument();
+  });
+
+  it('ignores stale rollback and error when scope changes while a batch toggle is in-flight', async () => {
+    const seasonTrack: SeriesSubtitleTrack = {
+      signature: 'eng:srt',
+      label: 'English',
+      language: 'eng',
+      codec: 'srt',
+      isExternal: true,
+      forced: false,
+      hi: false,
+      episodeCount: 2,
+      hiddenCount: 0,
+      variantLabels: [],
+    };
+    const allTrack: SeriesSubtitleTrack = {
+      ...seasonTrack,
+      episodeCount: 3,
+      hiddenCount: 3,
+    };
+
+    vi.mocked(subtitlesApi.getSeriesState).mockImplementation(async (_id, season) => ({
+      totalEpisodes: season === undefined ? 3 : 2,
+      tracks: [season === undefined ? allTrack : seasonTrack],
+    }));
+
+    let rejectBatch!: (err: Error) => void;
+    vi.spyOn(subtitlesApi, 'setVisibilityBatch').mockImplementation(
+      () => new Promise((_, reject) => { rejectBatch = reject; })
+    );
+
+    const user = renderModal(1);
+    expect(await screen.findByText('No subtitles installed')).toBeInTheDocument();
+
+    // Switch to Season 1 tab and start hiding the English track
+    await user.click(tab('Season 1'));
+    const seasonToggle = await screen.findByRole('checkbox');
+    expect(seasonToggle).toHaveAttribute('aria-checked', 'true');
+    await user.click(seasonToggle);
+
+    // Switch to All Seasons while setVisibilityBatch for Season 1 is still in-flight
+    await user.click(tab('All Seasons'));
+    const allToggle = await screen.findByRole('checkbox');
+    expect(allToggle).toHaveAttribute('aria-checked', 'false');
+
+    // Reject the in-flight Season 1 batch request: must not roll back All Seasons or show an alert
+    await act(async () => {
+      rejectBatch(new Error('Batch failed'));
+      await Promise.resolve();
+    });
+
+    expect(screen.getByRole('checkbox')).toHaveAttribute('aria-checked', 'false');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });

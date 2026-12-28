@@ -31,19 +31,22 @@ function isHexExemptStack(stack) {
   return stack.some((header) => EXEMPT_HEADER_RE.test(header));
 }
 
-function checkCssLine(rel, line, lineText, inHexExempt, push) {
+function checkCssColors(rel, line, segment, inHexExempt, push) {
+  if (inHexExempt || !segment) return;
+  for (const match of segment.matchAll(CSS_HEX_RE)) {
+    push(rel, line, 'ds/no-arbitrary-hex-color', `Raw hex color ${match[0]} in CSS outside :root/@theme/autofill/::cue.`);
+  }
+  for (const match of segment.matchAll(CSS_COLOR_FN_RE)) {
+    push(rel, line, 'ds/no-arbitrary-hex-color', `Raw ${match[1]}...) color in CSS outside :root/@theme/autofill/::cue.`);
+  }
+}
+
+function checkCssLineRules(rel, line, lineText, push) {
   if (CSS_FOCUS_WITHIN_RE.test(lineText)) {
     push(rel, line, 'ds/no-focus-within-hover-lock', 'Use :focus-visible / :has(:focus-visible) instead of :focus-within in CSS.');
   }
   if (CSS_TRANSITION_ALL_RE.test(lineText)) {
     push(rel, line, 'ds/no-layout-shift-transitions', 'Avoid transition: all in CSS; transition explicit properties.');
-  }
-  if (inHexExempt) return;
-  for (const match of lineText.matchAll(CSS_HEX_RE)) {
-    push(rel, line, 'ds/no-arbitrary-hex-color', `Raw hex color ${match[0]} in CSS outside :root/@theme/autofill/::cue.`);
-  }
-  for (const match of lineText.matchAll(CSS_COLOR_FN_RE)) {
-    push(rel, line, 'ds/no-arbitrary-hex-color', `Raw ${match[1]}...) color in CSS outside :root/@theme/autofill/::cue.`);
   }
 }
 
@@ -53,32 +56,42 @@ export function checkCssFiles(cssEntries, push) {
     const stack = [];
     let header = '';
     let lineText = '';
+    let segment = '';
     let line = 1;
 
     for (let i = 0; i < stripped.length; i += 1) {
       const ch = stripped[i];
       if (ch === '\n') {
-        checkCssLine(entry.rel, line, lineText, isHexExemptStack(stack), push);
+        checkCssLineRules(entry.rel, line, lineText, push);
+        checkCssColors(entry.rel, line, segment, isHexExemptStack(stack), push);
         line += 1;
         lineText = '';
+        segment = '';
         header += ' ';
         continue;
       }
       lineText += ch;
       if (ch === '{') {
+        checkCssColors(entry.rel, line, segment, isHexExemptStack(stack), push);
         stack.push(header.trim());
         header = '';
+        segment = '';
       } else if (ch === '}') {
+        checkCssColors(entry.rel, line, segment, isHexExemptStack(stack), push);
         stack.pop();
         header = '';
+        segment = '';
       } else if (ch === ';') {
         header = '';
+        segment += ch;
       } else {
         header += ch;
+        segment += ch;
       }
     }
     if (lineText.trim()) {
-      checkCssLine(entry.rel, line, lineText, isHexExemptStack(stack), push);
+      checkCssLineRules(entry.rel, line, lineText, push);
     }
+    checkCssColors(entry.rel, line, segment, isHexExemptStack(stack), push);
   }
 }

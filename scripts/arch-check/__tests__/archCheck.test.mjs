@@ -569,4 +569,102 @@ export default () => {
     expect(rulesFor('src/DefaultView.tsx')).toContain('mod/max-view-hooks');
     expect(rulesFor('server/routes/thinCheck.ts').filter((r) => r === 'soc/routes-stay-thin')).toHaveLength(3);
   });
+
+  it('enforces JSX expression directives, else/else-if nesting depth, and single-line CSS segments', () => {
+    const dir = createFixture({
+      'src/main.tsx': "import './JsxDirectives';\nimport './ElseNesting';\n",
+      'src/JsxDirectives.tsx': `
+export function JsxDirectives() {
+  return (
+    <div>
+      {/* eslint-disable */}
+      {/* @ts-ignore */}
+      {/* arch-exception(ds/no-arbitrary-hex-color): brand swatch preview requires literal hex token value */}
+      <span className="bg-[#12121a]" />
+    </div>
+  );
+}
+`,
+      'src/ElseNesting.ts': `
+export function deepElse(a: boolean, b: boolean, c: boolean, d: boolean, e: boolean) {
+  if (a) {
+    return 1;
+  } else {
+    if (b) {
+      if (c) {
+        if (d) {
+          if (e) {
+            return 2;
+          }
+        }
+      }
+    }
+  }
+  return 0;
+}
+
+export function deepElseIf(a: boolean, b: boolean, c: boolean, d: boolean, e: boolean) {
+  if (a) {
+    return 1;
+  } else if (b) {
+    if (c) {
+      if (d) {
+        if (e) {
+          if (a) {
+            return 2;
+          }
+        }
+      }
+    }
+  }
+  return 0;
+}
+
+export function flatElseIfChain(x: number) {
+  if (x === 1) return 1;
+  else if (x === 2) return 2;
+  else if (x === 3) return 3;
+  else if (x === 4) return 4;
+  else if (x === 5) return 5;
+  else return 0;
+}
+`,
+      'src/index.css': [
+        ':root { --brand: #ff0000; }',
+        '.card { color: #ff0000; } :root {',
+        '  --ok: rgba(1, 2, 3, 0.5);',
+        '}',
+        ':root { --a: rgba(1, 2, 3, 0.5); } .bad { color: rgba(1, 2, 3, 0.5); }',
+      ].join('\n'),
+    });
+
+    const { violations, metaErrors, activeExceptions } = analyzeProject(dir);
+    const jsxMeta = metaErrors.filter((m) => m.file === 'src/JsxDirectives.tsx');
+    expect(jsxMeta.filter((m) => m.rule === 'meta/no-silent-disable')).toHaveLength(2);
+    expect(
+      violations.filter((v) => v.file === 'src/JsxDirectives.tsx' && v.rule === 'ds/no-arbitrary-hex-color')
+    ).toEqual([]);
+    expect(
+      activeExceptions.some(
+        (ex) => ex.file === 'src/JsxDirectives.tsx' && ex.rule === 'ds/no-arbitrary-hex-color'
+      )
+    ).toBe(true);
+
+    const nestingViolations = violations.filter(
+      (v) => v.file === 'src/ElseNesting.ts' && v.rule === 'mod/max-nesting-depth'
+    );
+    expect(nestingViolations).toHaveLength(2);
+    expect(nestingViolations.map((v) => v.message)).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('"deepElse"'),
+        expect.stringContaining('"deepElseIf"'),
+      ])
+    );
+
+    const cssColorViolations = violations.filter(
+      (v) => v.file === 'src/index.css' && v.rule === 'ds/no-arbitrary-hex-color'
+    );
+    expect(cssColorViolations).toHaveLength(2);
+    expect(cssColorViolations.map((v) => v.line)).toEqual([2, 5]);
+  });
 });

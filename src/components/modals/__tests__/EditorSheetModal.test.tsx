@@ -66,6 +66,54 @@ describe('EditorSheetModal', () => {
     pressEscape();
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+  it('restores focus to the page trigger when confirming Discard closes both dialogs together', () => {
+    const trigger = document.body.appendChild(document.createElement('button'));
+    trigger.textContent = 'Open Editor';
+    trigger.focus();
+
+    function Harness() {
+      const [draft, setDraft] = useState<Draft | null>({ name: 'One' });
+      return (
+        <EditorSheetModal
+          value={draft}
+          ariaLabel={() => 'Editor'}
+          discardMessage="Not saved yet."
+          saving={false}
+          onClose={() => setDraft(null)}
+        >
+          {({ shown, onEdited }) => <NameForm shown={shown} onEdited={onEdited} />}
+        </EditorSheetModal>
+      );
+    }
+
+    render(<Harness />);
+    const input = screen.getByRole('textbox', { name: 'Name' });
+    input.focus();
+    fireEvent.change(input, { target: { value: 'Changed' } });
+    pressEscape();
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(trigger).toHaveFocus();
+    trigger.remove();
+  });
+
+  it('keeps focus in the confirm dialog if the lower sheet closes while confirm stays open', () => {
+    const trigger = document.body.appendChild(document.createElement('button'));
+    trigger.focus();
+
+    const { show } = renderSheet({ name: 'One' });
+    const input = screen.getByRole('textbox', { name: 'Name' });
+    input.focus();
+    fireEvent.change(input, { target: { value: 'Changed' } });
+    pressEscape();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+
+    // Closing the sheet resets confirm too; focus must land back on the page trigger
+    show(null);
+    expect(trigger).toHaveFocus();
+    trigger.remove();
+  });
 });
 
 describe('LibraryEditor', () => {

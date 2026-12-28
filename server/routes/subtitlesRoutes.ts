@@ -184,17 +184,15 @@ function registerTrackRoutes(router: Router, ops: SubtitlesOpsDeps, requireAdmin
 
 function registerSeriesRoutes(router: Router, ops: SubtitlesOpsDeps, requireAdmin: RequestHandler): void {
   router.patch('/visibility', requireAdmin, (req, res) => {
-    const { jellyfinItemId, trackKey, hidden } = (req.body || {}) as {
-      jellyfinItemId?: string;
-      trackKey?: string;
-      hidden?: boolean;
-    };
-    if (!jellyfinItemId?.trim() || !trackKey?.trim() || typeof hidden !== 'boolean') {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const jellyfinItemId = readTrimmed(body.jellyfinItemId);
+    const trackKey = readTrimmed(body.trackKey);
+    if (!jellyfinItemId || !trackKey || typeof body.hidden !== 'boolean') {
       res.status(400).json({ error: 'jellyfinItemId, trackKey, and hidden boolean are required' });
       return;
     }
     res.json({
-      hiddenKeys: ops.subtitleVisibility.setHidden(jellyfinItemId.trim(), trackKey.trim(), hidden),
+      hiddenKeys: ops.subtitleVisibility.setHidden(jellyfinItemId, trackKey, body.hidden),
     });
   });
 

@@ -10,6 +10,7 @@ import { PartyBoard } from './syncplay/partyBoard.js';
 import {
   createSyncplayLookup,
   isAllowedSyncplayHost,
+  isAllowedUpgradeOrigin,
   isBlockedSyncplayIp,
   isConfiguredSyncplayServer,
   parseSyncplayAddress,
@@ -214,7 +215,11 @@ class SyncplayConnection {
   }
 
   private replaceOldConnection(tabId: string) {
-    this.pageKey = `${this.userId}:${tabId}`;
+    const nextKey = `${this.userId}:${tabId}`;
+    if (this.pageKey && this.pageKey !== nextKey && this.pages.get(this.pageKey) === this) {
+      this.pages.delete(this.pageKey);
+    }
+    this.pageKey = nextKey;
     const old = this.pages.get(this.pageKey);
     this.pages.set(this.pageKey, this);
     if (!old || old === this) return;
@@ -342,6 +347,10 @@ export function attachSyncplayBridge(
     socket.on('error', () => socket.destroy());
     if (!getConfiguredServer() || !(req.url || '').startsWith('/api/ws/syncplay')) {
       socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
+      return;
+    }
+    if (!isAllowedUpgradeOrigin(req.headers.origin, req.headers.host)) {
+      socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n', () => socket.destroy());
       return;
     }
     const sid = parseCookieHeader(req.headers.cookie)[SESSION_COOKIE];

@@ -164,6 +164,20 @@ describe('LibraryManager', () => {
     expect(names()).toEqual([page.name]);
   });
 
+  it('resets collections to null when removing the last standalone library page or leaving only private pages', async () => {
+    const [page] = listCollections(null, ['tv'], 'u');
+    const own = { ...page, id: 'shows', name: 'Shows', libraries: ['id-Shows'], shownTo: null };
+    settings.update({ collections: [own] });
+    await manager.remove('t', 'id-Shows');
+    expect(settings.get().collections).toBeNull();
+
+    await make('Shows', '/media/tv');
+    const privatePage = { ...page, id: 'priv', name: 'Private', libraries: ['other'], shownTo: ['u'] };
+    settings.update({ collections: [own, privatePage] });
+    await manager.remove('t', 'id-Shows');
+    expect(settings.get().collections).toBeNull();
+  });
+
   it('only scans when folders changed', async () => {
     await manager.update('t', 'id-Shows', { name: 'Shows', use: 'normal', folders: ['/media/tv'] });
     expect(jellyfin.scans).toBe(0);

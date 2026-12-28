@@ -31,13 +31,16 @@ function episodeLabelFor(item: MediaItem, epNum: number, seasonNum: number): str
 
 function useEpisodeSelection(options: UseWatchActionsOptions) {
   const { item, sync, onEpisodeChange } = options;
-  const { flushDirtyProgress } = options.session;
+  const { flushDirtyProgress, startNextAtZero } = options.session;
   const { currentEpisode, playingSeason, setPlayingSeason, setBrowsingSeason, setEpNum } = options.epState;
   const { isPlaying, setIsPlaying, setCurrentTime } = options.player;
 
   const switchEpisode = useCallback(
     (nextEp: number, nextSeason: number) => {
       flushDirtyProgress();
+      if (sync.connected && (nextEp !== currentEpisode?.number || nextSeason !== playingSeason)) {
+        startNextAtZero();
+      }
       const target = item.episodes?.find((e) => (e.season ?? 1) === nextSeason && e.number === nextEp);
       setPlayingSeason(nextSeason);
       setBrowsingSeason(target?.displaySeason ?? nextSeason);
@@ -46,18 +49,21 @@ function useEpisodeSelection(options: UseWatchActionsOptions) {
       setCurrentTime(0);
       if (!sync.connected) setIsPlaying(true);
     },
-    [flushDirtyProgress, item.episodes, setPlayingSeason, setBrowsingSeason, setEpNum, onEpisodeChange, setCurrentTime, sync.connected, setIsPlaying]
+    [
+      flushDirtyProgress, sync.connected, currentEpisode?.number, playingSeason, startNextAtZero,
+      item.episodes, setPlayingSeason, setBrowsingSeason, setEpNum, onEpisodeChange, setCurrentTime, setIsPlaying,
+    ]
   );
 
   const selectEpisode = useCallback(
     (nextEp: number, nextSeason = playingSeason) => {
       switchEpisode(nextEp, nextSeason);
       if (!sync.connected) return;
-      // A paused room would otherwise keep the last episode's position
-      sync.sendAction(0, !isPlaying, true);
       const code = episodeLabelFor(item, nextEp, nextSeason);
       sync.pushSystem(`Switched to ${code}`);
       sync.pick({ itemId: item.id, season: nextSeason, episode: nextEp, label: `${item.title} ${code}` });
+      // A paused room would otherwise keep the last episode's position
+      sync.sendAction(0, !isPlaying, true);
     },
     [playingSeason, switchEpisode, sync, isPlaying, item]
   );

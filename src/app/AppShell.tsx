@@ -87,7 +87,9 @@ export function AppShell({ controller, currentUser }: AppShellProps) {
             onOpenSearch={() => modals.setSearchOpen(true)}
             onShuffle={watch.handleShuffle}
             onOpenProfileSettings={() => nav.openSettingsAt('profile')}
-            onSignOut={controller.handleSignOut}
+            onSignOut={() => {
+              void controller.handleSignOut();
+            }}
             watchParty={watchParty}
             mobileNavOpen={modals.mobileNavOpen}
             onOpenMobileNav={() => modals.setMobileNavOpen(true)}

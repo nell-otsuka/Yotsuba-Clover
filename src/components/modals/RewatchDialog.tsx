@@ -60,7 +60,11 @@ export function RewatchDialog({
   onClose,
 }: RewatchDialogProps) {
   const { shown, mounted, closing } = useLatchedPresence(request, 140);
-  const [choice, setChoice] = useState(ALL);
+  const [selection, setSelection] = useState({ request, choice: ALL });
+  if (request !== selection.request) {
+    setSelection({ request, choice: request ? ALL : selection.choice });
+  }
+  const choice = selection.choice;
   const startRef = useRef<HTMLButtonElement>(null);
 
   const plan = computeRewatchPlan(shown, aniListSyncs, choice);
@@ -117,7 +121,7 @@ export function RewatchDialog({
                 label: `Season ${season}`,
               })),
             ]}
-            onChange={setChoice}
+            onChange={(next) => setSelection({ request, choice: next })}
           />
         </div>
       )}
