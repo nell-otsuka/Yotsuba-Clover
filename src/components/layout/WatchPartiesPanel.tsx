@@ -304,7 +304,7 @@ export function RoomDirectoryPanel({
         <button
           type="button"
           onClick={() => onOpenJoinForm()}
-          className="flex h-8 w-full items-center justify-center gap-1.5 pointer-coarse:h-11 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
+          className="flex h-8 w-full items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
         >
           <LogIn className="h-3.5 w-3.5 text-zinc-400" />
           Join or Start Room

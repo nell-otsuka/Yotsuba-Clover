@@ -136,7 +136,7 @@ export function ChatColorButton({ value, onChange }: ChatColorButtonProps) {
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
-        className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-black/50 text-zinc-400 transition-colors hover:border-white/25 hover:bg-white/[0.06] hover:text-zinc-200 pointer-coarse:h-11 pointer-coarse:w-11"
+        className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-black/50 text-zinc-400 transition-colors hover:border-white/25 hover:bg-white/[0.06] hover:text-zinc-200"
       >
         <Palette className="h-3.5 w-3.5" />
       </button>

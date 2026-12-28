@@ -93,4 +93,33 @@ describe('AniListMatchDialog', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Change Entry' }));
     expect(screen.getByRole('textbox', { name: 'Search AniList' })).toHaveValue('Show Two');
   });
+
+  it('keeps 3 action buttons on one row instead of forcing a 2-column grid', async () => {
+    vi.spyOn(anilistApi, 'getMatch').mockResolvedValue({
+      ...makeMatch(1, 'Show One'),
+      scoreFormat: 'POINT_10',
+      entry: { status: 'CURRENT', progress: 3, score: 8, repeat: 0 },
+    });
+
+    render(
+      <AniListMatchDialog
+        query={makeQuery('show-1', 'Show One')}
+        editing={{
+          isUnsure: false,
+          itemId: 'item-1',
+          isWhole: false,
+          onEntryShown: vi.fn(),
+          onEntrySaved: vi.fn(),
+        }}
+        onClose={vi.fn()}
+        onMatched={vi.fn()}
+        onNotify={vi.fn()}
+      />
+    );
+
+    const removeButton = await screen.findByRole('button', { name: 'Remove from List' });
+    const actionsRow = removeButton.parentElement;
+    expect(actionsRow?.className).toContain('roomy:grid-flow-col');
+    expect(actionsRow?.className).not.toContain('roomy:grid-cols-2');
+  });
 });

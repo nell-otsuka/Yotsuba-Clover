@@ -59,7 +59,7 @@ export function RoomJoinForm({
             onClick={onBack}
             disabled={connecting}
             aria-label="Back"
-            className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-400 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-50 pointer-coarse:h-11 pointer-coarse:w-11"
+            className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-400 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-50"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
           </button>
@@ -119,7 +119,7 @@ export function RoomJoinForm({
         <button
           type="submit"
           disabled={connecting || !isComplete}
-          className="bg-accent text-accent-fg inline-flex h-9 min-w-0 flex-1 pointer-coarse:h-11 items-center justify-center gap-2 rounded-xl px-4 text-xs font-semibold transition-opacity disabled:opacity-50"
+          className="bg-accent text-accent-fg inline-flex h-9 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-4 text-xs font-semibold transition-opacity hover:opacity-90 disabled:opacity-50"
         >
           {connecting ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -138,7 +138,7 @@ export function RoomJoinForm({
             title={isSaved ? 'Remove from Saved Rooms' : 'Save Room'}
             aria-label={isSaved ? 'Remove from Saved Rooms' : 'Save Room'}
             aria-pressed={isSaved}
-            className="glass-pill flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-zinc-300 transition-colors hover:text-white disabled:opacity-50 pointer-coarse:h-11 pointer-coarse:w-11"
+            className="glass-pill flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-zinc-300 transition-colors hover:text-white disabled:opacity-50"
           >
             <Bookmark className={`h-4 w-4 ${isSaved ? 'fill-current' : ''}`} />
           </button>

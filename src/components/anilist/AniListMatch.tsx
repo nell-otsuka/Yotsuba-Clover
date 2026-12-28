@@ -58,10 +58,23 @@ interface MatchActionsProps {
 
 function MatchActions({ sync, match, playing, onSearching, onRemove }: MatchActionsProps) {
   const { busy } = sync;
+  const hasConfirm = match.state === 'unsure' && Boolean(match.media);
+  const hasUpdate = Boolean(playing && !playing.autoSync && sync.canSync && match.plan);
+  const buttonCount = 2 + (hasConfirm ? 1 : 0) + (hasUpdate ? 1 : 0) + (onRemove ? 1 : 0);
+  // Up to 3 buttons fit on a single dialog row; 4+ wrap into a balanced 2-column grid
+  // with any odd final button spanning full width.
+  const roomyLayoutClass =
+    buttonCount >= 4
+      ? 'roomy:grid-cols-2 roomy:gap-2 roomy:[&>button:last-child:nth-child(odd)]:col-span-2'
+      : onRemove
+        ? 'whitespace-nowrap roomy:grid-flow-col roomy:[&>button]:px-1! roomy:[&>button]:text-xs!'
+        : hasConfirm || hasUpdate
+          ? 'whitespace-nowrap roomy:grid-flow-col roomy:[&>button]:px-1!'
+          : 'whitespace-nowrap roomy:grid-flow-col roomy:auto-cols-fr roomy:gap-2 roomy:[&>button]:px-1!';
 
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-1.5 roomy:mt-4 roomy:grid roomy:grid-cols-2 roomy:gap-2">
-      {match.state === 'unsure' && match.media && (
+    <div className={`mt-2 flex flex-wrap items-center gap-1.5 roomy:mt-4 roomy:grid ${roomyLayoutClass}`}>
+      {hasConfirm && (
         <button
           type="button"
           disabled={busy}
@@ -71,7 +84,7 @@ function MatchActions({ sync, match, playing, onSearching, onRemove }: MatchActi
           <Check className="h-3 w-3" strokeWidth={2.5} /> Confirm
         </button>
       )}
-      {playing && !playing.autoSync && sync.canSync && match.plan && (
+      {hasUpdate && (
         <button
           type="button"
           disabled={busy || !sync.thresholdReached || sync.synced}
