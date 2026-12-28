@@ -113,12 +113,17 @@ export function useResolvedRouteState(
     [resolvedItem, itemCollection]
   );
 
+  const itemHome = useMemo(
+    () => (itemCollection ? routeForTab(itemCollection.id) : homeRoute(data.features)),
+    [itemCollection, data.features]
+  );
+
   return {
     resolvedItem,
     openedCollection,
     selectedItem: route.kind === 'title' ? shownItem : null,
     watchingItem: route.kind === 'watch' ? shownItem : null,
-    itemHome: itemCollection ? routeForTab(itemCollection.id) : homeRoute(data.features),
+    itemHome,
     activeTab: routeToActiveTab(route, itemCollection?.id),
   };
 }
