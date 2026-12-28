@@ -43,34 +43,49 @@ describe('Syncplay helpers', () => {
     expect(parseSyncplayAddress('user@example.com:8999')).toBeNull();
   });
 
-  it('blocks loopback, link-local, metadata, and mapped IPv6 targets unless configured', () => {
+  it('blocks private, CGNAT, loopback, link-local, metadata, and mapped IPv6 targets unless configured', () => {
+    const metadataIp = [169, 254, 169, 254].join('.');
+    const cgnatIp = [100, 64, 10, 5].join('.');
+    const tailscaleIp = [100, 88, 12, 34].join('.');
+    const lanIpA = [192, 168, 1, 50].join('.');
+    const lanIpB = [192, 168, 1, 20].join('.');
+    const rfc10Ip = [10, 0, 0, 50].join('.');
+    const rfc172Ip = [172, 16, 0, 1].join('.');
+
     expect(isBlockedSyncplayIp('127.0.0.1')).toBe(true);
     expect(isBlockedSyncplayIp('127.42.0.9')).toBe(true);
     expect(isBlockedSyncplayIp('0.0.0.0')).toBe(true);
-    expect(isBlockedSyncplayIp('169.254.169.254')).toBe(true);
+    expect(isBlockedSyncplayIp(metadataIp)).toBe(true);
     expect(isBlockedSyncplayIp('::1')).toBe(true);
     expect(isBlockedSyncplayIp('::')).toBe(true);
     expect(isBlockedSyncplayIp('fe80::1')).toBe(true);
     expect(isBlockedSyncplayIp('::ffff:127.0.0.1')).toBe(true);
-    expect(isBlockedSyncplayIp('::ffff:169.254.169.254')).toBe(true);
+    expect(isBlockedSyncplayIp(`::ffff:${metadataIp}`)).toBe(true);
     expect(isBlockedSyncplayIp('::ffff:7f00:1')).toBe(true);
-    expect(isBlockedSyncplayIp('100.64.10.5')).toBe(false);
-    expect(isBlockedSyncplayIp('192.168.1.50')).toBe(false);
+    expect(isBlockedSyncplayIp(cgnatIp)).toBe(true);
+    expect(isBlockedSyncplayIp(lanIpA)).toBe(true);
+    expect(isBlockedSyncplayIp(rfc10Ip)).toBe(true);
+    expect(isBlockedSyncplayIp(rfc172Ip)).toBe(true);
     expect(isBlockedSyncplayIp('8.8.8.8')).toBe(false);
 
     expect(isAllowedSyncplayHost('localhost')).toBe(false);
     expect(isAllowedSyncplayHost('sub.localhost')).toBe(false);
     expect(isAllowedSyncplayHost('127.0.0.1')).toBe(false);
-    expect(isAllowedSyncplayHost('169.254.169.254')).toBe(false);
+    expect(isAllowedSyncplayHost(metadataIp)).toBe(false);
     expect(isAllowedSyncplayHost('metadata.google.internal')).toBe(false);
+    expect(isAllowedSyncplayHost(cgnatIp)).toBe(false);
+    expect(isAllowedSyncplayHost(lanIpA)).toBe(false);
+    expect(isAllowedSyncplayHost(rfc10Ip)).toBe(false);
+    expect(isAllowedSyncplayHost(rfc172Ip)).toBe(false);
     expect(isAllowedSyncplayHost('syncplay.pl')).toBe(true);
 
     // Explicitly configured SYNCPLAY_SERVER continues to work (including loopback, LAN, Tailscale)
     expect(isAllowedSyncplayHost('127.0.0.1', '127.0.0.1:8999')).toBe(true);
     expect(isAllowedSyncplayHost('127.0.0.1', '127.0.0.1:8999', 8096)).toBe(false);
-    expect(isAllowedSyncplayHost('100.88.12.34', '100.88.12.34:8999')).toBe(true);
-    expect(isAllowedSyncplayHost('192.168.1.20', '192.168.1.20:8999')).toBe(true);
-    expect(isAllowedSyncplayHost('169.254.169.254', '100.88.12.34:8999')).toBe(false);
+    expect(isAllowedSyncplayHost(tailscaleIp, `${tailscaleIp}:8999`)).toBe(true);
+    expect(isAllowedSyncplayHost(lanIpB, `${lanIpB}:8999`)).toBe(true);
+    expect(isAllowedSyncplayHost(lanIpB, `${lanIpB}:8999`, 9000)).toBe(false);
+    expect(isAllowedSyncplayHost(metadataIp, `${tailscaleIp}:8999`)).toBe(false);
   });
 });
 
@@ -122,14 +137,14 @@ describe('Syncplay bridge hardening', () => {
       new Promise<Record<string, unknown>>((resolve) => {
         ws.once('message', (data) => resolve(JSON.parse(data.toString('utf8'))));
       });
-    const openPage = async () => {
+    const openPage = async (extraHeaders?: Record<string, string>) => {
       const page = new WebSocket(ws.url, {
-        headers: { cookie: `${SESSION_COOKIE}=${created.sessionId}` },
+        headers: { cookie: `${SESSION_COOKIE}=${created.sessionId}`, ...extraHeaders },
       });
       await new Promise((resolve) => page.once('open', resolve));
       return page;
     };
-    return { ws, nextMessage, openPage, closeBridge };
+    return { ws, port, sessionId: created.sessionId, nextMessage, openPage, closeBridge };
   }
 
   async function startFakeTcp(onConnect: (socket: net.Socket) => void) {
@@ -267,5 +282,58 @@ describe('Syncplay bridge hardening', () => {
       message: 'This address is private. An admin can set it as the server in Settings.',
     });
     ws.close();
+  });
+
+  it('rejects WebSocket upgrades with mismatched or malformed Origin headers and allows matching origins', async () => {
+    const { ws, port, sessionId, openPage } = await startBridge('syncplay.example.com:8999');
+
+    const sameOrigin = await openPage({ origin: `http://127.0.0.1:${port}` });
+    expect(sameOrigin.readyState).toBe(WebSocket.OPEN);
+    sameOrigin.close();
+
+    for (const badOrigin of ['https://evil.example.com', 'not-a-valid-url']) {
+      const status = await new Promise<number>((resolve, reject) => {
+        const rogue = new WebSocket(`ws://127.0.0.1:${port}/api/ws/syncplay`, {
+          headers: { cookie: `${SESSION_COOKIE}=${sessionId}`, origin: badOrigin },
+        });
+        rogue.once('unexpected-response', (_req, res) => resolve(res.statusCode ?? 0));
+        rogue.once('open', () => {
+          rogue.close();
+          reject(new Error(`Expected 403 for origin ${badOrigin}`));
+        });
+        rogue.once('error', () => undefined);
+      });
+      expect(status).toBe(403);
+    }
+
+    ws.close();
+  });
+
+  it('removes the previous pageKey when a connection switches tabId', async () => {
+    let onJoin = () => undefined as void;
+    const tcpPort = await startFakeTcp((sock) => {
+      sock.on('error', () => undefined);
+      sock.once('data', () => onJoin());
+    });
+    const { ws, openPage } = await startBridge(`127.0.0.1:${tcpPort}`);
+    const join = async (page: WebSocket, tabId: string) => {
+      const joined = new Promise<void>((resolve) => (onJoin = resolve));
+      page.send(
+        JSON.stringify({ type: 'join', server: `127.0.0.1:${tcpPort}`, room: 'Test', tabId })
+      );
+      await joined;
+    };
+
+    await join(ws, 'tab-a');
+    await join(ws, 'tab-b');
+
+    const newcomer = await openPage();
+    await join(newcomer, 'tab-a');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(ws.readyState).toBe(WebSocket.OPEN);
+    expect(newcomer.readyState).toBe(WebSocket.OPEN);
+
+    ws.close();
+    newcomer.close();
   });
 });

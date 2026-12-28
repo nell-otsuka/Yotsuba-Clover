@@ -55,10 +55,11 @@ export function useAppController() {
     return data.accounts.login(username, password);
   };
 
-  const handleSignOut = () => {
+  const handleSignOut = async () => {
+    const ok = await data.accounts.signOut();
+    if (!ok) return;
     data.clearReloadTimers();
     data.sync.leave();
-    void data.accounts.signOut();
     modals.setOpenedExternalItem(null);
     router.replaceRoute(homeRoute(data.features), { scrollTop: true });
   };

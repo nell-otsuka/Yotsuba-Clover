@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  closeDialogEntry,
   createDialogStack,
   FOCUSABLE_SELECTOR,
   isVisibleFocusable,
   resolveTabTrap,
 } from '../useDialogFocus';
+import type { DialogFocusEntry } from '../useDialogFocus';
 
 describe('FOCUSABLE_SELECTOR', () => {
   it('includes iframe, select, textarea, summary, and non-negative tabindex controls', () => {
@@ -30,6 +32,50 @@ describe('createDialogStack', () => {
     expect(stack.isTop(modal)).toBe(true);
     stack.remove(modal);
     expect(stack.size()).toBe(0);
+  });
+});
+
+describe('closeDialogEntry', () => {
+  it('does not steal focus when a lower dialog closes and transfers its restore target upward', () => {
+    const trigger = document.body.appendChild(document.createElement('button'));
+    const lowerEl = document.body.appendChild(document.createElement('div'));
+    const lowerInput = lowerEl.appendChild(document.createElement('input'));
+    const upperEl = document.body.appendChild(document.createElement('div'));
+
+    const stack = createDialogStack<DialogFocusEntry>();
+    const lower: DialogFocusEntry = { element: lowerEl, restoreTo: trigger };
+    const upper: DialogFocusEntry = { element: upperEl, restoreTo: lowerInput };
+    stack.push(lower);
+    stack.push(upper);
+
+    // Lower dialog closes while upper is still open: must not restore focus yet
+    expect(closeDialogEntry(stack, lower)).toBeNull();
+    expect(upper.restoreTo).toBe(trigger);
+
+    // Upper dialog closes next: restores focus to the original page trigger
+    expect(closeDialogEntry(stack, upper)).toBe(trigger);
+    expect(stack.size()).toBe(0);
+
+    trigger.remove();
+    lowerEl.remove();
+    upperEl.remove();
+  });
+
+  it('falls back to the remaining top dialog if the closing dialog restore target is disconnected', () => {
+    const lowerEl = document.body.appendChild(document.createElement('div'));
+    const detachedButton = document.createElement('button');
+    const upperEl = document.body.appendChild(document.createElement('div'));
+
+    const stack = createDialogStack<DialogFocusEntry>();
+    const lower: DialogFocusEntry = { element: lowerEl, restoreTo: null };
+    const upper: DialogFocusEntry = { element: upperEl, restoreTo: detachedButton };
+    stack.push(lower);
+    stack.push(upper);
+
+    expect(closeDialogEntry(stack, upper)).toBe(lowerEl);
+
+    lowerEl.remove();
+    upperEl.remove();
   });
 });
 

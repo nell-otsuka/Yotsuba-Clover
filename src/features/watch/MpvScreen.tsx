@@ -19,11 +19,14 @@ function buildMpvOptions(watch: WatchPlayer, currentTime: number): MpvScreenOpti
     itemId: chosenInfo && epState.playableJellyfinId ? epState.playableJellyfinId : null,
     mediaSourceId: chosenInfo?.mediaSourceId,
     title: syncState.syncFileName,
-    startSec: resolveMpvStartSec(
-      skipProgress.progressDirtyRef.current,
-      currentTime,
-      chosenInfo?.resumeSec ?? stream.startSec
-    ),
+    startSec:
+      skipProgress.seekRequest !== null
+        ? Math.max(0, skipProgress.seekRequest.sec)
+        : resolveMpvStartSec(
+            skipProgress.progressDirtyRef.current,
+            currentTime,
+            chosenInfo?.resumeSec ?? stream.startSec
+          ),
     durationSec: stream.durationSec,
     tracks: chosenInfo && mpvTracks(chosenInfo, stream.selectedAudioIdx, stream.selectedSubIdx),
     inRoom: sync.connected,

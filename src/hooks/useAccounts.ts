@@ -202,16 +202,17 @@ function useAccountAuthActions(deps: AccountAuthDeps) {
     if (info && session === sessionSeqRef.current) setHost(info);
   }, [sessionSeqRef, setHost]);
 
-  const signOut = async () => {
+  const signOut = async (): Promise<boolean> => {
     try {
       await authApi.logout();
     } catch {
       // Saying it worked would leave the account open for the next person
       notify('Could Not Sign Out', 'Yotsuba does not answer', 'warning');
-      return;
+      return false;
     }
     forgetSession();
     channelRef.current?.postMessage('changed');
+    return true;
   };
 
   return { forgetSession, login, refreshHost, signOut };

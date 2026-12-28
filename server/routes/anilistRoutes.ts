@@ -174,7 +174,8 @@ function registerAuthRoutes(router: Router, deps: AniListRoutesDeps, ops: AniLis
   registerWaitingRoutes(router, deps, ops);
 
   router.post('/connect', requireAuth, async (req: AuthenticatedRequest, res) => {
-    const cleanToken = (req.body as { token?: string }).token?.trim();
+    const rawToken = (req.body as { token?: unknown } | undefined)?.token;
+    const cleanToken = typeof rawToken === 'string' ? rawToken.trim() : '';
     if (!cleanToken) {
       res.status(400).json({ error: 'AniList access token is required' });
       return;
@@ -331,18 +332,18 @@ function registerEntryRoutes(
   router.post('/scrobble', deps.requireAuth, async (req: AuthenticatedRequest, res) => {
     const userId = req.session!.userId;
     const prefs = deps.profiles.getPrefs(userId);
-    const { key, legacyKey, episodeNumber, isMovie, manual } = req.body as {
-      key?: string;
-      legacyKey?: string;
-      episodeNumber?: number;
-      isMovie?: boolean;
-      manual?: boolean;
+    const { key, legacyKey, episodeNumber, isMovie, manual } = (req.body || {}) as {
+      key?: unknown;
+      legacyKey?: unknown;
+      episodeNumber?: unknown;
+      isMovie?: unknown;
+      manual?: unknown;
     };
     if (!prefs.anilistConnected || !prefs.anilistToken || (!manual && !prefs.anilistAutoSync)) {
       res.json({ skipped: true });
       return;
     }
-    if (!key || !MATCH_KEY.test(key)) {
+    if (typeof key !== 'string' || !MATCH_KEY.test(key)) {
       res.status(400).json({ error: 'Invalid title' });
       return;
     }

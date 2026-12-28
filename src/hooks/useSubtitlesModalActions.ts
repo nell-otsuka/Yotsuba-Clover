@@ -22,6 +22,7 @@ interface UseSubtitleActionsArgs {
   isOpenRef: MutableRefObject<boolean>;
   activeItemIdRef: MutableRefObject<string | null>;
   scopeRef: MutableRefObject<SubtitleScope>;
+  seasonRef: MutableRefObject<number | undefined>;
   canBatchScopeRef: MutableRefObject<boolean>;
   loadStateRef: MutableRefObject<() => Promise<void>>;
   loadSeriesStateRef: MutableRefObject<() => Promise<void>>;
@@ -83,23 +84,34 @@ async function toggleSeriesTrack(
   track: SeriesSubtitleTrack,
   setTogglingSignature: Dispatch<SetStateAction<string | null>>
 ) {
-  if (!args.item.jellyfinId) return;
+  const seriesJellyfinId = args.item.jellyfinId;
+  if (!seriesJellyfinId) return;
+  const targetItemId = args.jellyfinItemId;
+  const targetScope = args.scope;
+  const targetSeason = args.season;
   const nextHidden = track.hiddenCount === 0;
   setTogglingSignature(track.signature);
   args.setError(null);
   patchSeriesHiddenCount(args.setSeriesState, track.signature, nextHidden ? track.episodeCount : 0);
   try {
     await subtitlesApi.setVisibilityBatch({
-      seriesJellyfinId: args.item.jellyfinId,
-      season: args.scope === 'season' ? args.season : undefined,
+      seriesJellyfinId,
+      season: targetScope === 'season' ? targetSeason : undefined,
       signature: track.signature,
       hidden: nextHidden,
     });
-    await refreshSubtitleViews(args, args.jellyfinItemId);
-    if (args.jellyfinItemId) args.onChanged?.(args.jellyfinItemId);
+    await refreshSubtitleViews(args, targetItemId);
+    if (targetItemId) args.onChanged?.(targetItemId);
   } catch (err) {
-    patchSeriesHiddenCount(args.setSeriesState, track.signature, track.hiddenCount);
-    args.setError(errorMessage(err, 'Could not change the subtitles'));
+    const isSameView =
+      args.isOpenRef.current &&
+      args.activeItemIdRef.current === targetItemId &&
+      args.scopeRef.current === targetScope &&
+      args.seasonRef.current === targetSeason;
+    if (isSameView) {
+      patchSeriesHiddenCount(args.setSeriesState, track.signature, track.hiddenCount);
+      args.setError(errorMessage(err, 'Could not change the subtitles'));
+    }
   } finally {
     setTogglingSignature(null);
   }

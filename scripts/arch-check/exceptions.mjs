@@ -45,6 +45,7 @@ const CONTAINER_CLOSER_KINDS = new Set(
     'CallExpression',
     'JsxElement',
     'JsxFragment',
+    'JsxExpression',
   ].map((name) => ts.SyntaxKind[name])
 );
 
@@ -57,7 +58,10 @@ function collectAstComments(sf) {
     addCommentRanges(ts.getTrailingCommentRanges(sourceText, node.end), sourceText, seen, comments);
     if (CONTAINER_CLOSER_KINDS.has(node.kind)) {
       const last = node.getLastToken(sf);
-      if (last) addCommentRanges(ts.getLeadingCommentRanges(sourceText, last.pos), sourceText, seen, comments);
+      if (last) {
+        addCommentRanges(ts.getLeadingCommentRanges(sourceText, last.pos), sourceText, seen, comments);
+        addCommentRanges(ts.getTrailingCommentRanges(sourceText, last.pos), sourceText, seen, comments);
+      }
     }
     ts.forEachChild(node, visit);
   };

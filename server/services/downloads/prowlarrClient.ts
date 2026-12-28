@@ -167,9 +167,14 @@ export class ProwlarrClient {
     const signal = AbortSignal.timeout(30_000);
     if (isProwlarrLocalUrl(url, base)) {
       const res = await fetchFrom('Prowlarr', url, { redirect: 'manual', signal });
+      const location = res.headers.get('location');
+      if (res.status < 200 || res.status >= 300) {
+        await res.body?.cancel().catch(() => {});
+        return { status: res.status, location, blob: () => Promise.resolve(new Blob()) };
+      }
       return {
         status: res.status,
-        location: res.headers.get('location'),
+        location,
         blob: () => readBoundedResponseBlob(res, refusal),
       };
     }

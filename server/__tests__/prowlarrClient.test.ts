@@ -1,8 +1,11 @@
+import { EventEmitter } from 'node:events';
+import http from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProwlarrClient } from '../services/downloads/prowlarrClient.js';
 import {
   createSafeTorrentLookup,
   readBoundedResponseBlob,
+  requestExternalTorrentHop,
   type ExternalTorrentRequester,
 } from '../services/downloads/safeTorrentFetch.js';
 import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
@@ -219,5 +222,86 @@ describe('ProwlarrClient', () => {
     await expect(readBoundedResponseBlob(streamedTooBig, 'too big', 1024)).rejects.toThrow(
       'too big'
     );
+  });
+
+  it('destroys external torrent response streams on 3xx and non-2xx statuses', async () => {
+    for (const statusCode of [302, 500]) {
+      const destroy = vi.fn();
+      const fakeRes = Object.assign(new EventEmitter(), {
+        statusCode,
+        headers: statusCode === 302 ? { location: 'https://mirror.example.org/a.torrent' } : {},
+        destroy,
+      }) as unknown as http.IncomingMessage;
+
+      vi.spyOn(http, 'request').mockImplementation(((_opts: unknown, cb: (r: http.IncomingMessage) => void) => {
+        const fakeReq = Object.assign(new EventEmitter(), {
+          end: () => queueMicrotask(() => cb(fakeRes)),
+        });
+        return fakeReq as unknown as http.ClientRequest;
+      }) as typeof http.request);
+
+      const hop = await requestExternalTorrentHop(
+        new URL('http://tracker.example.org/file.torrent'),
+        'refused'
+      );
+      expect(hop.status).toBe(statusCode);
+      expect(destroy).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('cancels Prowlarr-local fetch response bodies on 3xx and non-2xx statuses', async () => {
+    const cancels: ReturnType<typeof vi.fn>[] = [];
+    const makeResponseWithBody = (status: number, headers?: Record<string, string>) => {
+      const cancel = vi.fn(async () => undefined);
+      cancels.push(cancel);
+      return {
+        status,
+        headers: new Headers(headers),
+        body: { cancel },
+      } as unknown as Response;
+    };
+
+    const requestExternal = vi.fn<ExternalTorrentRequester>(async () => ({
+      status: 200,
+      location: null,
+      blob: async () => new Blob(['ok']),
+    }));
+
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          makeResponseWithBody(302, { location: 'https://cdn.example.org/a.torrent' })
+        )
+        .mockResolvedValueOnce(makeResponseWithBody(500))
+    );
+
+    const client = new ProwlarrClient('http://prowlarr:9696', keys, requestExternal);
+
+    const ok = await client.fetchTorrent({
+      title: 'Redirected',
+      indexer: 'Site',
+      size: 10,
+      seeders: 1,
+      guid: 'g-redir',
+      downloadUrl: 'http://prowlarr:9696/1/download?apikey=pk&link=a',
+      categories: [],
+    });
+    expect('file' in ok).toBe(true);
+    expect(cancels[0]).toHaveBeenCalledTimes(1);
+
+    await expect(
+      client.fetchTorrent({
+        title: 'Failed',
+        indexer: 'Site',
+        size: 10,
+        seeders: 1,
+        guid: 'g-err',
+        downloadUrl: 'http://prowlarr:9696/1/download?apikey=pk&link=b',
+        categories: [],
+      })
+    ).rejects.toThrow('Site did not give the torrent');
+    expect(cancels[1]).toHaveBeenCalledTimes(1);
   });
 });

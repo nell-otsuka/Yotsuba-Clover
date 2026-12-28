@@ -198,8 +198,12 @@ export class LibraryManager {
     });
     this.jellyfin.setLibraryGone(id, true);
     const { collections } = this.settings.get();
-    const left = collections?.filter((collection) => !isPageOf(collection, id)) ?? [];
-    if (left.length > 0) this.settings.update({ collections: left });
+    if (collections) {
+      const left = collections.filter((collection) => !isPageOf(collection, id));
+      if (left.length !== collections.length) {
+        this.settings.update({ collections: left.some((c) => c.shownTo === null) ? left : null });
+      }
+    }
   }
 
   /** Jellyfin gives a renamed library a new id, so everything that knew the old one follows. */

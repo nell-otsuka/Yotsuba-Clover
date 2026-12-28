@@ -99,6 +99,10 @@ export class DownloadManager {
 
   stop(): void {
     clearInterval(this.timer);
+    for (const task of this.ctx.tasks.values()) {
+      task.controller.abort();
+    }
+    this.ctx.tasks.clear();
   }
 
   list(): DownloadRecord[] {

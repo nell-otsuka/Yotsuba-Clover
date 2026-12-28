@@ -269,10 +269,12 @@ function registerUserReadAndCreateRoutes(router: Router, deps: UserRoutesDeps): 
   );
 
   router.post('/', requireAdmin, async (req: AuthenticatedRequest, res) => {
-    const { username, password = '', displayName } = req.body as {
-      username?: string; password?: string; displayName?: string;
+    const { username, password = '', displayName } = (req.body || {}) as {
+      username?: unknown; password?: unknown; displayName?: unknown;
     };
-    if (!username?.trim()) {
+    const cleanUsername = typeof username === 'string' ? username.trim() : '';
+    const cleanDisplayName = typeof displayName === 'string' ? displayName.trim() : '';
+    if (!cleanUsername) {
       res.status(400).json({ error: 'Username is required' });
       return;
     }
@@ -283,9 +285,9 @@ function registerUserReadAndCreateRoutes(router: Router, deps: UserRoutesDeps): 
     await runUserAction(
       res,
       async () => {
-        const created = await jellyfin.createUser(req.session!.jellyfinToken, username.trim(), password);
-        if (displayName?.trim() && displayName.trim() !== created.Name) {
-          profiles.updatePrefs(created.Id, { displayName: displayName.trim() });
+        const created = await jellyfin.createUser(req.session!.jellyfinToken, cleanUsername, password);
+        if (cleanDisplayName && cleanDisplayName !== created.Name) {
+          profiles.updatePrefs(created.Id, { displayName: cleanDisplayName });
         }
         res.status(201).json({ user: profiles.hydrate(created) });
       },

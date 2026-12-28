@@ -15,6 +15,8 @@ export interface DialogStack<T> {
   push: (entry: T) => void;
   remove: (entry: T) => void;
   isTop: (entry: T) => boolean;
+  top: () => T | undefined;
+  above: (entry: T) => T[];
   size: () => number;
 }
 
@@ -32,6 +34,13 @@ export function createDialogStack<T>(): DialogStack<T> {
     },
     isTop(entry: T): boolean {
       return stack.length > 0 && stack[stack.length - 1] === entry;
+    },
+    top(): T | undefined {
+      return stack[stack.length - 1];
+    },
+    above(entry: T): T[] {
+      const idx = stack.indexOf(entry);
+      return idx === -1 ? [] : stack.slice(idx + 1);
     },
     size(): number {
       return stack.length;
@@ -76,19 +85,46 @@ export function resolveTabTrap<T>(opts: {
   return { type: 'focus', target: shiftKey ? last : first };
 }
 
-const dialogStack = createDialogStack<object>();
+export interface DialogFocusEntry {
+  element: HTMLElement | null;
+  restoreTo: HTMLElement | null;
+}
+
+/** Removes a closing dialog from the stack, handing off its restore target if a higher dialog is open. */
+export function closeDialogEntry(
+  stack: DialogStack<DialogFocusEntry>,
+  entry: DialogFocusEntry
+): HTMLElement | null {
+  const wasTop = stack.isTop(entry);
+  if (!wasTop) {
+    for (const higher of stack.above(entry)) {
+      if (higher.restoreTo && entry.element && entry.element.contains(higher.restoreTo)) {
+        higher.restoreTo = entry.restoreTo;
+      }
+    }
+    stack.remove(entry);
+    return null;
+  }
+  stack.remove(entry);
+  if (entry.restoreTo?.isConnected) return entry.restoreTo;
+  const nextTop = stack.top();
+  if (nextTop?.element?.isConnected) return nextTop.element;
+  return null;
+}
+
+const dialogStack = createDialogStack<DialogFocusEntry>();
 
 /** Moves the keyboard into an open dialog, keeps it there, and gives it back afterwards. */
 export function useDialogFocus(ref: RefObject<HTMLElement | null>, open: boolean) {
   useEffect(() => {
     if (!open) return;
-    const token = {};
-    dialogStack.push(token);
-    const before = document.activeElement;
+    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const entry: DialogFocusEntry = { element: ref.current, restoreTo: before };
+    dialogStack.push(entry);
     ref.current?.focus();
     const onKeyDown = (e: KeyboardEvent) => {
       const dialog = ref.current;
-      if (e.key !== 'Tab' || !dialog || !dialogStack.isTop(token)) return;
+      if (e.key !== 'Tab' || !dialog || !dialogStack.isTop(entry)) return;
       const all = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
         isVisibleFocusable
       );
@@ -107,8 +143,7 @@ export function useDialogFocus(ref: RefObject<HTMLElement | null>, open: boolean
     window.addEventListener('keydown', onKeyDown);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
-      dialogStack.remove(token);
-      if (before instanceof HTMLElement && before.isConnected) before.focus();
+      closeDialogEntry(dialogStack, entry)?.focus();
     };
   }, [ref, open]);
 }

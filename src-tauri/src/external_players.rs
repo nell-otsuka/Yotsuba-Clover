@@ -212,25 +212,29 @@ pub async fn choose_external_player(
     app: AppHandle,
     window: WebviewWindow,
 ) -> Result<AvailablePlayers, String> {
-    let mut dialog = app
-        .dialog()
-        .file()
-        .set_parent(&window)
-        .set_title("Choose MPV");
-    if cfg!(windows) {
-        dialog = dialog.add_filter("Programs", &["exe"]);
-    }
-
-    if let Some(picked) = dialog.blocking_pick_file() {
-        let path = picked.into_path().map_err(|e| e.to_string())?;
-        if !is_program(&path) {
-            return Err("That file is not a program".into());
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut dialog = app
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .set_title("Choose MPV");
+        if cfg!(windows) {
+            dialog = dialog.add_filter("Programs", &["exe"]);
         }
-        let mut saved = load_saved(&app);
-        saved.mpv = Some(path);
-        store_saved(&app, &saved)?;
-    }
-    Ok(available(&app))
+
+        if let Some(picked) = dialog.blocking_pick_file() {
+            let path = picked.into_path().map_err(|e| e.to_string())?;
+            if !is_program(&path) {
+                return Err("That file is not a program".into());
+            }
+            let mut saved = load_saved(&app);
+            saved.mpv = Some(path);
+            store_saved(&app, &saved)?;
+        }
+        Ok(available(&app))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

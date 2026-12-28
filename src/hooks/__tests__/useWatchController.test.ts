@@ -157,4 +157,49 @@ describe('useWatchController', () => {
     await waitFor(() => expect(view.result.current.stream.chosenInfo?.itemId).toBe('ep-2'));
     expect(view.result.current.stream.selectedAudioIdx).toBe(1);
   });
+
+  it('starts an initiator Syncplay episode switch at 0s and sends pick before sendAction(0)', async () => {
+    vi.mocked(playbackApi.getInfo).mockImplementation((itemId) =>
+      Promise.resolve(createPlaybackInfo({ itemId, resumeSec: itemId === 'ep-2' ? 600 : 0 }))
+    );
+    const callOrder: string[] = [];
+    const sync = createSync({
+      connected: true,
+      pick: vi.fn(() => { callOrder.push('pick'); }),
+      sendAction: vi.fn(() => { callOrder.push('sendAction'); }),
+    });
+    const view = await open(createInput({ sync }));
+
+    act(() => view.result.current.selectEpisode(2));
+    expect(callOrder).toEqual(['pick', 'sendAction']);
+    expect(sync.sendAction).toHaveBeenCalledWith(0, expect.any(Boolean), true);
+
+    await waitFor(() => expect(view.result.current.stream.chosenInfo?.itemId).toBe('ep-2'));
+    expect(view.result.current.stream.chosenInfo?.resumeSec).toBe(600);
+    expect(view.result.current.skipProgress.seekRequest).toMatchObject({ sec: 0, save: false });
+  });
+
+  it('starts a follower Syncplay episode switch at 0s even when the target episode has resumeSec', async () => {
+    vi.mocked(playbackApi.getInfo).mockImplementation((itemId) =>
+      Promise.resolve(createPlaybackInfo({ itemId, resumeSec: itemId === 'ep-2' ? 600 : 0 }))
+    );
+    const bound: { player: SyncplayPlayerBinding | null } = { player: null };
+    const sync = createSync({
+      connected: true,
+      bindPlayer: (binding) => {
+        if (binding) bound.player = binding;
+      },
+    });
+    const view = await open(createInput({ sync }));
+
+    act(() =>
+      bound.player?.onPicked({
+        username: 'Rin', itemId: 'show-1', season: 1, episode: 2, label: 'Episode 2', chosen: true,
+      })
+    );
+
+    await waitFor(() => expect(view.result.current.stream.chosenInfo?.itemId).toBe('ep-2'));
+    expect(view.result.current.stream.chosenInfo?.resumeSec).toBe(600);
+    expect(view.result.current.skipProgress.seekRequest).toMatchObject({ sec: 0, save: false });
+  });
 });

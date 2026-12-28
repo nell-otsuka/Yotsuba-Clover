@@ -1257,4 +1257,22 @@ describe('subtitles manager routes', () => {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it('returns 400 from PATCH /visibility when jellyfinItemId or trackKey is not a string', async () => {
+    for (const payload of [
+      { jellyfinItemId: 123, trackKey: 'emb:2', hidden: true },
+      { jellyfinItemId: 'ep-1', trackKey: ['emb:2'], hidden: true },
+      { jellyfinItemId: { id: 'ep-1' }, trackKey: 'emb:2', hidden: false },
+    ]) {
+      const res = await fetch(`${base}/api/subtitles/visibility`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: `${SESSION_COOKIE}=${adminCookie}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      expect(res.status).toBe(400);
+    }
+  });
 });

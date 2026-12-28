@@ -4,7 +4,7 @@ import { isIP } from 'node:net';
 import {
   createSafeDnsLookup,
   isBlockedLocalHost,
-  isBlockedLoopbackOrMetadataIp,
+  isBlockedPublicIp,
   normalizeHostLiteral,
 } from '../../utils/networkSafety.js';
 
@@ -63,9 +63,9 @@ export function parseSyncplayAddress(raw: string): SyncplayAddress | null {
   return authority.startsWith('[') ? parseBracketedIpv6(authority) : parseHostAndPort(authority);
 }
 
-/** Returns true if an IP literal targets loopback, unspecified, link-local, metadata, or multicast ranges. */
+/** Returns true if an IP literal targets private, loopback, link-local, CGNAT, metadata, unspecified, or multicast ranges. */
 export function isBlockedSyncplayIp(ip: string): boolean {
-  return isBlockedLoopbackOrMetadataIp(ip);
+  return isBlockedPublicIp(ip);
 }
 
 export function isConfiguredSyncplayServer(
@@ -102,6 +102,16 @@ const filteredLookup = createSafeDnsLookup({
   rejectHost: (host) => (isBlockedLocalHost(host) ? new Error(BLOCKED_MESSAGE) : null),
   blockedMessage: BLOCKED_MESSAGE,
 });
+
+/** Returns true when an upgrade Origin header is absent or matches the request Host header. */
+export function isAllowedUpgradeOrigin(origin: string | undefined, host: string | undefined): boolean {
+  if (!origin) return true;
+  try {
+    return new URL(origin).host.toLowerCase() === String(host ?? '').toLowerCase();
+  } catch {
+    return false;
+  }
+}
 
 export function createSyncplayLookup(isConfigured: boolean): net.LookupFunction {
   if (isConfigured) {
