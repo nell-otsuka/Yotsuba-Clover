@@ -59,6 +59,7 @@ export function DiscoverView({
 
   return (
     <div ref={state.gridTopRef} className="flex min-h-dvh flex-col gap-5 pb-14">
+      <h1 className="sr-only">Discover</h1>
       <div className="flex flex-col gap-3">
         <MediaFilterBar<DiscoverTab, DiscoverSortMode>
           tabControl={{

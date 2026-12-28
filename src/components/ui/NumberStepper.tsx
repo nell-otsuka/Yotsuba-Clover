@@ -17,7 +17,7 @@ interface NumberStepperProps {
 }
 
 const BUTTON =
-  'flex h-full w-9 shrink-0 items-center justify-center text-zinc-300 transition-colors enabled:hover:bg-white/10 enabled:hover:text-white disabled:opacity-35 pointer-coarse:w-11';
+  'flex h-full w-9 shrink-0 items-center justify-center text-zinc-300 transition-colors enabled:hover:bg-white/10 enabled:hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/40 disabled:opacity-35 pointer-coarse:w-11';
 
 /** A number that is changed one by one or typed. */
 export function NumberStepper({
@@ -78,7 +78,7 @@ export function NumberStepper({
               onKeyDown={(e) => {
                 if (e.key === 'Enter') e.currentTarget.blur();
               }}
-              className="field-sizing-content bg-transparent text-center text-zinc-100 outline-none placeholder:text-zinc-400 pointer-coarse:text-base"
+              className="field-sizing-content rounded bg-transparent text-center text-zinc-100 outline-none focus-visible:ring-2 focus-visible:ring-white/40 placeholder:text-zinc-400 pointer-coarse:text-base"
             />
             {suffix && !isEmpty && <span className="text-zinc-400">{suffix}</span>}
           </>

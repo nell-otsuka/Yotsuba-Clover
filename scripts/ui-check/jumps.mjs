@@ -27,10 +27,9 @@ const WATCH = `(() => {
   const seen = new Map();
   let scope = null;
   let page = '';
-  window.__forget = () => {
-    seen.clear();
-    scope = null;
-  };
+  // What moves right after a tap or a key was asked for
+  let quietUntil = 0;
+  for (const type of ['click', 'input']) addEventListener(type, () => (quietUntil = performance.now() + 500), true);
   const track = (key, kind, label, now) => {
     const last = seen.get(key);
     seen.set(key, { ...now, still: last && last.y === now.y && last.h === now.h ? last.still + 1 : 0, first: last?.first ?? now });
@@ -42,6 +41,7 @@ const WATCH = `(() => {
     window.__jumps.set(note, (window.__jumps.get(note) || 0) + Math.round(by));
   };
   setInterval(() => {
+    if (performance.now() < quietUntil) return seen.clear();
     const windows = [...document.querySelectorAll('[aria-modal=true],[role=dialog],[role=menu],[role=listbox]')].filter((e) => e.getClientRects().length && !e.parentElement.closest('[role=dialog]'));
     const top = windows.at(-1) || document;
     if (top !== scope || page !== location.pathname) seen.clear();
@@ -88,8 +88,6 @@ async function check(size, queue) {
     await page.go(url, taps.length ? 700 : 2600);
     for (const tap of taps) {
       await (tap.startsWith('type:') ? page.type(tap.slice(5)) : page.tap(tap, 40));
-      // What moves right after a tap was asked for
-      await page.js('window.__forget()');
     }
     if (taps.length) await sleep(1500);
     const jumps = JSON.parse((await page.js('JSON.stringify([...window.__jumps||[]])')) || '[]');

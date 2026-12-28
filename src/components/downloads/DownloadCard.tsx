@@ -34,6 +34,7 @@ function DownloadActionButton({ action, look }: { action: MenuAction; look: stri
   const Icon = action.icon;
   return (
     <button
+      type="button"
       onClick={action.onSelect}
       className={`inline-flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-semibold ${look}`}
     >
@@ -77,6 +78,7 @@ function DownloadPosterButton({
 }) {
   return (
     <button
+      type="button"
       onClick={() => onOpen(download)}
       aria-label={`Open ${download.title}`}
       className={`shrink-0 overflow-hidden border border-white/10 bg-zinc-900 transition-colors hover:border-white/25 ${className}`}
@@ -257,6 +259,7 @@ export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
           <div className="min-w-0 flex-1">
             {onOpen && (
               <button
+                type="button"
                 onClick={() => onOpen(download)}
                 className="block max-w-full truncate text-left font-display text-base font-bold text-white hover:underline"
               >

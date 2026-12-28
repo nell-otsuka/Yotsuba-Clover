@@ -25,6 +25,8 @@ export function MediaFolderSetting() {
           type="text"
           aria-label="Free Space"
           autoComplete="off"
+          data-lpignore="true"
+          data-1p-ignore="true"
           autoCapitalize="none"
           spellCheck={false}
           placeholder="/mnt/media"

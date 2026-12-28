@@ -19,14 +19,14 @@ export function DiscoverSearchField({ value, onChange, onClear }: DiscoverSearch
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder="Search..."
-        className={`h-8 w-full rounded-xl border border-white/10 bg-surface-field pointer-coarse:h-10 pl-9 text-xs text-zinc-100 placeholder:text-zinc-500 outline-none focus:border-white/25 ${value ? 'pr-7' : 'pr-2'}`}
+        className={`h-8 w-full rounded-xl border border-white/10 bg-surface-field pointer-coarse:h-10 pl-9 text-xs text-zinc-100 placeholder:text-zinc-500 outline-none focus:border-white/25 ${value ? 'pr-8 pointer-coarse:pr-10' : 'pr-2'}`}
       />
       {value && (
         <button
           type="button"
           onClick={onClear}
           aria-label="Clear search"
-          className="absolute right-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-md text-zinc-400 transition-colors hover:text-white"
+          className="absolute right-0.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-zinc-400 transition-colors hover:text-white pointer-coarse:h-9 pointer-coarse:w-9"
         >
           <X className="h-3.5 w-3.5" />
         </button>

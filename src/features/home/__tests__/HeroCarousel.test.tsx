@@ -34,4 +34,25 @@ describe('HeroCarousel', () => {
     await user.click(screen.getByRole('button', { name: 'Details' }));
     expect(onOpen).toHaveBeenCalledExactlyOnceWith(item);
   });
+
+  it('renders widened dot buttons for multi-slide navigation', () => {
+    const first = createItem({ id: 'a', title: 'First Show' });
+    const second = createItem({ id: 'b', title: 'Second Show' });
+    render(
+      <HeroCarousel
+        slides={[first, second]}
+        activeIndex={0}
+        bannerRotationSec={0}
+        onSelect={vi.fn()}
+        onWatch={vi.fn()}
+        onOpen={vi.fn()}
+      />
+    );
+    const firstDot = screen.getByRole('button', { name: 'Show First Show' });
+    const secondDot = screen.getByRole('button', { name: 'Show Second Show' });
+    expect(firstDot).toHaveAttribute('aria-current', 'true');
+    expect(secondDot).toHaveAttribute('aria-current', 'false');
+    expect(firstDot.className).toContain('h-11');
+    expect(firstDot.className).toContain('pointer-coarse:min-w-11');
+  });
 });

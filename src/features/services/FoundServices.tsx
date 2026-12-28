@@ -69,6 +69,7 @@ export function FoundServices({ found, save, onOpen, onSetUp }: FoundServicesPro
                 {SERVICE_INFO[service.id].name}
               </p>
               <p
+                role={errors[service.id] ? 'alert' : undefined}
                 className={`mt-0.5 truncate text-[11px] ${errors[service.id] ? 'text-red-300' : 'text-zinc-500'}`}
               >
                 {errors[service.id] || withoutScheme(service.address)}

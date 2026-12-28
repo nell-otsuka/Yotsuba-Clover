@@ -20,6 +20,7 @@ export function NewSeasons({ items, onOpenItem, onOpenReleases }: NewSeasonsProp
           className="glass-panel flex items-center gap-3 rounded-2xl p-3 last:odd:col-span-full"
         >
           <button
+            type="button"
             onClick={() => onOpenItem(item)}
             className="flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left"
           >
@@ -35,6 +36,7 @@ export function NewSeasons({ items, onOpenItem, onOpenReleases }: NewSeasonsProp
             </span>
           </button>
           <button
+            type="button"
             onClick={() => onOpenReleases(item, item.newSeason)}
             className={SMALL_BUTTON_CLASS}
           >

@@ -82,6 +82,7 @@ export function TopBar({
 
       <div className="ml-auto flex max-w-xl shrink-0 items-center sm:ml-0 sm:min-w-0 sm:flex-1 sm:gap-2">
         <button
+          type="button"
           onClick={onOpenSearch}
           aria-label="Search"
           className="flex h-10 min-w-0 items-center justify-center rounded-xl border border-white/[0.09] bg-white/[0.04] text-sm max-sm:h-11 max-sm:w-11 max-sm:border-transparent max-sm:bg-transparent sm:flex-1 text-zinc-300 transition-colors hover:border-white/20 hover:bg-white/[0.07] hover:text-zinc-200 sm:justify-between sm:px-3.5"

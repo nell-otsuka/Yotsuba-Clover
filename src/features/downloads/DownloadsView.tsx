@@ -90,6 +90,7 @@ function DownloadsNotices({
           The VPN is not connected. Downloads wait until it is back.
           {vpn.onReconnect && (
             <button
+              type="button"
               onClick={vpn.onReconnect}
               disabled={isReconnecting}
               className={`${SMALL_BUTTON_CLASS} mt-2 flex`}
@@ -137,6 +138,7 @@ export function DownloadsView({
 
   return (
     <div className="flex flex-col gap-6 pb-14">
+      <h1 className="sr-only">Downloads</h1>
       <DownloadsNotices
         isServerAnswering={feed.isServerAnswering}
         unreachable={feed.unreachable}
@@ -162,7 +164,7 @@ export function DownloadsView({
           <div className="glass-panel flex min-h-[68px] items-center justify-between gap-3 rounded-2xl px-4 py-3">
             <p className="text-sm font-medium text-zinc-300">Nothing is downloading</p>
             {discover && (
-              <button onClick={navigation.onGoToDiscover} className={SMALL_BUTTON_CLASS}>
+              <button type="button" onClick={navigation.onGoToDiscover} className={SMALL_BUTTON_CLASS}>
                 <Compass className="h-3.5 w-3.5 text-zinc-400" />
                 Open Discover
               </button>

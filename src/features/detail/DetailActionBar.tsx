@@ -69,6 +69,7 @@ function MissingSeasonActions({
     <div className="relative z-20 col-span-2 flex flex-wrap items-center gap-2.5">
       {canDownload && !isUpcoming ? (
         <button
+          type="button"
           onClick={() => onOpenReleases(item)}
           className={`${PRIMARY_BUTTON_CLASS} max-sm:flex-1`}
         >
@@ -116,6 +117,7 @@ function ReadyActions({
 
       {canDownload && (
         <button
+          type="button"
           onClick={() => handlers.onOpenReleases(item)}
           aria-label={isReplacing ? 'Replacing release' : 'Pick Release'}
           className={`${SECONDARY_BUTTON_CLASS} max-sm:w-11 max-sm:px-0`}
@@ -167,6 +169,7 @@ function UninstalledActions({
     <div className="relative z-20 col-span-2 flex flex-wrap items-center gap-2.5">
       {canPick && (
         <button
+          type="button"
           onClick={() => handlers.onOpenReleases(item)}
           className={`${PRIMARY_BUTTON_CLASS} max-sm:min-w-0 max-sm:flex-1`}
         >
@@ -175,6 +178,7 @@ function UninstalledActions({
         </button>
       )}
       <button
+        type="button"
         onClick={() => handlers.onToggleInCatalog(item)}
         aria-label={catalogLabel}
         title={catalogLabel}

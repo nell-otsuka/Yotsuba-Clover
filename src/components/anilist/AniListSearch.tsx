@@ -1,6 +1,6 @@
 import type { FormEvent } from 'react';
 import { useCallback, useEffect, useState } from 'react';
-import { ChevronLeft, Loader2, Search } from 'lucide-react';
+import { ChevronLeft, Loader2, Search, X } from 'lucide-react';
 import type { AniListMedia } from '../../api/anilistApi';
 import { describeAniListProblem } from '../../hooks/useAniListSync';
 import { aniListDetails, aniListTitle } from '../../utils/anilist';
@@ -64,9 +64,10 @@ export function AniListSearch({ initialQuery, onSearch, onPick, onBack }: AniLis
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
-        <div className="flex flex-1 items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2">
+        <div className="flex flex-1 items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] pl-2 pr-0.5 has-[:focus-visible]:border-white/30 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-white/25">
           <Search className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
           <input
+            aria-label="Search AniList"
             autoFocus={!initialQuery}
             value={q}
             onChange={(e) => setQ(e.target.value)}
@@ -77,6 +78,16 @@ export function AniListSearch({ initialQuery, onSearch, onPick, onBack }: AniLis
             data-1p-ignore="true"
             className="h-7 w-full bg-transparent text-xs roomy:h-11 roomy:text-base text-white outline-none placeholder:text-zinc-500"
           />
+          {q && (
+            <button
+              type="button"
+              onClick={() => setQ('')}
+              aria-label="Clear search"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-zinc-400 transition-colors hover:text-white roomy:h-9 roomy:w-9"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       </form>
       {/* Always the same height, whatever is found */}
@@ -86,7 +97,11 @@ export function AniListSearch({ initialQuery, onSearch, onPick, onBack }: AniLis
             <Loader2 className="h-3.5 w-3.5 animate-spin" /> Searching
           </div>
         )}
-        {problem && <p className="py-2 text-zinc-300">{problem}</p>}
+        {problem && (
+          <p role="alert" className="py-2 text-zinc-300">
+            {problem}
+          </p>
+        )}
         {results?.length === 0 && <p className="py-2 text-zinc-500">No results.</p>}
         {results?.map((media) => (
           <button

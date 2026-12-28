@@ -95,6 +95,8 @@ export function TrackOptionButton({
 }) {
   return (
     <button
+      type="button"
+      aria-pressed={selected}
       onClick={onSelect}
       className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium pointer-coarse:px-3 pointer-coarse:py-3 pointer-coarse:text-sm transition-colors ${
         selected ? 'bg-accent text-accent-fg' : 'text-zinc-200 hover:bg-white/10'
@@ -122,6 +124,7 @@ export function MenuTriggerButton({
       onClick={onClick}
       title={label}
       aria-label={label}
+      aria-expanded={active}
       className={`flex h-8 w-8 items-center justify-center rounded-lg pointer-coarse:h-11 pointer-coarse:w-11 transition-colors ${
         active ? 'bg-white/20 text-white' : 'text-zinc-200 hover:bg-white/15 hover:text-white'
       }`}

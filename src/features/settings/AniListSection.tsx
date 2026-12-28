@@ -53,6 +53,7 @@ export function AniListSection({
               <span className="text-[11px] text-zinc-500">Connected</span>
             </div>
             <button
+              type="button"
               disabled={busy}
               onClick={() => void disconnect()}
               className="h-8 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-300 transition-colors hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-200 disabled:opacity-50"

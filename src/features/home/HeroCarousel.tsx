@@ -64,6 +64,7 @@ function HeroSlideCard({ slide, side, onWatch, onOpen }: HeroSlideCardProps) {
         <div className="mt-5 flex w-full gap-2.5 sm:w-auto sm:flex-wrap sm:items-center">
           {isPlayable && <WatchButton item={slide} onWatch={onWatch} />}
           <button
+            type="button"
             onClick={() => onOpen(slide)}
             className={`${SECONDARY_BUTTON_CLASS} ${isPlayable ? '' : 'max-sm:flex-1'}`}
           >
@@ -165,7 +166,7 @@ export function HeroCarousel({
                 onClick={() => i !== shownIndex && goTo(i, i > shownIndex ? 1 : -1)}
                 aria-label={`Show ${slide.title}`}
                 aria-current={i === shownIndex}
-                className="group flex h-10 items-center px-1"
+                className="group flex h-11 min-w-7 items-center justify-center px-1.5 pointer-coarse:min-w-11"
               >
                 <span
                   className={`h-1.5 rounded-full transition-[width,background-color] duration-300 ${

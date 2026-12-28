@@ -52,30 +52,15 @@ interface MatchActionsProps {
   sync: AniListMatchProps['sync'];
   match: AniListMatchResponse;
   playing?: AniListMatchProps['playing'];
-  isUnsure: boolean;
   onSearching: (searching: boolean) => void;
   onRemove?: () => void;
 }
 
-function MatchActions({
-  sync,
-  match,
-  playing,
-  isUnsure,
-  onSearching,
-  onRemove,
-}: MatchActionsProps) {
+function MatchActions({ sync, match, playing, onSearching, onRemove }: MatchActionsProps) {
   const { busy } = sync;
-  const layoutClass = onRemove
-    ? 'roomy:[&>button]:text-xs!'
-    : isUnsure
-      ? ''
-      : 'roomy:auto-cols-fr roomy:gap-2';
 
   return (
-    <div
-      className={`mt-2 flex flex-wrap items-center gap-1.5 whitespace-nowrap roomy:mt-4 roomy:grid roomy:grid-flow-col roomy:[&>button]:px-1! ${layoutClass}`}
-    >
+    <div className="mt-2 flex flex-wrap items-center gap-1.5 roomy:mt-4 roomy:grid roomy:grid-cols-2 roomy:gap-2">
       {match.state === 'unsure' && match.media && (
         <button
           type="button"
@@ -193,7 +178,6 @@ function MatchContent({
         sync={sync}
         match={match}
         playing={playing}
-        isUnsure={isUnsure}
         onSearching={onSearching}
         onRemove={onRemove}
       />

@@ -50,6 +50,7 @@ export function TitlePicker({ draft, titles, onChange }: TitlePickerProps) {
             if (e.key === 'Enter') e.preventDefault();
           }}
           data-lpignore="true"
+          data-1p-ignore="true"
           className={`${INPUT_CLASS} pl-9`}
         />
       </div>

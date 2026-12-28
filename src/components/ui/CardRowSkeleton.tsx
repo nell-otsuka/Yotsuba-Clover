@@ -14,6 +14,12 @@ const WIDTH = {
   event: 'w-[248px]',
 };
 
+const ARROW_OFFSET = {
+  video: 'top-[84px]',
+  poster: 'top-[114px] sm:top-[126px]',
+  event: 'top-9',
+};
+
 /** A row of cards while it loads, with its title and in its final size. */
 export function CardRowSkeleton({ title, kind, lines = 2 }: CardRowSkeletonProps) {
   return (
@@ -21,7 +27,11 @@ export function CardRowSkeleton({ title, kind, lines = 2 }: CardRowSkeletonProps
       <h2 className="font-display text-base font-bold tracking-tight text-white sm:text-lg">
         {title}
       </h2>
-      <ScrollRow label={title} className={kind === 'event' ? 'gap-3' : 'gap-4'}>
+      <ScrollRow
+        label={title}
+        className={kind === 'event' ? 'gap-3' : 'gap-4'}
+        arrowOffsetClass={ARROW_OFFSET[kind]}
+      >
         {Array.from({ length: 8 }, (_, i) => (
           <div key={i} className={`shrink-0 animate-pulse ${WIDTH[kind]}`}>
             {kind === 'event' ? (

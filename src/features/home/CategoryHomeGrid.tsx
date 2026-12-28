@@ -64,6 +64,21 @@ export interface CategoryHomeGridProps {
   actions: CategoryHomeGridActions;
 }
 
+function CollectionEmptyCard({
+  message,
+  action,
+}: {
+  message: string;
+  action?: React.ReactNode;
+}) {
+  return (
+    <div className="glass-panel flex flex-col items-center justify-center rounded-2xl px-6 py-16 text-center">
+      <p className="text-sm font-medium text-zinc-200">{message}</p>
+      {action && <div className="mt-4">{action}</div>}
+    </div>
+  );
+}
+
 function EmptyCollectionState({
   showDiscoverAction,
   onGoToDiscover,
@@ -72,30 +87,30 @@ function EmptyCollectionState({
   onGoToDiscover: () => void;
 }) {
   return (
-    <div className="glass-panel flex flex-col items-center justify-center rounded-2xl px-6 py-16 text-center">
-      <p className="text-sm font-medium text-zinc-200">Nothing Here Yet</p>
-      {showDiscoverAction && (
-        <div className="mt-4">
-          <button onClick={onGoToDiscover} className={SMALL_BUTTON_CLASS}>
+    <CollectionEmptyCard
+      message="Nothing Here Yet"
+      action={
+        showDiscoverAction ? (
+          <button type="button" onClick={onGoToDiscover} className={SMALL_BUTTON_CLASS}>
             <Compass className="h-3.5 w-3.5 text-zinc-400" />
             Open Discover
           </button>
-        </div>
-      )}
-    </div>
+        ) : undefined
+      }
+    />
   );
 }
 
 function CollectionFilteredEmpty({ onReset }: { onReset: () => void }) {
   return (
-    <div className="glass-panel flex flex-col items-center justify-center rounded-2xl px-6 py-16 text-center">
-      <p className="text-sm font-medium text-zinc-200">No titles match these filters</p>
-      <div className="mt-4">
-        <button onClick={onReset} className={SMALL_BUTTON_CLASS}>
+    <CollectionEmptyCard
+      message="No titles match these filters"
+      action={
+        <button type="button" onClick={onReset} className={SMALL_BUTTON_CLASS}>
           Reset Filters
         </button>
-      </div>
-    </div>
+      }
+    />
   );
 }
 

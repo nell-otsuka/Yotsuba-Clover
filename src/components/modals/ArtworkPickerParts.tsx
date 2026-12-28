@@ -21,12 +21,26 @@ export function ArtworkTabSwitch({
     }`;
   return (
     <div
+      role="tablist"
+      aria-label="Artwork type"
       className={`items-center rounded-xl border border-white/[0.08] bg-white/[0.025] p-1 ${className}`}
     >
-      <button type="button" onClick={() => onChange('Primary')} className={buttonClass(tab === 'Primary')}>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={tab === 'Primary'}
+        onClick={() => onChange('Primary')}
+        className={buttonClass(tab === 'Primary')}
+      >
         Cover
       </button>
-      <button type="button" onClick={() => onChange('Backdrop')} className={buttonClass(tab === 'Backdrop')}>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={tab === 'Backdrop'}
+        onClick={() => onChange('Backdrop')}
+        className={buttonClass(tab === 'Backdrop')}
+      >
         Background
       </button>
     </div>
@@ -73,14 +87,14 @@ export function ArtworkToolbar({
           value={search.text}
           onChange={(e) => search.onChange(e.target.value)}
           placeholder="Search another title..."
-          className="h-8 w-full rounded-xl border border-white/10 bg-surface-field pl-9 pr-8 text-xs text-zinc-100 outline-none placeholder:text-zinc-500 focus:border-white/25 pointer-coarse:h-10"
+          className="h-8 w-full rounded-xl border border-white/10 bg-surface-field pl-9 pr-8 text-xs text-zinc-100 outline-none placeholder:text-zinc-500 focus:border-white/25 pointer-coarse:h-10 pointer-coarse:pr-10"
         />
         {search.text && (
           <button
             type="button"
             onClick={search.onClear}
             aria-label="Clear search"
-            className="absolute right-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-md text-zinc-400 transition-colors hover:text-white"
+            className="absolute right-0.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-zinc-400 transition-colors hover:text-white pointer-coarse:h-9 pointer-coarse:w-9"
           >
             <X className="h-3.5 w-3.5" />
           </button>

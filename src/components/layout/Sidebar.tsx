@@ -2,6 +2,7 @@ import type { RefObject } from 'react';
 import { useRef } from 'react';
 import { X } from 'lucide-react';
 import { useBackToClose } from '../../hooks/useBackToClose';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useFeatures } from '../../hooks/useFeatures';
 import { usePresence } from '../../hooks/usePresence';
@@ -89,6 +90,8 @@ function SidebarMobileDrawer({
   onClose?: () => void;
   content: SidebarNavContentProps;
 }) {
+  useDialogFocus(drawerRef, !closing);
+
   return (
     <div
       className={`nav-drawer fixed inset-0 z-[55] sm:hidden ${closing ? 'is-closing' : ''}`}
@@ -103,7 +106,8 @@ function SidebarMobileDrawer({
       />
       <aside
         ref={drawerRef}
-        className="nav-drawer-panel absolute inset-y-0 left-0 flex w-72 max-w-[82vw] flex-col border-r border-white/15 bg-surface-elevated shadow-2xl"
+        tabIndex={-1}
+        className="nav-drawer-panel absolute inset-y-0 left-0 flex w-72 max-w-[82vw] flex-col border-r border-white/15 bg-surface-elevated pb-[env(safe-area-inset-bottom)] shadow-2xl outline-none"
       >
         <div className="flex h-14 items-center justify-between border-b border-white/[0.07] pl-5 pr-3.5">
           <button
@@ -194,8 +198,8 @@ export function Sidebar({
     () => onOpenMobile?.(),
     () => onCloseMobile?.()
   );
-  useScrollLock(mobileOpen);
   const drawer = usePresence(mobileOpen, 200);
+  useScrollLock(drawer.mounted);
 
   const handleSelect = (tab: NavTab) => {
     onSelect(tab);

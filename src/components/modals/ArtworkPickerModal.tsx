@@ -60,7 +60,6 @@ function ArtworkPicker({
             className="mt-3 grid w-full grid-cols-2 sm:hidden"
           />
         }
-        flush
         onClose={onClose}
       />
 

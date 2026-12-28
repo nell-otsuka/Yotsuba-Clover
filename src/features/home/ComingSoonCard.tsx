@@ -30,6 +30,7 @@ export function ComingSoonCard({
           Coming Soon
         </h2>
         <button
+          type="button"
           onClick={onGoToSchedule}
           className="inline-flex items-center gap-0.5 text-xs font-medium text-zinc-400 transition-colors hover:text-white"
         >
@@ -43,6 +44,7 @@ export function ComingSoonCard({
           const { code, name } = splitSubtitle(ev.subtitle, true);
           return (
             <button
+              type="button"
               key={ev.id}
               disabled={!target && !onOpenUnknown}
               onClick={() => (target ? onOpenItem(target) : onOpenUnknown?.(ev.mediaId))}

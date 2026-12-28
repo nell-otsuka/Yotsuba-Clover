@@ -121,6 +121,7 @@ function UserAccountCard({
           <input
             type="password"
             name={`reset-pw-${account.id}`}
+            aria-label={`New password for ${account.displayName}`}
             autoComplete="new-password"
             data-lpignore="true"
             data-1p-ignore="true"
@@ -173,7 +174,9 @@ export function UsersAdminSection({
   return (
     <section className="glass-panel flex flex-col gap-5 rounded-2xl p-5">
       {accounts.length === 0 && (
-        <p className="text-xs text-red-300">Could not load the accounts</p>
+        <p role="alert" className="text-xs text-red-300">
+          Could not load the accounts
+        </p>
       )}
       <div className="flex flex-col gap-2.5 empty:hidden">
         {state.sortedAccounts.map((acc) => (
@@ -210,6 +213,7 @@ export function UsersAdminSection({
           <input
             type="text"
             name="new-watcher-username"
+            aria-label="Username"
             autoComplete="off"
             data-lpignore="true"
             data-1p-ignore="true"
@@ -221,6 +225,7 @@ export function UsersAdminSection({
           <input
             type="password"
             name="new-watcher-password"
+            aria-label="Password"
             autoComplete="new-password"
             data-lpignore="true"
             data-1p-ignore="true"
@@ -232,6 +237,7 @@ export function UsersAdminSection({
           <input
             type="text"
             name="new-watcher-display-name"
+            aria-label="Display name"
             autoComplete="off"
             data-lpignore="true"
             data-1p-ignore="true"

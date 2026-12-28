@@ -101,6 +101,7 @@ function SeasonsMismatchBanner({
       </div>
       {isAdmin && (
         <button
+          type="button"
           onClick={onMatchSeasons}
           disabled={busyAction !== null}
           className="bg-accent text-accent-fg inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold transition-colors disabled:opacity-50"
@@ -142,13 +143,15 @@ export function SystemView({
 
   return (
     <div className="flex flex-col gap-5 pb-14">
+      <h1 className="sr-only">System</h1>
       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-        <TabStrip>
+        <TabStrip label="System sections">
           {tabs.map(({ id, label, needsCare }) => (
             <button
               key={id}
               type="button"
-              aria-pressed={tab === id}
+              role="tab"
+              aria-selected={tab === id}
               onClick={() => onSelectTab(id)}
               className={`flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-4 py-1.5 text-xs font-semibold transition-colors max-sm:py-2 ${
                 tab === id ? 'bg-accent text-accent-fg' : 'text-zinc-400 hover:text-zinc-100'

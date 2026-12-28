@@ -103,7 +103,10 @@ function CopyBoxSetRow({
             chosen={[]}
             onChange={([id]) => onCopy(id)}
           />
-          <p className={copyError ? 'text-xs text-red-300' : 'text-[11px] text-zinc-500'}>
+          <p
+            role={copyError ? 'alert' : undefined}
+            className={copyError ? 'text-xs text-red-300' : 'text-[11px] text-zinc-500'}
+          >
             {copyError || 'Adds the titles of a collection you made there.'}
           </p>
         </div>
@@ -175,6 +178,7 @@ function EditorBody({
             value={draft.name}
             onChange={(e) => change({ name: e.target.value })}
             data-lpignore="true"
+            data-1p-ignore="true"
             className={INPUT_CLASS}
           />
           <CollectionIconPicker

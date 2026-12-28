@@ -59,7 +59,7 @@ export function RoomJoinForm({
             onClick={onBack}
             disabled={connecting}
             aria-label="Back"
-            className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-400 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-50"
+            className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-400 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-50 pointer-coarse:h-11 pointer-coarse:w-11"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
           </button>

@@ -90,6 +90,11 @@
     cursor: not-allowed;
   }
 
+  :focus-visible {
+    outline: 2px solid rgba(255, 255, 255, 0.45);
+    outline-offset: 2px;
+  }
+
   input:-webkit-autofill,
   input:-webkit-autofill:hover,
   input:-webkit-autofill:focus,
@@ -441,24 +446,16 @@ body:has(.window-fullscreen) .app-chrome {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
   .toast-slot {
     transition: none;
-  }
-  .toast-enter,
-  .toast-exit,
-  .backdrop-enter,
-  .backdrop-exit,
-  .modal-enter,
-  .modal-exit,
-  .popover-down-enter,
-  .popover-down-exit,
-  .popover-up-enter,
-  .popover-up-exit,
-  .sheet-panel,
-  .modal-sheet-panel,
-  .nav-drawer-panel,
-  .view-enter {
-    animation-duration: 1ms !important;
   }
 }
 

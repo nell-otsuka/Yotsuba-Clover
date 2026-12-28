@@ -71,6 +71,7 @@ export function CategoryHome({
 
   return (
     <div className="flex flex-col gap-7 pb-14 sm:gap-9">
+      {listing.heroSlides.length === 0 && <h1 className="sr-only">{collection.name}</h1>}
       {rows.isFirstLoad && (
         <div className="-mx-3.5 -mt-[72px] h-[508px] animate-pulse bg-white/[0.03] sm:-mx-7 sm:-mt-[88px] sm:h-[520px] lg:h-[clamp(504px,68vh,720px)]" />
       )}

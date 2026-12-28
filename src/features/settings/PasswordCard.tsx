@@ -112,7 +112,11 @@ export function PasswordCard({ onChangePassword }: PasswordCardProps) {
           />
         </div>
 
-        {error && <p className="text-xs text-red-300">{error}</p>}
+        {error && (
+          <p role="alert" className="text-xs text-red-300">
+            {error}
+          </p>
+        )}
 
         <div className="flex justify-end">
           <button

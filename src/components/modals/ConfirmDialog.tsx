@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useId, useRef } from 'react';
 import { useLatchedPresence } from '../../hooks/usePresence';
 import { Z_CLASS } from '../ui/overlayClasses';
 import { ModalShell } from './ModalShell';
@@ -19,6 +19,9 @@ interface ConfirmDialogProps {
 
 export function ConfirmDialog({ request, onClose }: ConfirmDialogProps) {
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const id = useId();
+  const titleId = `${id}-title`;
+  const messageId = `${id}-message`;
   const { shown, mounted, closing } = useLatchedPresence(request, 140);
 
   if (!shown) return null;
@@ -30,26 +33,28 @@ export function ConfirmDialog({ request, onClose }: ConfirmDialogProps) {
       onClose={onClose}
       variant="center"
       role="alertdialog"
-      ariaIds={{ labelledBy: 'confirm-title', describedBy: 'confirm-message' }}
+      ariaIds={{ labelledBy: titleId, describedBy: messageId }}
       zIndexClass={Z_CLASS.dialog}
       panelClassName="w-full max-w-sm rounded-2xl border border-white/15 bg-surface-elevated p-5 shadow-2xl"
       initialFocusRef={cancelRef}
     >
-      <h2 id="confirm-title" className="font-display text-base font-bold text-white">
+      <h2 id={titleId} className="font-display text-base font-bold text-white">
         {shown.title}
       </h2>
-      <p id="confirm-message" className="mt-2 text-sm leading-relaxed text-zinc-300">
+      <p id={messageId} className="mt-2 text-sm leading-relaxed text-zinc-300">
         {shown.message}
       </p>
       <div className="mt-5 grid grid-cols-[minmax(0,1fr)_minmax(calc(50%-4px),max-content)] gap-2 whitespace-nowrap sm:flex sm:justify-end">
         <button
           ref={cancelRef}
+          type="button"
           onClick={onClose}
           className="glass-pill h-10 rounded-xl px-4 text-xs font-medium text-zinc-200"
         >
           {shown.cancelLabel ?? 'Cancel'}
         </button>
         <button
+          type="button"
           onClick={() => {
             onClose();
             shown.onConfirm();

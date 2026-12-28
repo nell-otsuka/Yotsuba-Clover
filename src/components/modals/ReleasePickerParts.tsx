@@ -108,6 +108,7 @@ export function ReleasePickerStatusRow({
       <SearchSites sites={sites} isSearching={isSearching} />
       {canShowNow ? (
         <button
+          type="button"
           onClick={onShowResultsNow}
           className="glass-pill h-8 shrink-0 rounded-xl px-3 text-xs font-medium text-zinc-200"
         >
@@ -117,6 +118,7 @@ export function ReleasePickerStatusRow({
         <span className="shrink-0 text-xs tabular-nums text-zinc-400">{elapsedSeconds} s</span>
       ) : (
         <button
+          type="button"
           onClick={onSearchAgain}
           className="glass-pill hidden h-8 shrink-0 items-center gap-1.5 rounded-xl px-3 sm:inline-flex text-xs font-medium text-zinc-200"
         >
@@ -234,7 +236,7 @@ export function ReleasePickerResults({ item, picker }: ReleasePickerBodyProps) {
       ) : choices.length > 0 ? (
         <div className="flex flex-col items-center gap-3 py-10">
           <p className="text-sm text-zinc-300">No release matches these filters</p>
-          <button onClick={() => setFilters(NO_FILTERS)} className={SMALL_BUTTON_CLASS}>
+          <button type="button" onClick={() => setFilters(NO_FILTERS)} className={SMALL_BUTTON_CLASS}>
             Reset Filters
           </button>
         </div>

@@ -25,6 +25,7 @@ export class ViewBoundary extends Component<ViewBoundaryProps, { failed: boolean
         <div className="pointer-events-none fixed inset-0 flex flex-col items-center justify-center gap-4">
           <p className="text-sm text-zinc-300">This page could not be loaded</p>
           <button
+            type="button"
             onClick={() => window.location.reload()}
             className="glass-pill pointer-events-auto h-9 rounded-xl px-4 text-xs font-medium text-zinc-200 hover:text-white"
           >

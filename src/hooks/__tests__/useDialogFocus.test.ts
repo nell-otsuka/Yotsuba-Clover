@@ -7,7 +7,8 @@ import {
 } from '../useDialogFocus';
 
 describe('FOCUSABLE_SELECTOR', () => {
-  it('includes select, textarea, summary, and non-negative tabindex controls', () => {
+  it('includes iframe, select, textarea, summary, and non-negative tabindex controls', () => {
+    expect(FOCUSABLE_SELECTOR).toContain('iframe');
     expect(FOCUSABLE_SELECTOR).toContain('select:not(:disabled)');
     expect(FOCUSABLE_SELECTOR).toContain('textarea:not(:disabled)');
     expect(FOCUSABLE_SELECTOR).toContain('summary');
