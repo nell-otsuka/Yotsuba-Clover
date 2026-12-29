@@ -1097,6 +1097,19 @@ describe('DownloadManager', () => {
     await vi.waitFor(() => expect(manager.list()[0].step).toBe('ready'));
   });
 
+  it('takes only some episodes out of a download, also while it is still opened', async () => {
+    await manager.start(target, 1, pick('good'));
+    expect(record().step).toBe('checking');
+    await manager.forget(target, 1, [1]);
+    expect(record().parts.flatMap((p) => p.files.flatMap((f) => f.episodes))).not.toContain(1);
+    expect(torrents.get('good')!.wanted.has(0)).toBe(false);
+    expect(torrents.get('good')!.wanted.has(1)).toBe(true);
+
+    await manager.forget(target, 1, Array.from({ length: 50 }, (_, i) => i + 1));
+    expect(manager.list()).toEqual([]);
+    expect(torrents.size).toBe(0);
+  });
+
   it('waits for an active import task before forget drops torrents', async () => {
     let finishImport = (_ids: number[]) => {};
     importFiles.mockReturnValueOnce(new Promise<number[]>((resolve) => (finishImport = resolve)));

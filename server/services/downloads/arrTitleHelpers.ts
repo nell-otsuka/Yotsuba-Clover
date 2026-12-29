@@ -3,6 +3,7 @@ import type { SeerrClient } from '../seerrClient.js';
 import type { ArrEpisode, DownloadTarget, TitleInfo } from './arrTitles.js';
 import { normalizeTitle } from './releaseName.js';
 import type { KnownTitle } from './releaseName.js';
+import { listParts, readPartNumber } from './seasonParts.js';
 import { describeSpecial } from './specials.js';
 import type { Special } from './specials.js';
 import { findAnimeNames, isOva, startedTogether } from './titleNames.js';
@@ -83,6 +84,10 @@ export function buildSeriesKnownNames(series: ArrRecord, targetTitle: string): K
   return names;
 }
 
+function startsPart({ seasonNumber, episodeNumber }: ArrEpisode, episodes: ArrEpisode[]): boolean {
+  return listParts(episodes, seasonNumber).some((part) => part.from === episodeNumber);
+}
+
 export function matchAnimeEntriesToSeries(
   entries: AnimeName[],
   names: KnownTitle[],
@@ -102,12 +107,18 @@ export function matchAnimeEntriesToSeries(
       seasonEntries.push(entry);
     }
   }
-  for (const { titles, startDate } of seasonEntries) {
+  for (const { titles, startDate, format } of seasonEntries) {
+    const isPart = format === 'TV' || titles.some((title) => readPartNumber(title) !== null);
     const started = episodes.find(
-      (e) => e.episodeNumber === 1 && e.seasonNumber > 0 && startedTogether(e.airDate, startDate)
+      (e) =>
+        e.seasonNumber > 0 &&
+        startedTogether(e.airDate, startDate) &&
+        (e.episodeNumber === 1 || (isPart && startsPart(e, episodes)))
     );
     if (!started || !sharesTitleFamily(titles, general)) continue;
-    found.push(...titles.map((title) => ({ title, season: started.seasonNumber })));
+    const { seasonNumber: season, episodeNumber } = started;
+    const startsAt = episodeNumber > 1 ? { startsAt: episodeNumber } : {};
+    found.push(...titles.map((title) => ({ title, season, ...startsAt })));
   }
   return { found, own };
 }

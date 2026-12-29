@@ -172,6 +172,9 @@ Each one ships by itself.
 1. Done. The fixes that are already written.
 2. Done. Discover and search: separate tabs, AniList limit. Then, on its own: a watched episode that could not be saved is kept and sent later.
 3. Inside only: every action takes exact episodes and compares by card, nothing looks different.
+   - Done: delete, clean up empty series, releases of second halves. Marking as watched could do it before.
+   - With step 4: follow new episodes one by one. Seasons stay monitored until the places are checked every day, or episodes that are listed later would be missed.
+   - With step 6: rewatch, subtitles, artwork and collections, since they need the id of the card.
 4. Links and places are built and saved, with the report.
 5. Old addresses, watch parties and sequels work across cards.
 6. The library moves over: cards, pages, artwork, collections and the settings.
@@ -181,5 +184,4 @@ Each one ships by itself.
 - AniList down: new titles wait. The library and the saved schedule go on.
 - AniList can lower its limit again.
 - Longer collections: a long series can be more than ten cards.
-- The names of real releases for second halves are not tested yet. `releaseEpisodeReader.ts` can take episode 5 of a second half for episode 5 of the season. To test in step 3.
 - How well the places fit a real library is only known after the report in step 4.

@@ -202,7 +202,7 @@ describe('role permissions', () => {
           read: async () => ({ downloads: [running] }),
           readRecent: async () => [],
         } as unknown as DownloadOverviewReader,
-        remover: { deleteTitle: mutation, deleteSeason: mutation } as unknown as DownloadRemover,
+        remover: { deleteTitle: mutation, deleteEpisodes: mutation } as unknown as DownloadRemover,
         titles: { findExisting: mutation } as unknown as ArrTitles,
         catalog: new CatalogStore(dir),
         seerr,

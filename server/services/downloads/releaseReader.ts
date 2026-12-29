@@ -12,6 +12,7 @@ import type { Contents } from './releaseEpisodeReader.js';
 import {
   findKnownTitles,
   normalizeTitle,
+  readEpisodeRange,
   readGroup,
   readLanguage,
   readResolution,
@@ -25,6 +26,7 @@ import type {
   ReleaseSubtitles,
   Resolution,
 } from './releaseName.js';
+import { findNamedPart, numberInPart } from './seasonParts.js';
 import { readSpecial } from './specials.js';
 import type { Special } from './specials.js';
 
@@ -66,7 +68,7 @@ export function readRelease(
 ): Release | null {
   const contents = specials
     ? readSpecialContents(result.title, parsed, info, specials)
-    : readContents(result.title, parsed, info);
+    : placeInPart(result.title, readContents(result.title, parsed, info), info);
   if (!contents) return null;
   return {
     id: (result.infoHash ?? result.guid).toLowerCase(),
@@ -81,6 +83,31 @@ export function readRelease(
     ...readLanguage(result.title, result.categories, info),
     ...contents,
   };
+}
+
+/** "Season 2 Part 2 - 05" is not episode 5 of the season, and a pack of it is not the whole season. */
+function placeInPart(name: string, contents: Contents | null, info: TitleInfo): Contents | null {
+  if (!contents || contents.seasons.length !== 1) return contents;
+  const [season] = contents.seasons;
+  const part = findNamedPart(name, season, info);
+  if (!part) return contents;
+  if (part === 'unknown') {
+    // Numbers of the later half of a season cannot have started from 1 again
+    const length = info.episodes.filter((e) => e.seasonNumber === season).length;
+    const goesOn = contents.episodes !== null && Math.min(...contents.episodes) > length / 2;
+    return goesOn ? contents : { ...contents, confirmed: false };
+  }
+  if (contents.episodes) {
+    const episodes = numberInPart(contents.episodes, part);
+    return episodes ? { ...contents, episodes } : { ...contents, confirmed: false };
+  }
+  if (readEpisodeRange(name)) return contents;
+  const episodes = info.episodes.filter(
+    (e) => e.seasonNumber === season && e.episodeNumber >= part.from && e.episodeNumber <= part.to
+  );
+  const aired = episodes.filter(hasAired);
+  const isSeason = !info.episodes.some((e) => e.seasonNumber === season && !episodes.includes(e));
+  return isSeason ? contents : { ...contents, episodes: aired.map((e) => e.episodeNumber) };
 }
 
 function readDate(value: string | undefined): string | null {

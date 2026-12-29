@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ArrTitles, ParsedRelease } from '../services/downloads/arrTitles.js';
 import { matchFiles } from '../services/downloads/torrentFiles.js';
-import { createInfo, createRelease } from './helpers/downloads.js';
+import { createInfo, createRelease, createSplitSeries } from './helpers/downloads.js';
 
 const MB = 1024 ** 2;
 const file = (index: number, name: string, size = 300 * MB) => ({
@@ -49,6 +49,26 @@ describe('matchFiles', () => {
       { title: 'Bakemonogatari + Nisemonogatari', seasons: [1, 2] }
     );
     expect(files.map((f) => f.path)).toEqual(['R/[G] Nisemonogatari - 01.mkv', 'R/[G] Nisemonogatari - 02.mkv']);
+  });
+
+  it('puts the files of a second half after the first half, all of them or none', async () => {
+    const read = async (names: string[], title: string) => {
+      const release = { title, seasons: [2], confirmed: true };
+      const { files } = await match(names, 2, release, createSplitSeries());
+      return files.flatMap((f) => f.episodes);
+    };
+    const count = (from: number, to: number) =>
+      Array.from({ length: to - from + 1 }, (_, i) => from + i);
+    const list = (from: number, to: number, folder = 'R') =>
+      count(from, to).map((n) => `${folder}/Paper Fox - ${String(n).padStart(2, '0')}.mkv`);
+    const pack = '[G] Paper Fox Season 2 Part 2 (BD 1080p)';
+
+    expect(await read(list(1, 13), pack)).toEqual(count(12, 24));
+    expect(await read(list(12, 24), pack)).toEqual(count(12, 24));
+    expect(await read(list(1, 11), '[G] Paper Fox Season 2 Part 1 (BD)')).toEqual(count(1, 11));
+    expect(await read(list(1, 24), '[G] Paper Fox Season 2 (BD)')).toEqual(count(1, 24));
+    const both = [...list(1, 11, 'R/Part 1'), ...list(1, 13, 'R/Part 2')];
+    expect(await read(both, '[G] Paper Fox Season 2 Part 1 + Part 2')).toEqual(count(1, 24));
   });
 
   it('notices that a release holds another season than its name says', async () => {

@@ -59,3 +59,19 @@ export function createRelease(change: Partial<Release> = {}): Release {
     ...change,
   };
 }
+
+/** Season 1 has 12 episodes. Season 2 has 11 and, after a break, 13 more. */
+export function createSplitSeries(): TitleInfo {
+  const airing = (id: number, seasonNumber: number, episodeNumber: number, start: string, week: number) => {
+    const airDateUtc = new Date(Date.parse(start) + week * 7 * 86_400_000).toISOString();
+    const airDate = airDateUtc.slice(0, 10);
+    return { id, seasonNumber, episodeNumber, airDate, airDateUtc, hasFile: false, episodeFileId: 0 };
+  };
+  const episodes = [
+    ...Array.from({ length: 12 }, (_, i) => airing(101 + i, 1, i + 1, '2020-01-05', i)),
+    ...Array.from({ length: 11 }, (_, i) => airing(201 + i, 2, i + 1, '2021-01-03', i)),
+    ...Array.from({ length: 13 }, (_, i) => airing(212 + i, 2, i + 12, '2021-07-04', i)),
+  ].map((episode, i) => ({ ...episode, absoluteEpisodeNumber: i + 1 }));
+  const names = [{ title: 'Paper Fox', season: null }];
+  return createInfo({ title: 'Paper Fox', year: 2020, names, searchNames: ['Paper Fox'], episodes });
+}
