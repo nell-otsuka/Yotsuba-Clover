@@ -11,6 +11,8 @@ export interface KnownTitle {
   title: string;
   /** The season this title stands for, or null when it stands for the whole series. */
   season: number | null;
+  /** The episode it starts with, when it stands for a later part of the season. */
+  startsAt?: number;
 }
 
 export interface ReleaseLanguage {
