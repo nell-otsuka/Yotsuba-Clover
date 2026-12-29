@@ -1,17 +1,14 @@
 import path from 'node:path';
 import { readJsonFile, writeJsonFile } from '../store/jsonFile.js';
+import { readAnimeList } from './animeList.js';
+import type { ListedAnime, ListedPlace, RawAnimeList } from './animeList.js';
 
-/** Which AniList entry is which title on TMDB. Kept up by volunteers, new every week. */
-const SOURCE = 'https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-mini.json';
-const FRESH_MS = 7 * 24 * 60 * 60_000;
+/** Kept up by volunteers and new every day. */
+const SOURCE =
+  'https://github.com/anibridge/anibridge-mappings/releases/download/v3/mappings.min.json';
+const FRESH_MS = 24 * 60 * 60_000;
 const RETRY_MS = 15 * 60_000;
-
-interface SourceEntry {
-  anilist_id?: number;
-  themoviedb_id?: { tv?: number; movie?: number[] };
-  season?: { tmdb?: number; tvdb?: number };
-  episode_offset?: { tmdb?: number; tvdb?: number };
-}
+const DOWNLOAD_TIMEOUT_MS = 60_000;
 
 /** Where an entry is in a series. */
 export interface EntryPlace {
@@ -26,66 +23,102 @@ export interface ListedEntry {
   places: EntryPlace[];
 }
 
-interface Saved {
-  savedAt: string;
+interface Index {
   /** AniList ids of every title, by `tv:<TMDB id>` or `movie:<TMDB id>`. */
   titles: Record<string, number[]>;
-  /** By AniList id. Missing in lists that were saved before it was used. */
-  places?: Record<string, EntryPlace[]>;
+  /** By AniList id. */
+  places: Record<string, EntryPlace[]>;
 }
 
-export function readAnimeIds(entries: SourceEntry[]): Saved['titles'] {
-  const titles: Saved['titles'] = {};
-  for (const { anilist_id: id, themoviedb_id: tmdb } of entries) {
-    const key = tmdb?.tv ? `tv:${tmdb.tv}` : tmdb?.movie?.[0] && `movie:${tmdb.movie[0]}`;
-    if (id && key) (titles[key] ??= []).push(id);
+/** Files from before have the index of another list. It is used until the new list is in. */
+interface Saved extends Partial<Index> {
+  savedAt: string;
+  entries?: Record<string, ListedAnime>;
+}
+
+const firstOf = (place: ListedPlace) => Math.min(...place.spans.map((span) => span.entry[0]));
+
+/** Where the first episode is. A regular season counts more than the specials. */
+function findStart(places: ListedPlace[], site: ListedPlace['site']): ListedPlace | undefined {
+  const [first] = places
+    .filter((place) => place.site === site)
+    .sort((a, b) => Number(a.season === 0) - Number(b.season === 0) || firstOf(a) - firstOf(b));
+  return first;
+}
+
+/** Many series are only listed with TheTVDB, while another entry of them says which one it is on TMDB. */
+function linkShows(entries: ListedAnime[]): Map<number, number> {
+  const votes = new Map<number, Map<number, number>>();
+  for (const { places } of entries) {
+    const show = findStart(places, 'tmdb')?.show;
+    const tvdb = findStart(places, 'tvdb')?.show;
+    if (!show || !tvdb) continue;
+    const own = votes.get(tvdb) ?? new Map<number, number>();
+    votes.set(tvdb, own.set(show, (own.get(show) ?? 0) + 1));
   }
-  return titles;
+  return new Map(
+    [...votes].map(([tvdb, shows]) => [tvdb, [...shows].sort((a, b) => b[1] - a[1])[0][0]])
+  );
 }
 
-export function readPlaces(entries: SourceEntry[]): Record<string, EntryPlace[]> {
-  const places: Record<string, EntryPlace[]> = {};
-  for (const { anilist_id: id, season, episode_offset: offset } of entries) {
-    if (!id || !season) continue;
-    const own = (['tvdb', 'tmdb'] as const).flatMap((site) =>
-      season[site] === undefined ? [] : [{ season: season[site], offset: offset?.[site] ?? 0 }]
-    );
+function findKey({ places, movies }: ListedAnime, shows: Map<number, number>): string | null {
+  const [tmdb, tvdb] = [findStart(places, 'tmdb'), findStart(places, 'tvdb')];
+  const isExtra = [tmdb, tvdb].every((place) => !place || place.season === 0);
+  // Movies are often listed as a special of their series too
+  if (movies.length > 0 && isExtra) return `movie:${movies[0]}`;
+  const show = tmdb?.show ?? (tvdb && shows.get(tvdb.show));
+  return show ? `tv:${show}` : null;
+}
+
+export function indexAnimeList(entries: Record<string, ListedAnime>): Index {
+  const shows = linkShows(Object.values(entries));
+  const index: Index = { titles: {}, places: {} };
+  for (const [id, entry] of Object.entries(entries)) {
+    const key = findKey(entry, shows);
+    if (key) (index.titles[key] ??= []).push(Number(id));
+    const own = (['tvdb', 'tmdb'] as const).flatMap((site) => {
+      const place = findStart(entry.places, site);
+      if (!place) return [];
+      const [first] = [...place.spans].sort((a, b) => a.entry[0] - b.entry[0]);
+      return [{ season: place.season, offset: first.season[0][0] - first.entry[0] }];
+    });
     const [first, second] = own;
     const isSame = second?.season === first?.season && second?.offset === first?.offset;
-    if (first) places[id] = isSame ? [first] : own;
+    if (first) index.places[id] = isSame ? [first] : own;
   }
-  return places;
+  return index;
 }
 
 /** Links AniList and TMDB by their ids, so nothing has to be guessed from names. */
 export class AnimeIds {
   private readonly filePath: string;
-  private saved: Saved | null;
+  private savedAt = 0;
+  private index: Index | null = null;
   private keys = new Map<number, string>();
   private loading: Promise<void> | null = null;
   private failedAt = 0;
 
   constructor(dataDir: string) {
     this.filePath = path.join(dataDir, 'anime-ids.json');
-    this.saved = readJsonFile(this.filePath) as Saved | null;
-    this.fillKeys();
+    const saved = readJsonFile(this.filePath) as Saved | null;
+    if (saved) this.use(saved);
   }
 
   /** The AniList entries of a title, most often one for every season. */
   async findEntries(key: string): Promise<number[]> {
     await this.load();
-    return this.saved?.titles[key] ?? [];
+    return this.listEntries(key);
   }
 
   /** The same with the season each of them is, as far as that is known. */
   async findPlaces(key: string): Promise<ListedEntry[]> {
     await this.load();
-    return this.listEntries(key).map((id) => ({ id, places: this.saved?.places?.[id] ?? [] }));
+    return this.listEntries(key).map((id) => ({ id, places: this.index?.places[id] ?? [] }));
   }
 
   /** The AniList entries of a title, as far as the list is loaded. */
   listEntries(key: string): number[] {
-    return this.saved?.titles[key] ?? [];
+    return this.index?.titles[key] ?? [];
   }
 
   /** The title an AniList entry belongs to. */
@@ -94,38 +127,36 @@ export class AnimeIds {
   }
 
   has(key: string): boolean {
-    return Boolean(this.saved?.titles[key]);
+    return Boolean(this.index?.titles[key]);
   }
 
-  private fillKeys(): void {
+  private use({ savedAt, entries, titles = {}, places = {} }: Saved): void {
+    this.savedAt = entries ? Date.parse(savedAt) : 0;
+    this.index = entries ? indexAnimeList(entries) : { titles, places };
     this.keys = new Map(
-      Object.entries(this.saved?.titles ?? {}).flatMap(([key, ids]) =>
-        ids.map((id) => [id, key] as const)
-      )
+      Object.entries(this.index.titles).flatMap(([key, ids]) => ids.map((id) => [id, key] as const))
     );
   }
 
   /** Only the very first time has to be waited for. An older list is used until the new one is in. */
   async load(): Promise<void> {
-    const isFresh = this.saved?.places && Date.now() - Date.parse(this.saved.savedAt) < FRESH_MS;
-    if (isFresh || Date.now() - this.failedAt < RETRY_MS) return;
+    if (Date.now() - this.savedAt < FRESH_MS || Date.now() - this.failedAt < RETRY_MS) return;
     this.loading ??= this.download()
       .catch((err) => {
         this.failedAt = Date.now();
         console.warn('[anime ids]', err instanceof Error ? err.message : err);
       })
       .finally(() => (this.loading = null));
-    if (!this.saved) await this.loading;
+    if (!this.index) await this.loading;
   }
 
   private async download(): Promise<void> {
-    const res = await fetch(SOURCE, { signal: AbortSignal.timeout(20_000) });
+    const res = await fetch(SOURCE, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
     if (!res.ok) throw new Error(`The list of anime ids could not be loaded (${res.status})`);
-    const entries = (await res.json()) as SourceEntry[];
-    const titles = readAnimeIds(entries);
-    if (Object.keys(titles).length === 0) throw new Error('The list of anime ids is empty');
-    this.saved = { savedAt: new Date().toISOString(), titles, places: readPlaces(entries) };
-    this.fillKeys();
-    writeJsonFile(this.filePath, this.saved);
+    const entries = readAnimeList((await res.json()) as RawAnimeList);
+    if (Object.keys(entries).length === 0) throw new Error('The list of anime ids is empty');
+    const saved = { savedAt: new Date().toISOString(), entries };
+    writeJsonFile(this.filePath, saved);
+    this.use(saved);
   }
 }

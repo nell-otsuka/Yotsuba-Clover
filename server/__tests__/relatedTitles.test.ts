@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AnimeIds, readAnimeIds, readPlaces } from '../services/animeIds.js';
+import { AnimeIds } from '../services/animeIds.js';
 import {
   AnimeRelations,
   pickSameSeries,
@@ -36,15 +36,16 @@ const entry = (
 const title = (tmdbId: number, format = 'anime-series', releaseDate = '') =>
   ({ tmdbId, format, releaseDate, title: `T${tmdbId}` }) as never;
 
-const SOURCE = [
-  { anilist_id: 10, themoviedb_id: { tv: 1 } },
-  { anilist_id: 11, themoviedb_id: { tv: 1 } },
-  { anilist_id: 12, themoviedb_id: { movie: [5, 6] } },
-  { anilist_id: 20, themoviedb_id: { tv: 2 } },
-  { anilist_id: 30, themoviedb_id: { tv: 3 } },
-  { anilist_id: 40, themoviedb_id: { tv: 4 } },
-  { anilist_id: 99 },
-];
+const show = (id: number) => ({ [`tmdb_show:${id}:s1`]: { '1-12': '1-12' } });
+const SOURCE = {
+  'anilist:10': show(1),
+  'anilist:11': show(1),
+  'anilist:12': { 'tmdb_movie:5': { '1': '1' } },
+  'anilist:20': show(2),
+  'anilist:30': show(3),
+  'anilist:40': show(4),
+  'anilist:99': {},
+};
 
 const folders: string[] = [];
 const makeIds = () => {
@@ -58,32 +59,6 @@ describe('related titles', () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     for (const dir of folders.splice(0)) fs.rmSync(dir, { recursive: true });
-  });
-
-  it('knows every season of a title by its ids', () => {
-    expect(readAnimeIds(SOURCE)).toEqual({
-      'tv:1': [10, 11],
-      'movie:5': [12],
-      'tv:2': [20],
-      'tv:3': [30],
-      'tv:4': [40],
-    });
-  });
-
-  it('knows the season of an entry, also when two sites count differently', () => {
-    expect(
-      readPlaces([
-        { anilist_id: 1, season: { tvdb: 2, tmdb: 2 } },
-        { anilist_id: 2, season: { tvdb: 3, tmdb: 1 }, episode_offset: { tmdb: 47 } },
-        { anilist_id: 3 },
-      ])
-    ).toEqual({
-      1: [{ season: 2, offset: 0 }],
-      2: [
-        { season: 3, offset: 0 },
-        { season: 1, offset: 47 },
-      ],
-    });
   });
 
   it('puts more votes first, and lifts what both sources recommend', () => {

@@ -52,7 +52,7 @@ A lightweight local **Node.js API + WebSocket server** (`server/`) running along
 ## 6. AniList Auto-Tracking
 - **Per-User OAuth2 Login:** Each user links their own AniList account in **Settings → AniList Tracking**.
 - **Automatic Scrobbling:**
-  - Maps Jellyfin/TMDB anime IDs → AniList Media IDs (via Jellyfin's AniList provider ID or Fribb/anime-lists ID map).
+  - Maps Jellyfin/TMDB anime IDs → AniList Media IDs (via Jellyfin's AniList provider ID or the anibridge-mappings list).
   - When playback crosses the user's threshold (default `85%`), fires an AniList GraphQL `SaveMediaListEntry` mutation updating episode `progress` and `CURRENT`/`COMPLETED` status automatically - works for **both** the Integrated Web Player and External MPV.
 
 ---
