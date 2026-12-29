@@ -158,6 +158,10 @@ interface HandlerParams {
 
 function createVideoHandlers(p: HandlerParams) {
   const { playbackInfo, refs, setBuffering, noteReported, onLoadingChange, onPlayingStateChange } = p;
+  const savePaused = ({ itemId, mediaSourceId }: PlaybackInfo, positionSec: number, stopped: boolean) =>
+    void refs.saveProgressRef
+      .current({ itemId, mediaSourceId, positionSec, isPaused: true, stopped })
+      .catch(() => {});
   return {
     onWaiting: () => {
       setBuffering(true);
@@ -198,15 +202,7 @@ function createVideoHandlers(p: HandlerParams) {
       if (!playbackInfo || e.currentTarget.ended || !canFlushNow(refs, e.currentTarget.currentTime)) return;
       refs.lastTimeRef.current = e.currentTarget.currentTime;
       noteReported(refs.lastTimeRef.current);
-      void refs.saveProgressRef
-        .current({
-          itemId: playbackInfo.itemId,
-          mediaSourceId: playbackInfo.mediaSourceId,
-          positionSec: e.currentTarget.currentTime,
-          isPaused: true,
-          stopped: false,
-        })
-        .catch(() => {});
+      savePaused(playbackInfo, e.currentTarget.currentTime, false);
     },
     onLoadedMetadata: (e: SyntheticEvent<HTMLVideoElement>) => {
       const d = e.currentTarget.duration;
@@ -231,10 +227,7 @@ function createVideoHandlers(p: HandlerParams) {
       refs.lastTimeRef.current = endPos;
       if (!refs.stoppedReportedRef.current) {
         refs.stoppedReportedRef.current = true;
-        void refs.saveProgressRef.current({
-          itemId: playbackInfo.itemId, mediaSourceId: playbackInfo.mediaSourceId,
-          positionSec: endPos, isPaused: true, stopped: true,
-        }).catch(() => {});
+        savePaused(playbackInfo, endPos, true);
       }
       p.onEnded(playbackInfo.itemId);
     },

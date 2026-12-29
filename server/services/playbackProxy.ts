@@ -123,12 +123,15 @@ export function createActiveTranscodeTracker(jellyfin: JellyfinClient) {
         activeTranscodes.delete(sessionKey);
       }
     },
-    async stopForItem(sessionKey: string, token: string, itemId: string): Promise<void> {
+    /** Ends what plays right now once it is called, and not what was started since. */
+    prepareStop(sessionKey: string, token: string, itemId: string): () => Promise<void> {
       const active = activeTranscodes.get(sessionKey);
-      if (active && active.itemId === itemId) {
+      return async () => {
+        if (active?.itemId !== itemId) return;
+        if (activeTranscodes.get(sessionKey)?.playSessionId !== active.playSessionId) return;
         activeTranscodes.delete(sessionKey);
         await stopJellyfinTranscode(jellyfin, token, active.deviceId, active.playSessionId);
-      }
+      };
     },
   };
 }

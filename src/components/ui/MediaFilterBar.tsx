@@ -119,6 +119,7 @@ function FilterTabs<T extends string>({ tabs, activeTab, onSelectTab }: MediaFil
             type="button"
             role="tab"
             aria-selected={active}
+            tabIndex={active ? 0 : -1}
             onClick={() => onSelectTab(tab.id)}
             className={`flex items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors sm:gap-1.5 sm:px-3 ${
               active ? 'bg-accent text-accent-fg' : 'text-zinc-400 hover:text-zinc-100'

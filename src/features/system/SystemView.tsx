@@ -152,6 +152,7 @@ export function SystemView({
               type="button"
               role="tab"
               aria-selected={tab === id}
+              tabIndex={tab === id ? 0 : -1}
               onClick={() => onSelectTab(id)}
               className={`flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-4 py-1.5 text-xs font-semibold transition-colors max-sm:py-2 ${
                 tab === id ? 'bg-accent text-accent-fg' : 'text-zinc-400 hover:text-zinc-100'

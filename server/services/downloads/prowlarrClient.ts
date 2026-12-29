@@ -5,6 +5,7 @@ import { Live, readLive } from '../../utils/live.js';
 import {
   assertSafeExternalTorrentUrl,
   type ExternalTorrentRequester,
+  isInOwnNetwork,
   readBoundedResponseBlob,
   requestExternalTorrentHop,
 } from './safeTorrentFetch.js';
@@ -192,8 +193,15 @@ export class ProwlarrClient {
     const refusal = `${result.indexer} did not give the torrent. Pick another release.`;
     const base = new URL(this.baseUrl);
     let url = normalizeTorrentHopUrl(new URL(link, base), base, refusal);
+    let isSentByProwlarr = false;
 
     for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
+      const isProwlarr = isProwlarrLocalUrl(url, base);
+      if (isSentByProwlarr && !isProwlarr && isInOwnNetwork(url)) {
+        // Prowlarr may open it, and does once it no longer sends others there
+        throw new Error(`${result.indexer} is in your own network. Turn off Redirect for it in Prowlarr.`);
+      }
+      isSentByProwlarr = isProwlarr;
       const hop = await this.fetchTorrentHop(url, base, refusal);
       if (hop.status >= 300 && hop.status < 400) {
         if (!hop.location) throw new Error(refusal);

@@ -8,6 +8,7 @@ import type { LoadedLibrary } from './libraryLoader.js';
 import {
   beginRewatchInStore,
   clearChangedEntries,
+  findEntriesOf,
   findFinishedEpisodes,
   findLostMarks,
   followListMatches,
@@ -123,7 +124,7 @@ export class Rewatches {
     }
     const finished = findFinishedEpisodes(rewatch, episodes);
     for (const ep of finished) this.finishEpisode(user, key, ep, ep.UserData!.LastPlayedDate!);
-    if (finished.length > 0) void this.endWhenDone(user, key, episodes);
+    void this.endWhenDone(user, key, episodes);
   }
 
   /** Starts over with the given seasons, or with everything that is installed. */
@@ -141,7 +142,10 @@ export class Rewatches {
     if (seasons.length === 0) return false;
 
     const now = new Date().toISOString();
-    beginRewatchInStore({ store, userId, title, items: episodes, seasons, sortedAt: now });
+    // Another season that is already watched again goes on
+    const kept = (store.get(userId).running[title.key]?.seasons ?? []).filter((s) => !seasons.includes(s));
+    const keptEntries = findEntriesOf(this.deps.profiles.getAniListMatches(userId), title, kept);
+    beginRewatchInStore({ store, userId, title, items: episodes, seasons, sortedAt: now, kept, keptEntries });
     this.forgetPlaying(userId);
     const first = title.episodes.find((ep) => ep.season === seasons[0])!;
     this.note(userId, title.key, title.id, first.season, first.number, 0);
@@ -161,7 +165,8 @@ export class Rewatches {
     const isSyncing = this.isSyncing(userId);
     await this.end(user, key, items, false, (entry) => {
       const isSent = !entry.isFinished && entry.repeat !== undefined;
-      if (!entry.isStarted && !isSent) return null;
+      // A start that waits may be on its way to AniList right now, and is taken back after it
+      if (!entry.isStarted && !isSent && !entry.isWaiting) return null;
       return { ...entry, isStopped: true, isWaiting: isSyncing };
     });
     await this.saveSoon(userId);
@@ -235,12 +240,14 @@ export class Rewatches {
     const isDone = Boolean(item.RunTimeTicks) && (positionTicks / item.RunTimeTicks!) * 100 >= thresholds.maxResumePct;
     if (!isDone) return void savePlayProgress(store, userId, key, place, positionTicks, at);
     // Read now, since the end compares the marks from before with the ones in Jellyfin
-    const items = rewatch.isMovie
-      ? [await jellyfin.getItem(userId, jellyfinToken, itemId)]
-      : await jellyfin.getSeriesEpisodes(userId, jellyfinToken, rewatch.itemId);
+    const reading: Promise<JellyfinItemDto[]> = rewatch.isMovie
+      ? jellyfin.getItem(userId, jellyfinToken, itemId).then((movie) => [movie])
+      : jellyfin.getSeriesEpisodes(userId, jellyfinToken, rewatch.itemId);
+    // Without an answer the episode still counts, and the rewatch ends when the library is read
+    const items = await reading.catch(() => null);
     if (store.get(userId).running[key]?.startedAt !== rewatch.startedAt) return;
     this.finishEpisode(user, key, item, at);
-    await this.endWhenDone(user, key, items);
+    if (items) await this.endWhenDone(user, key, items);
   }
 
   /** Marks episodes by hand in the rewatch they belong to. */

@@ -4,6 +4,7 @@ import type { SyncplayController } from '../../hooks/useSyncplay';
 import type { WatchRailTab } from '../../hooks/useWatchSyncplay';
 import type { MediaItem, SavedRoom, UserAccount } from '../../types';
 import type { SeasonGroup } from '../../utils/seasons';
+import { moveBetweenTabs } from '../../utils/listKeys';
 import { StackedRoom } from './StackedRoom';
 import { SyncplayPanel } from './SyncplayPanel';
 import type { SyncplayPanelActions, SyncplayPanelRoom } from './SyncplayPanel';
@@ -206,12 +207,14 @@ function RailHeader({
       <div
         role="tablist"
         aria-label="Side panel"
+        onKeyDown={moveBetweenTabs}
         className="m-2 flex items-center rounded-xl border border-white/[0.08] bg-white/[0.025] p-1"
       >
         <button
           type="button"
           role="tab"
           aria-selected={tab === 'episodes'}
+          tabIndex={tab === 'episodes' ? 0 : -1}
           onClick={() => onSelectTab('episodes')}
           className={`flex-1 rounded-lg py-1.5 text-xs font-semibold transition-colors ${
             tab === 'episodes' ? 'bg-accent text-accent-fg' : 'text-zinc-400 hover:text-zinc-100'
@@ -223,6 +226,7 @@ function RailHeader({
           type="button"
           role="tab"
           aria-selected={tab === 'syncplay'}
+          tabIndex={tab === 'syncplay' ? 0 : -1}
           onClick={() => onSelectTab('syncplay')}
           className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition-colors ${
             tab === 'syncplay' ? 'bg-accent text-accent-fg' : 'text-zinc-400 hover:text-zinc-100'

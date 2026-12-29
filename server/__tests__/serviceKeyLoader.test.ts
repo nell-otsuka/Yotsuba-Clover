@@ -92,6 +92,22 @@ describe('ServiceKeyLoader', () => {
     expect(keys.seerr).toBe('');
   });
 
+  it('does not keep keys that were read before a service was changed', async () => {
+    let answer = () => {};
+    vi.mocked(execFile).mockImplementation(((_cmd: string, args: string[], _opts: unknown, cb: Callback) => {
+      if (args[1] !== 'test-sonarr-1') return cb(new Error('container restarting'));
+      answer = () => cb(null, { stdout: '<Config><ApiKey>old</ApiKey></Config>', stderr: '' });
+    }) as unknown as typeof execFile);
+    const loader = new ServiceKeyLoader('./no-such-folder', 'test');
+    const reading = loader.ensureKeys();
+    await vi.waitFor(() => expect(vi.mocked(execFile).mock.calls.some(([, args]) => args?.[1] === 'test-sonarr-1')).toBe(true));
+    loader.forget();
+    answer();
+    await reading;
+    fail(new Error('container restarting'));
+    expect((await loader.ensureKeys()).sonarr).toBe('');
+  });
+
   it('preserves previously cached non-empty keys when a subsequent Docker refresh returns empty', async () => {
     vi.useFakeTimers();
     let pass = 1;

@@ -149,7 +149,8 @@ export class ServiceSetup {
 
   /**
    * Tries what was entered and keeps it when it works. Secrets left out stay as they are, and null
-   * forgets one.
+   * forgets one. Without an admin this is the first setup of Jellyfin. A saved key is not sent then, since
+   * anyone could have typed the address.
    */
   async save(
     id: ServiceId,
@@ -162,7 +163,8 @@ export class ServiceSetup {
     >;
     this.validateServiceValues(id, values, variables.address);
     const entry = await this.buildServiceEntry(id, values, variables);
-    await checkService(id, entry);
+    const isFirstSetup = id === 'jellyfin' && !admin;
+    await checkService(id, isFirstSetup ? { ...entry, apiKey: values.JELLYFIN_API_KEY ?? '' } : entry);
     if (id === 'jellyfin' && admin) {
       await this.verifyJellyfinAccount(entry, admin);
     }

@@ -16,6 +16,7 @@ interface ArrDisk {
 export class StorageSpace {
   private known: DiskSpace | null = null;
   private readAt = 0;
+  private changes = 0;
 
   constructor(
     private readonly storagePath: Live<string>,
@@ -34,14 +35,22 @@ export class StorageSpace {
     return this.known;
   }
 
+  /** After a service was added, changed or removed. */
+  forget(): void {
+    this.changes++;
+    this.known = null;
+    this.readAt = 0;
+  }
+
   async refresh(): Promise<void> {
+    const { changes } = this;
     const keys = await this.keyLoader.ensureKeys();
     const disks = await Promise.all(
       SOURCES.filter((s) => this.urls[s] && keys[s]).map((s) => this.readDisks(s, keys[s]))
     );
     // A small extra disk must not stop downloads to the big one
     const [biggest] = disks.flat().sort((a, b) => b.totalBytes - a.totalBytes);
-    this.known = biggest ?? null;
+    if (changes === this.changes) this.known = biggest ?? null;
   }
 
   private async readDisks(source: ArrSource, key: string): Promise<DiskSpace[]> {

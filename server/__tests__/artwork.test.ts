@@ -321,6 +321,7 @@ describe('persistent custom artwork for library titles', () => {
     } as unknown as JellyfinClient;
 
     const seerr = {
+      isOn: true,
       getArtworkDetail: vi.fn().mockResolvedValue({
         originalTitle: '薬屋のひとりごと',
         ids: {},

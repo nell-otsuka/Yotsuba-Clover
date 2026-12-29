@@ -9,7 +9,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 describe('fetchExternalArtwork', () => {
-  it('collects Primary covers from AniList, Kitsu, MyAnimeList (including /pictures), and TVMaze', async () => {
+  it('collects Primary covers from AniList, Kitsu, and TVMaze', async () => {
     const fetchAniList = vi.fn().mockResolvedValue(
       jsonResponse({
         data: {
@@ -53,36 +53,6 @@ describe('fetchExternalArtwork', () => {
           ],
         });
       }
-      if (url.includes('api.jikan.moe/v4/anime?')) {
-        return jsonResponse({
-          data: [
-            {
-              mal_id: 52991,
-              title: 'Sousou no Frieren',
-              title_english: 'Frieren',
-              year: 2023,
-              images: {
-                jpg: {
-                  large_image_url: 'https://mal.example/main-l.jpg',
-                  image_url: 'https://mal.example/main.jpg',
-                },
-              },
-            },
-          ],
-        });
-      }
-      if (url.includes('api.jikan.moe/v4/anime/52991/pictures')) {
-        return jsonResponse({
-          data: [
-            {
-              jpg: {
-                large_image_url: 'https://mal.example/keyvisual-2.jpg',
-                image_url: 'https://mal.example/keyvisual-2-sm.jpg',
-              },
-            },
-          ],
-        });
-      }
       if (url.includes('api.tvmaze.com/lookup/shows?thetvdb=424536')) {
         return jsonResponse({ id: 700, name: 'Frieren', premiered: '2023-09-29' });
       }
@@ -121,8 +91,6 @@ describe('fetchExternalArtwork', () => {
     expect(results.map((r) => [r.provider, r.url])).toEqual([
       ['AniList', 'https://anilist.example/frieren-xl.jpg'],
       ['Kitsu', 'https://kitsu.example/poster-orig.jpg'],
-      ['MyAnimeList', 'https://mal.example/main-l.jpg'],
-      ['MyAnimeList', 'https://mal.example/keyvisual-2.jpg'],
       ['TVMaze', 'https://tvmaze.example/poster.jpg'],
     ]);
     expect(results.find((r) => r.provider === 'TVMaze')).toMatchObject({
@@ -179,5 +147,49 @@ describe('fetchExternalArtwork', () => {
       ['AniList', 'https://anilist.example/frieren-banner.jpg'],
       ['TVMaze', 'https://tvmaze.example/bg-1080.jpg'],
     ]);
+  });
+
+  const anilistWith = (...media: object[]) => vi.fn().mockResolvedValue(jsonResponse({ data: { Page: { media } } }));
+  const entry = (english: string, year: number, format = 'TV') => ({
+    title: { english }, format, startDate: { year }, coverImage: { extraLarge: `https://a.example/${english}-${year}-${format}.jpg` },
+  });
+  const nothing = vi.fn(async () => jsonResponse([])) as unknown as typeof fetch;
+
+  it('takes only the wanted title: no longer name, other year, or film of a series', async () => {
+    const fetchAniList = anilistWith(
+      entry('Paper Fox', 2021),
+      entry('Paper Fox Returns', 2021),
+      entry('Paper Fox', 1998),
+      entry('Paper Fox', 2021, 'MOVIE')
+    );
+    const query = { name: 'Paper Fox', year: 2021, mediaType: 'tv' as const };
+    const exact = await fetchExternalArtwork({ ...query, exact: true }, 'Primary', { fetch: nothing, fetchAniList });
+    expect(exact.map((image) => image.caption)).toEqual(['Paper Fox (2021)']);
+    expect(exact[0].url).toContain('-TV');
+  });
+
+  it('shows every hit when a name was typed', async () => {
+    const fetchAniList = anilistWith(entry('Paper Fox', 2021), entry('Paper Fox Returns', 2023));
+    const found = await fetchExternalArtwork({ name: 'paper' }, 'Primary', { fetch: nothing, fetchAniList });
+    expect(found).toHaveLength(2);
+  });
+
+  it('does not wait for a source that hangs', async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchAniList = vi.fn(() => new Promise<Response>(() => undefined));
+      const kitsu = vi.fn(async (url: unknown) =>
+        jsonResponse(
+          String(url).includes('kitsu')
+            ? { data: [{ attributes: { canonicalTitle: 'Paper Fox', posterImage: { original: 'https://k.example/p.jpg' } } }] }
+            : []
+        )
+      ) as unknown as typeof fetch;
+      const asking = fetchExternalArtwork({ name: 'Paper Fox' }, 'Primary', { fetch: kitsu, fetchAniList });
+      await vi.advanceTimersByTimeAsync(5000);
+      expect((await asking).map((image) => image.provider)).toEqual(['Kitsu']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

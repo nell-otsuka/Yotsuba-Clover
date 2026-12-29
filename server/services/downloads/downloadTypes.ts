@@ -135,6 +135,8 @@ export interface DownloadContext {
   tasks: Map<string, TaskEntry>;
   /** Records that are being removed. Nothing else may touch them. */
   cancellingIds: Set<string>;
+  /** Records that another download is taking episodes out of. */
+  replacingIds: Set<string>;
   /** Seasons of one series can be in the same torrent, so they open it one after another. */
   opening: KeyedQueue;
   importing: KeyedQueue;

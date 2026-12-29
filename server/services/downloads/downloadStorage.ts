@@ -201,7 +201,12 @@ async function clearOverlappingAndOthers(
   let isInstalled = Boolean(record.replacing);
   for (const other of findOverlappingRecords(ctx, record, episodes)) {
     if (other.step === 'checking') continue;
-    isInstalled = (await takeOutOverlappingEpisodes(ctx, other, episodes)) || isInstalled;
+    ctx.replacingIds.add(other.id);
+    try {
+      isInstalled = (await takeOutOverlappingEpisodes(ctx, other, episodes)) || isInstalled;
+    } finally {
+      ctx.replacingIds.delete(other.id);
+    }
     signal.throwIfAborted();
   }
   for (const other of record.endsOthers ?? []) {

@@ -31,6 +31,25 @@ describe('StorageSpace', () => {
     expect(space.read()).toEqual({ freeBytes: 400, totalBytes: 900 });
   });
 
+  it('forgets the disk of a Sonarr that was changed, also when its answer comes late', async () => {
+    let answer = (_: unknown) => {};
+    const late = { ensureKeys: () => new Promise((resolve) => (answer = resolve)) } as unknown as ServiceKeyLoader;
+    server = http
+      .createServer((_req, res) => {
+        res.setHeader('content-type', 'application/json');
+        res.end(JSON.stringify([{ path: '/', freeSpace: 400, totalSpace: 900 }]));
+      })
+      .listen(0, '127.0.0.1');
+    await new Promise((done) => server!.once('listening', done));
+    const { port } = server.address() as AddressInfo;
+    const space = new StorageSpace('', { sonarr: `http://127.0.0.1:${port}`, radarr: '' }, late);
+    const reading = space.refresh();
+    space.forget();
+    answer({ sonarr: 'key', radarr: '' });
+    await reading;
+    expect(space.read()).toBeNull();
+  });
+
   it('says that it is unknown when nobody can tell', async () => {
     const space = new StorageSpace('', { sonarr: '', radarr: '' }, keys);
     await space.refresh();

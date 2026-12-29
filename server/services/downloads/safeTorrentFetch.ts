@@ -5,6 +5,7 @@ import {
   createSafeDnsLookup,
   type DnsAllLookup,
   isBlockedLocalHost,
+  isBlockedLoopbackOrMetadataIp,
   isBlockedPublicIp,
   normalizeHostLiteral,
 } from '../../utils/networkSafety.js';
@@ -23,6 +24,14 @@ export type ExternalTorrentRequester = (
   refusal: string,
   signal: AbortSignal
 ) => Promise<TorrentHopResponse>;
+
+/** Whether it is another device or container of the host, not this computer or the keys of a cloud. */
+export function isInOwnNetwork(url: URL): boolean {
+  const host = normalizeHostLiteral(url.hostname);
+  if (isBlockedLocalHost(host)) return false;
+  if (net.isIP(host) === 0) return !host.includes('.');
+  return isBlockedPublicIp(host) && !isBlockedLoopbackOrMetadataIp(host);
+}
 
 /** Validates that a non-Prowlarr torrent URL uses HTTP(S) without credentials or local/private targets. */
 export function assertSafeExternalTorrentUrl(url: URL, refusal: string): void {
@@ -171,7 +180,10 @@ export function requestExternalTorrentHop(
         });
       }
     );
-    req.on('error', (err) => reject(err instanceof Error ? err : new Error(refusal)));
+    req.on('error', (err) => {
+      console.warn('[downloads] a torrent site did not answer:', err.message);
+      reject(new Error(refusal));
+    });
     req.end();
   });
 }

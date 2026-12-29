@@ -1,8 +1,9 @@
-import { areNamesClose } from './anilistPublic.js';
+import { normalizeTitle } from './anilistMatcher.js';
 import { fetchAniList } from './anilistRequest.js';
 import type { ArtworkOption } from './artworkFinder.js';
 import type { ArtworkMediaType, ArtworkSlot } from '../store/artworkStore.js';
 
+/** The longest one source may take, with every question it has to ask. */
 const SOURCE_TIMEOUT_MS = 4000;
 
 export interface ExternalArtworkQuery {
@@ -22,6 +23,7 @@ export interface ArtworkSourceDeps {
 
 interface AniListArtworkNode {
   title?: { english?: string | null; romaji?: string | null; native?: string | null };
+  format?: string | null;
   startDate?: { year?: number | null };
   coverImage?: { extraLarge?: string | null; large?: string | null };
   bannerImage?: string | null;
@@ -43,25 +45,11 @@ interface KitsuAnimeNode {
   attributes?: {
     canonicalTitle?: string;
     titles?: { en?: string; en_jp?: string; ja_jp?: string };
+    subtype?: string | null;
     startDate?: string | null;
     posterImage?: KitsuImageSet | null;
     coverImage?: KitsuImageSet | null;
   };
-}
-
-interface JikanImageVariants {
-  image_url?: string | null;
-  large_image_url?: string | null;
-}
-
-interface JikanAnimeNode {
-  mal_id?: number;
-  title?: string;
-  title_english?: string | null;
-  title_japanese?: string | null;
-  year?: number | null;
-  aired?: { prop?: { from?: { year?: number | null } } };
-  images?: { jpg?: JikanImageVariants; webp?: JikanImageVariants };
 }
 
 interface TvMazeShow {
@@ -82,6 +70,7 @@ const ANILIST_ARTWORK_QUERY = `query ($search: String) {
   Page(perPage: 10) {
     media(search: $search, type: ANIME, isAdult: false, sort: SEARCH_MATCH) {
       title { english romaji native }
+      format
       startDate { year }
       coverImage { extraLarge large }
       bannerImage
@@ -100,17 +89,26 @@ function yearFromDate(date?: string | null): number | undefined {
   return Number.isFinite(y) && y > 1900 ? y : undefined;
 }
 
+/** Whether something found by name is the wanted title: a sequel or a film of a series is not. */
 function matchesTarget(
-  names: (string | null | undefined)[],
-  candidateYear: number | undefined,
+  candidate: { names: (string | null | undefined)[]; year?: number; isMovie: boolean },
   query: ExternalArtworkQuery
 ): boolean {
   if (!query.exact) return true;
-  const targets = [query.name, query.originalName].filter((s): s is string => Boolean(s?.trim()));
-  const nameHit = names.some((n) => targets.some((t) => areNamesClose(n, t)));
-  if (!nameHit) return false;
-  if (query.year && candidateYear) return Math.abs(candidateYear - query.year) <= 1;
+  if (query.mediaType && candidate.isMovie !== (query.mediaType === 'movie')) return false;
+  const targets = [query.name, query.originalName].map((n) => normalizeTitle(n ?? '')).filter(Boolean);
+  if (!candidate.names.some((n) => targets.includes(normalizeTitle(n ?? '')))) return false;
+  if (query.year && candidate.year) return Math.abs(candidate.year - query.year) <= 1;
   return true;
+}
+
+/** What a source found in time, or nothing. A slow or broken one never holds up the others. */
+async function answerInTime(asking: Promise<ArtworkOption[]>): Promise<ArtworkOption[]> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<ArtworkOption[]>((resolve) => {
+    timer = setTimeout(() => resolve([]), SOURCE_TIMEOUT_MS);
+  });
+  return Promise.race([asking.catch(() => []), late]).finally(() => clearTimeout(timer));
 }
 
 async function fetchJson<T>(
@@ -146,7 +144,7 @@ async function fetchAniListArtwork(
     for (const node of nodes) {
       const names = [node.title?.english, node.title?.romaji, node.title?.native];
       const year = node.startDate?.year ?? undefined;
-      if (!matchesTarget(names, year, query)) continue;
+      if (!matchesTarget({ names, year, isMovie: node.format === 'MOVIE' }, query)) continue;
       const caption = describeTitle(node.title?.english || node.title?.romaji, year);
       if (type === 'Primary') {
         const url = node.coverImage?.extraLarge || node.coverImage?.large || '';
@@ -179,7 +177,7 @@ function mapKitsuNode(
   if (!attr) return null;
   const names = [attr.canonicalTitle, attr.titles?.en, attr.titles?.en_jp, attr.titles?.ja_jp];
   const year = yearFromDate(attr.startDate);
-  if (!matchesTarget(names, year, query)) return null;
+  if (!matchesTarget({ names, year, isMovie: attr.subtype === 'movie' }, query)) return null;
   const img = type === 'Primary' ? attr.posterImage : attr.coverImage;
   const full = img?.original || img?.large || '';
   if (!full) return null;
@@ -212,77 +210,6 @@ async function fetchKitsuArtwork(
     .filter((opt): opt is ArtworkOption => opt !== null);
 }
 
-function pickJikanImage(images?: { jpg?: JikanImageVariants; webp?: JikanImageVariants }) {
-  const full = images?.jpg?.large_image_url || images?.webp?.large_image_url || images?.jpg?.image_url || '';
-  if (!full) return null;
-  const thumbnailUrl = images?.jpg?.image_url || images?.webp?.image_url || full;
-  return { url: full, thumbnailUrl };
-}
-
-function mapJikanNode(
-  node: JikanAnimeNode,
-  query: ExternalArtworkQuery
-): { malId?: number; option: ArtworkOption | null } | null {
-  const names = [node.title, node.title_english, node.title_japanese];
-  const year = node.year ?? node.aired?.prop?.from?.year ?? undefined;
-  if (!matchesTarget(names, year, query)) return null;
-  const picked = pickJikanImage(node.images);
-  const option = picked
-    ? {
-        ...picked,
-        provider: 'MyAnimeList',
-        width: 0,
-        height: 0,
-        rating: 0,
-        caption: describeTitle(node.title_english || node.title, year),
-      }
-    : null;
-  return { malId: node.mal_id, option };
-}
-
-async function fetchJikanPictures(
-  malId: number,
-  caption: string | undefined,
-  fetchFn: typeof globalThis.fetch
-): Promise<ArtworkOption[]> {
-  const pics = await fetchJson<{ data?: { jpg?: JikanImageVariants; webp?: JikanImageVariants }[] }>(
-    `https://api.jikan.moe/v4/anime/${malId}/pictures`,
-    {},
-    fetchFn
-  );
-  const out: ArtworkOption[] = [];
-  for (const pic of pics?.data ?? []) {
-    const picked = pickJikanImage(pic);
-    if (!picked) continue;
-    out.push({ ...picked, provider: 'MyAnimeList', width: 0, height: 0, rating: 0, caption });
-  }
-  return out;
-}
-
-async function fetchJikanArtwork(
-  query: ExternalArtworkQuery,
-  type: ArtworkSlot,
-  fetchFn: typeof globalThis.fetch
-): Promise<ArtworkOption[]> {
-  if (type !== 'Primary') return [];
-  const searchUrl = `https://api.jikan.moe/v4/anime?q=${encodeURIComponent(query.name)}&limit=8&sfw=true`;
-  const json = await fetchJson<{ data?: JikanAnimeNode[] }>(searchUrl, {}, fetchFn);
-  const matched = (json?.data ?? [])
-    .map((node) => mapJikanNode(node, query))
-    .filter((entry): entry is { malId?: number; option: ArtworkOption | null } => entry !== null);
-
-  const out = matched
-    .map((entry) => entry.option)
-    .filter((opt): opt is ArtworkOption => opt !== null);
-
-  const topMalId = matched.find((entry) => entry.malId)?.malId;
-  if (query.exact && topMalId) {
-    const extra = await fetchJikanPictures(topMalId, describeTitle(query.name, query.year), fetchFn);
-    out.push(...extra);
-  }
-  return out;
-}
-
 async function resolveTvMazeShows(
   query: ExternalArtworkQuery,
   fetchFn: typeof globalThis.fetch
@@ -310,7 +237,9 @@ async function resolveTvMazeShows(
   );
   const matched = (results ?? [])
     .map((r) => r.show)
-    .filter((s): s is TvMazeShow => Boolean(s?.id) && matchesTarget([s?.name], yearFromDate(s?.premiered), query));
+    .filter((s): s is TvMazeShow => Boolean(s?.id) &&
+      matchesTarget({ names: [s?.name], year: yearFromDate(s?.premiered), isMovie: false }, query)
+    );
   return matched.slice(0, query.exact ? 1 : 3);
 }
 
@@ -352,22 +281,21 @@ async function fetchTvMazeArtwork(
   return lists.flat();
 }
 
-/** Queries public artwork sources (AniList, Kitsu, MyAnimeList, TVMaze) in parallel. */
+/** Queries public artwork sources (AniList, Kitsu, TVMaze) in parallel. */
 export async function fetchExternalArtwork(
   query: ExternalArtworkQuery,
   type: ArtworkSlot,
   deps: ArtworkSourceDeps = {}
 ): Promise<ArtworkOption[]> {
-  const cleanName = query.name.trim();
+  const cleanName = query.name.trim() || query.originalName?.trim() || '';
   if (!cleanName) return [];
   const normalized: ExternalArtworkQuery = { ...query, name: cleanName };
   const fetchFn = deps.fetch ?? globalThis.fetch;
 
   const results = await Promise.all([
-    fetchAniListArtwork(normalized, type, deps),
-    fetchKitsuArtwork(normalized, type, fetchFn),
-    fetchJikanArtwork(normalized, type, fetchFn),
-    fetchTvMazeArtwork(normalized, type, fetchFn),
+    answerInTime(fetchAniListArtwork(normalized, type, deps)),
+    answerInTime(fetchKitsuArtwork(normalized, type, fetchFn)),
+    answerInTime(fetchTvMazeArtwork(normalized, type, fetchFn)),
   ]);
   return results.flat();
 }

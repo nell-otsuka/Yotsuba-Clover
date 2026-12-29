@@ -329,6 +329,26 @@ describe('watching again', () => {
     expect((await open()).show).toMatchObject({ resumeSeason: 2, resumeEpisode: 1 });
   });
 
+  it('keeps the rewatch of one season when another one is started', async () => {
+    await rewatches.start(user, 'show', [1]);
+    await play('s1e1');
+    await rewatches.start(user, 'show', [2]);
+    expect(Object.values(store.get('u1').running)[0]).toMatchObject({
+      seasons: [1, 2], episodes: { '1:1': { isDone: true } },
+    });
+    await rewatches.start(user, 'show', [1]);
+    expect(Object.values(store.get('u1').running)[0]).toMatchObject({ seasons: [1, 2], episodes: {} });
+  });
+
+  it('counts a finished episode also when Jellyfin fails, and ends once it answers', async () => {
+    await rewatches.start(user, 'show', [1]);
+    vi.spyOn(jellyfin, 'getSeriesEpisodes').mockRejectedValueOnce(new Error('down'));
+    await play('s1e3');
+    expect(Object.values(store.get('u1').running)[0].episodes['1:3']).toMatchObject({ isDone: true });
+    await open();
+    expect(isRunning()).toBe(false);
+  });
+
   it('goes on next to a newer season that is still being watched', async () => {
     jellyfin.data.set('s2e3', { Played: false });
     await rewatches.start(user, 'show', [1]);
@@ -546,6 +566,33 @@ describe('watching again', () => {
       build();
       await rewatches.stop(user, 'show');
       expect(online.list.get(1)).toEqual({ status: 'COMPLETED', progress: 3, repeat: 1 });
+    });
+
+    it('takes back a start that is still on its way when it is stopped', async () => {
+      const send = online.fetch;
+      let answer = () => {};
+      const held = new Promise<void>((resolve) => (answer = resolve));
+      vi.stubGlobal('fetch', async (url: unknown, init?: RequestInit) => {
+        await held;
+        return send(url, init);
+      });
+      const starting = rewatches.start(user, 'show', [1]);
+      await settle();
+      const stopping = rewatches.stop(user, 'show');
+      await settle();
+      answer();
+      await Promise.all([starting, stopping]);
+      expect(online.list.get(1)).toEqual({ status: 'COMPLETED', progress: 3, repeat: 1 });
+      expect(store.get('u1').entries).toEqual({});
+    });
+
+    it('keeps the progress on AniList of a season that goes on', async () => {
+      await rewatches.start(user, 'show', [1]);
+      await finish('s1e1', 'tmdb-tv-9:1', 1, 1);
+      await rewatches.start(user, 'show', [2]);
+      expect(store.get('u1').entries[1]).toMatchObject({ progress: 1, isStarted: true });
+      expect(online.list.get(1)).toMatchObject({ status: 'REPEATING', progress: 1 });
+      expect(online.list.get(2)?.status).toBe('REPEATING');
     });
 
     it('leaves an entry alone that was changed on AniList in the meantime', async () => {

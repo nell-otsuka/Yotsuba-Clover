@@ -123,6 +123,24 @@ describe('converted video', () => {
     await vi.waitFor(() => expect(endings()).toHaveLength(1));
   });
 
+  it('leaves a conversion alone that started while the last position was saved', async () => {
+    await get('master.m3u8');
+    let save = () => {};
+    onAsked = (req, res) => {
+      if (!req.url?.includes('/Sessions/Playing/Stopped')) return false;
+      save = () => res.writeHead(204).end();
+      return true;
+    };
+    const stopping = stop();
+    await vi.waitFor(() => expect(asked.some((url) => url.includes('/Sessions/Playing/Stopped'))).toBe(true));
+    await get('master.m3u8');
+    // The new one ends the old one by itself
+    await vi.waitFor(() => expect(endings()).toHaveLength(1));
+    save();
+    await stopping;
+    expect(endings()).toHaveLength(1);
+  });
+
   it('ends the conversion also when Jellyfin does not save the position', async () => {
     await get('master.m3u8');
     onAsked = (req, res) => {

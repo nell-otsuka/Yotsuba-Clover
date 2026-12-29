@@ -129,6 +129,15 @@ export function areCollections(value: unknown): value is Collection[] | null {
   );
 }
 
+/** After a page is gone. When none is left for everyone, everyone gets the usual ones back. */
+export function keepPageForEveryone(left: Collection[]): Collection[] | null {
+  if (left.length === 0) return null;
+  if (left.some((page) => page.shownTo === null)) return left;
+  const usual = Object.values(DEFAULTS).filter(({ id }) => left.every((page) => page.id !== id));
+  // Without a free name for a usual page, the first one is opened for everyone
+  return usual.length > 0 ? [...usual, ...left] : left.map((p, i) => (i === 0 ? { ...p, shownTo: null } : p));
+}
+
 /** The collections one person sees, in order. */
 export function listCollections(
   saved: Collection[] | null,

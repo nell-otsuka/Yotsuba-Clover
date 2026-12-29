@@ -39,8 +39,11 @@ export function ChatColorSwatches({
   const [focusedIndex, setFocusedIndex] = useState(selectedIndex);
   const swatchRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
+  const hasTakenFocus = useRef(false);
   useEffect(() => {
-    if (autoFocusSelected) {
+    // Only when it opens: a color picked later leaves the focus where it is
+    if (autoFocusSelected && !hasTakenFocus.current) {
+      hasTakenFocus.current = true;
       swatchRefs.current[selectedIndex]?.focus();
     }
   }, [autoFocusSelected, selectedIndex]);

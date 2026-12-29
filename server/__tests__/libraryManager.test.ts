@@ -164,7 +164,7 @@ describe('LibraryManager', () => {
     expect(names()).toEqual([page.name]);
   });
 
-  it('resets collections to null when removing the last standalone library page or leaving only private pages', async () => {
+  it('gives everyone the usual pages back when the last page for everyone goes, and keeps private ones', async () => {
     const [page] = listCollections(null, ['tv'], 'u');
     const own = { ...page, id: 'shows', name: 'Shows', libraries: ['id-Shows'], shownTo: null };
     settings.update({ collections: [own] });
@@ -175,7 +175,9 @@ describe('LibraryManager', () => {
     const privatePage = { ...page, id: 'priv', name: 'Private', libraries: ['other'], shownTo: ['u'] };
     settings.update({ collections: [own, privatePage] });
     await manager.remove('t', 'id-Shows');
-    expect(settings.get().collections).toBeNull();
+    const pages = settings.get().collections;
+    expect(listCollections(pages, [], 'u').map(({ name }) => name)).toEqual(['Anime', 'Movies', 'TV Shows', 'Private']);
+    expect(listCollections(pages, [], 'they').map(({ name }) => name)).not.toContain('Private');
   });
 
   it('only scans when folders changed', async () => {

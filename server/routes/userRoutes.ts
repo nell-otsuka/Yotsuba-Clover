@@ -262,7 +262,14 @@ function registerUserReadAndCreateRoutes(router: Router, deps: UserRoutesDeps): 
       res,
       async () => {
         const list = await listUsersForSession(deps, req.session!);
-        res.json({ users: list.map((u) => profiles.hydrate(u)) });
+        res.json({
+          users: list.map((u) => {
+            // Rooms can hold a password, which only concerns the person who saved them
+            const { savedSyncplayRooms, lastSyncplayRoom, ...user } = profiles.hydrate(u);
+            const isOwn = u.Id === req.session!.userId;
+            return isOwn ? { ...user, savedSyncplayRooms, lastSyncplayRoom } : user;
+          }),
+        });
       },
       'Failed to list users'
     )

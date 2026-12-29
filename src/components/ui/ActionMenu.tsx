@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { LucideIcon, MoreHorizontal } from 'lucide-react';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
+import { stepThroughList } from '../../utils/listKeys';
 import { PopoverPanel } from './PopoverPanel';
 
 export interface MenuAction {
@@ -32,14 +33,6 @@ const TRIGGER_CLASS = {
 function resolveTriggerOpenIndex(key: string, count: number): number | null {
   if (key === 'ArrowDown' || key === 'Home') return 0;
   if (key === 'ArrowUp' || key === 'End') return count - 1;
-  return null;
-}
-
-function resolveMenuNavIndex(key: string, current: number, count: number): number | null {
-  if (key === 'ArrowDown') return (current + 1) % count;
-  if (key === 'ArrowUp') return (current - 1 + count) % count;
-  if (key === 'Home') return 0;
-  if (key === 'End') return count - 1;
   return null;
 }
 
@@ -81,7 +74,7 @@ export function ActionMenu({ ariaLabel, actions, size = 'sm', isLoading = false 
       closeMenu(false);
       return;
     }
-    const next = resolveMenuNavIndex(e.key, Math.max(0, safeIndex), actions.length);
+    const next = stepThroughList(e.key, Math.max(0, safeIndex), actions.length, ['ArrowUp', 'ArrowDown']);
     if (next === null) return;
     e.preventDefault();
     setActiveIndex(next);
@@ -119,7 +112,8 @@ export function ActionMenu({ ariaLabel, actions, size = 'sm', isLoading = false 
               role="menuitem"
               tabIndex={index === safeIndex ? 0 : -1}
               onClick={() => {
-                closeMenu(false);
+                // First back to the button, so that a dialog that opens now returns there
+                closeMenu(true);
                 onSelect();
               }}
               className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs outline-none transition-colors pointer-coarse:py-3 pointer-coarse:text-sm ${

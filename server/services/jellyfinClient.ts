@@ -50,6 +50,8 @@ export async function resolveWatchThresholds(
 export class JellyfinClient {
   private readonly goneLibraries = new Set<string>();
   private playbackThresholdsCache: { value: WatchThresholds; expiresAt: number } | null = null;
+  /** Counts the changes, so that an answer from another Jellyfin is not kept. */
+  private changes = 0;
   private readonly transport: JellyfinTransport;
 
   constructor(private readonly address: Live<string>) {
@@ -95,6 +97,7 @@ export class JellyfinClient {
 
   /** After a service was added, changed or removed. */
   forget(): void {
+    this.changes++;
     this.playbackThresholdsCache = null;
   }
 
@@ -320,9 +323,10 @@ export class JellyfinClient {
       return { ...this.playbackThresholdsCache.value };
     }
     if (!apiKey) return { ...DEFAULT_WATCH_THRESHOLDS };
+    const { changes } = this;
     const value = await jfStreams.fetchPlaybackThresholds(this.transport, apiKey);
     if (!value) return { ...DEFAULT_WATCH_THRESHOLDS };
-    this.playbackThresholdsCache = { value, expiresAt: now + PLAYBACK_THRESHOLDS_TTL_MS };
+    if (changes === this.changes) this.playbackThresholdsCache = { value, expiresAt: now + PLAYBACK_THRESHOLDS_TTL_MS };
     return { ...value };
   }
 
