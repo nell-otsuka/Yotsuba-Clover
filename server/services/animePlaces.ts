@@ -55,6 +55,30 @@ function readSpan({ entry, season }: ListedSpan, number: number): Omit<Claim, 'i
   return null;
 }
 
+/** The other way around: where an episode of the entry is. A regular season counts more. */
+export function findEpisode(
+  places: ListedPlace[],
+  show: { site: ListSite; id: number },
+  number: number
+): SeriesEpisode | undefined {
+  const own = places
+    .filter((place) => place.site === show.site && place.show === show.id)
+    .sort((a, b) => Number(a.season === 0) - Number(b.season === 0));
+  for (const place of own) {
+    for (const { entry, season } of place.spans) {
+      if (number < entry[0] || number > (entry[1] ?? Infinity)) continue;
+      const there = season.reduce((sum, range) => sum + lengthOf(range), 0);
+      const each = entry[1] === null ? 1 : there / lengthOf(entry);
+      let left = Math.floor((number - entry[0]) * each);
+      for (const range of season) {
+        if (left < lengthOf(range)) return { season: place.season, number: range[0] + left };
+        left -= lengthOf(range);
+      }
+    }
+  }
+  return undefined;
+}
+
 function listClaims(
   id: number,
   places: ListedPlace[],

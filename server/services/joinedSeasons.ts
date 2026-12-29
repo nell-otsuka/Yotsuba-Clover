@@ -12,7 +12,15 @@ export interface AnimeRun {
 }
 
 /** The running numbers of every season that is only a part of one run. */
-export type JoinedSeasons = Record<number, { from: number; to: number }>;
+export type JoinedSeasons = Record<
+  number,
+  {
+    from: number;
+    to: number;
+    /** Every number by its real one, when they do not simply go on. */
+    numbers?: Record<number, number>;
+  }
+>;
 
 const RUN_FORMATS = new Set(['TV', 'TV_SHORT', 'ONA']);
 

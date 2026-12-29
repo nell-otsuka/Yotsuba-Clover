@@ -16,6 +16,8 @@ export function tmdbMediaKey(mediaType: CatalogMediaType, tmdbId: number): strin
 
 export interface CatalogMediaEntry {
   id: string;
+  /** Which AniList entry it is. Several of them can belong to one title. */
+  entryId?: number;
   tmdbId: number;
   category: CategoryTab;
   format: 'anime-series' | 'anime-movie' | 'movie' | 'tv';
@@ -65,7 +67,11 @@ export class CatalogStore {
     const idx = this.entries.findIndex(
       (e) =>
         e.id === entry.id ||
-        (entry.tmdbId > 0 && e.tmdbId === entry.tmdbId && catalogMediaType(e.format) === mediaType)
+        (!e.entryId &&
+          !entry.entryId &&
+          entry.tmdbId > 0 &&
+          e.tmdbId === entry.tmdbId &&
+          catalogMediaType(e.format) === mediaType)
     );
     const existing = idx >= 0 ? this.entries[idx] : undefined;
     const nowIso = new Date().toISOString();

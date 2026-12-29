@@ -25,10 +25,13 @@ export class AnimeSeries {
     episodes: Episode[]
   ): PlacedSeries<Episode> {
     const id = series[site] ?? 0;
-    return placeSeries({ site, id }, episodes, id > 0 ? this.listEntries(site, id, series, episodes) : []);
+    return placeSeries({ site, id }, episodes, this.listEntries(site, series, episodes));
   }
 
-  private listEntries(site: ListSite, id: number, series: SeriesIds, episodes: DatedEpisode[]): ShowEntry[] {
+  /** The entries of a series with their places. Episodes are only needed for what no list has. */
+  listEntries(site: ListSite, series: SeriesIds, episodes: DatedEpisode[]): ShowEntry[] {
+    const id = series[site] ?? 0;
+    if (id <= 0) return [];
     const key = `tv:${series.tmdb ?? 0}`;
     const own = this.links.listOwn(key);
     // An entry that an admin moved to another title is no longer here

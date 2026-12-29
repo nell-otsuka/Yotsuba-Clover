@@ -1,3 +1,4 @@
+import { readCardId } from './animeCards.js';
 import { mergeCast } from './castList.js';
 import type { JellyfinItemDto, WatchThresholds } from './jellyfinClient.js';
 import type { MissingEpisode } from './missingEpisodes.js';
@@ -213,6 +214,7 @@ function normalizeCatalogInput(
   const poster = readString(body.poster);
   return {
     id: body.id,
+    ...(readCardId(body.id) ? { entryId: readCardId(body.id)! } : {}),
     tmdbId: readNumber(body.tmdbId),
     category: body.category,
     format: body.format,

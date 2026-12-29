@@ -111,6 +111,7 @@ export class AnimeIds {
   private index: Index | null = null;
   private keys = new Map<number, string>();
   private shows = new Map<string, ShowEntry[]>();
+  private entries: Record<string, ListedAnime> = {};
   private loading: Promise<void> | null = null;
   private failedAt = 0;
 
@@ -142,6 +143,16 @@ export class AnimeIds {
     return this.shows.get(`${site}:${show}`) ?? [];
   }
 
+  /** The series on TheTVDB that most entries of a title are in. */
+  findTvdb(key: string): number | undefined {
+    const votes = new Map<number, number>();
+    for (const id of this.listEntries(key)) {
+      const show = findStart(this.entries[id]?.places ?? [], 'tvdb')?.show;
+      if (show) votes.set(show, (votes.get(show) ?? 0) + 1);
+    }
+    return [...votes].sort((a, b) => b[1] - a[1])[0]?.[0];
+  }
+
   /** The title an AniList entry belongs to. */
   findTitle(anilistId: number): string | undefined {
     return this.keys.get(anilistId);
@@ -157,7 +168,8 @@ export class AnimeIds {
     this.keys = new Map(
       Object.entries(this.index.titles).flatMap(([key, ids]) => ids.map((id) => [id, key] as const))
     );
-    this.shows = groupByShow(entries ?? {});
+    this.entries = entries ?? {};
+    this.shows = groupByShow(this.entries);
   }
 
   /** Only the very first time has to be waited for. An older list is used until the new one is in. */

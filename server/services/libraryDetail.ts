@@ -1,4 +1,6 @@
 import type { AniListHistory } from './anilistHistory.js';
+import type { AnimeLibrary } from './animeLibrary.js';
+import type { AnimeLinks } from './animeLinks.js';
 import type { LibraryTitle } from './anilistLibraryMatch.js';
 import type { ArrClient } from './arrClient.js';
 import {
@@ -32,6 +34,8 @@ export interface LibraryDetailDeps {
   rewatches?: Rewatches;
   missing?: MissingEpisodes;
   genres?: AnimeGenreStore;
+  anime?: AnimeLibrary;
+  links?: Pick<AnimeLinks, 'find'>;
   keyLoader?: ServiceKeyLoader;
 }
 
@@ -101,35 +105,23 @@ function mapSeriesEpisode(
   return [first, ...others];
 }
 
-/** Loads real episode details, specials classification, size, and watch state for a Jellyfin item. */
-export async function loadJellyfinItemDetail(
-  deps: Pick<LibraryDetailDeps, 'jellyfin' | 'seerr' | 'rewatches' | 'missing' | 'genres' | 'keyLoader'>,
-  session: { userId: string; jellyfinToken: string },
-  jellyfinId: string
-) {
-  const [jfItem, watchThresholds] = await Promise.all([
-    deps.jellyfin.getItem(session.userId, session.jellyfinToken, jellyfinId),
-    resolveWatchThresholds(deps.jellyfin, deps.keyLoader, session.jellyfinToken),
-  ]);
-  if (jfItem.Type !== 'Series') {
-    const { items, rewatch } = deps.rewatches?.view(session.userId, jfItem.Id, [jfItem]) ?? {
-      items: [jfItem],
-      rewatch: undefined,
-    };
-    return {
-      episodes: [],
-      sizeGB: sumGB([jfItem]),
-      ...titleWatchState(items[0], [], watchThresholds, rewatch),
-    };
-  }
+type ItemDetailDeps = Pick<LibraryDetailDeps, 'jellyfin' | 'seerr' | 'rewatches' | 'missing' | 'genres' | 'keyLoader'>;
 
-  const saved = await deps.jellyfin.getSeriesEpisodes(session.userId, session.jellyfinToken, jellyfinId);
-  const { items: eps, rewatch } = deps.rewatches?.view(session.userId, jellyfinId, saved) ?? {
+export interface UserSession {
+  userId: string;
+  jellyfinToken: string;
+}
+
+/** An installed series with its files, as they are in a rewatch, and its episodes for the app. */
+export async function readSeries(deps: ItemDetailDeps, session: UserSession, jfItem: JellyfinItemDto, thresholds: WatchThresholds) {
+  const { userId, jellyfinToken } = session;
+  const saved = await deps.jellyfin.getSeriesEpisodes(userId, jellyfinToken, jfItem.Id);
+  const { items: files, rewatch } = deps.rewatches?.view(userId, jfItem.Id, saved) ?? {
     items: saved,
     rewatch: undefined,
   };
-  const taken = new Set(eps.map((ep) => `${ep.ParentIndexNumber ?? 1}:${ep.IndexNumber ?? 1}`));
-  const rawEpisodes = eps.flatMap((ep) => mapSeriesEpisode(ep, taken, watchThresholds));
+  const taken = new Set(files.map((ep) => `${ep.ParentIndexNumber ?? 1}:${ep.IndexNumber ?? 1}`));
+  const rawEpisodes = files.flatMap((ep) => mapSeriesEpisode(ep, taken, thresholds));
   const tmdbId = Number(jfItem.ProviderIds?.Tmdb || 0);
   const hasSeasonZero = rawEpisodes.some((ep) => ep.season === 0);
   const searchMovies =
@@ -141,17 +133,45 @@ export async function loadJellyfinItemDetail(
     usualRuntimeMin: usualRuntime(rawEpisodes.filter((ep) => ep.season > 0)),
     movies: [...animeMovies, ...searchMovies],
   });
+  return { saved, files, rewatch, episodes };
+}
 
+/** Loads real episode details, specials classification, size, and watch state for a Jellyfin item. */
+export async function loadJellyfinItemDetail(
+  deps: ItemDetailDeps & Pick<LibraryDetailDeps, 'anime' | 'facts'>,
+  session: UserSession,
+  jellyfinId: string
+) {
+  const [jfItem, thresholds] = await Promise.all([
+    deps.jellyfin.getItem(session.userId, session.jellyfinToken, jellyfinId),
+    resolveWatchThresholds(deps.jellyfin, deps.keyLoader, session.jellyfinToken),
+  ]);
+  if (jfItem.Type !== 'Series') {
+    const { items, rewatch } = deps.rewatches?.view(session.userId, jfItem.Id, [jfItem]) ?? {
+      items: [jfItem],
+      rewatch: undefined,
+    };
+    return {
+      episodes: [],
+      sizeGB: sumGB([jfItem]),
+      ...titleWatchState(items[0], [], thresholds, rewatch),
+    };
+  }
+  const { saved, files, rewatch, episodes } = await readSeries(deps, session, jfItem, thresholds);
+  const known = deps.facts?.getEpisodes(Number(jfItem.ProviderIds?.Tmdb || 0)) ?? [];
+  const rest = deps.anime?.findRest({ series: jfItem, files, known });
+  if (rest) {
+    const ids = new Set(rest.map((ep) => ep.Id));
+    return {
+      episodes: episodes.filter((ep) => ids.has(ep.jellyfinEpisodeId)),
+      sizeGB: sumGB(rest),
+      ...titleWatchState(jfItem, rest, thresholds, rewatch),
+    };
+  }
   return {
     episodes,
-    sizeGB: sumGB(eps),
-    ...titleWatchState(
-      jfItem,
-      eps,
-      watchThresholds,
-      rewatch,
-      deps.missing?.list(session.userId, jfItem, saved)
-    ),
+    sizeGB: sumGB(files),
+    ...titleWatchState(jfItem, files, thresholds, rewatch, deps.missing?.list(session.userId, jfItem, saved)),
   };
 }
 

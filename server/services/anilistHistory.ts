@@ -114,6 +114,13 @@ export class AniListHistory {
     };
   }
 
+  /** What the user's list has of an entry, as it was read last. */
+  createEntryFinder(userId: string): (id: number) => ListEntry | undefined {
+    if (!this.isOn(userId)) return () => undefined;
+    const byId = new Map(this.deps.store.get(userId).entries.map((entry) => [entry.id, entry]));
+    return (id) => byId.get(id);
+  }
+
   /** Keeps the copy right after an episode was saved on AniList. */
   noteSaved(
     userId: string,

@@ -1,0 +1,117 @@
+import { describe, expect, it } from 'vitest';
+import { readCardId, readNumbers } from '../services/animeCards.js';
+import type { AnimeLibrary, SeriesOf } from '../services/animeLibrary.js';
+import type { JellyfinItemDto } from '../services/jellyfinClient.js';
+import { create, facts, HALVES } from './helpers/animeLibrary.js';
+
+const file = (season: number, number: number, change: Partial<JellyfinItemDto> = {}): JellyfinItemDto => ({
+  Id: `e${season}-${number}`, Name: `File ${number}`, Type: 'Episode', ParentIndexNumber: season, IndexNumber: number,
+  PremiereDate: '2026-01-04T00:00:00Z', UserData: { Played: false }, ...change,
+});
+const seen = (at: string) => ({ UserData: { Played: true, LastPlayedDate: at } });
+
+const input = (files: JellyfinItemDto[], change: Partial<SeriesOf> = {}): SeriesOf => ({
+  series: { Id: 's', Name: 'Paper Fox', Type: 'Series', ProviderIds: { Tvdb: '5', Tmdb: '50' } }, files, known: [], ...change,
+});
+const item = (change = {}) => ({
+  id: 'jf-s', jellyfinId: 's', tmdbId: 50, category: 'anime', format: 'anime-series', libraryStatus: 'ready',
+  title: 'Paper Fox', poster: 'p', backdrop: 'b', cast: ['kept'], ...change,
+});
+const split = (library: AnimeLibrary, items: ReturnType<typeof item>[], given: SeriesOf) =>
+  library.split('u', items, new Map([['jf-s', given]]), 100) as Promise<Record<string, unknown>[]>;
+
+describe('the cards of a series', () => {
+  it('makes one card for each installed entry, with its own name and numbers', async () => {
+    const library = create(HALVES, [facts(1), facts(2, { startDate: '2026-07-05', episodes: 3 })]);
+    const cards = await split(library, [item()], input([file(1, 1), file(1, 4), file(1, 5)]));
+    expect(cards).toMatchObject([
+      { id: 'al-1', entryId: 1, jellyfinId: 's', title: 'Name 1', poster: 'p1', installedEpisodes: 1, joined: { 1: { from: 1 } }, cast: ['kept'] },
+      { id: 'al-2', entryId: 2, title: 'Name 2', installedEpisodes: 2, joined: { 1: { from: -2, to: 2 } } },
+    ]);
+  });
+
+  it('keeps watched and resume apart, with the real numbers', async () => {
+    const library = create(HALVES, [facts(1), facts(2)]);
+    const cards = await split(library, [item()], input([
+      file(1, 1, seen('2026-02-01T00:00:00Z')), file(1, 2, seen('2026-02-02T00:00:00Z')), file(1, 3, seen('2026-02-03T00:00:00Z')),
+      file(1, 4, seen('2026-08-01T00:00:00Z')), file(1, 5),
+    ]));
+    expect(cards[0]).toMatchObject({ watched: true, resumeEpisode: undefined, lastPlayedAt: '2026-02-03T00:00:00Z' });
+    expect(cards[1]).toMatchObject({ watched: undefined, resumeSeason: 1, resumeEpisode: 5 });
+  });
+
+  it('goes on after episodes that were seen elsewhere, and names a missing one', async () => {
+    const known = [1, 2, 3].map((number) => ({ season: 2, number, airDate: '2026-07-05' }));
+    const library = create(HALVES, [facts(1), facts(2)], [{ id: 2, progress: 1, seenAt: '2026-08-01T00:00:00Z', status: 'CURRENT' }]);
+    const [second] = await split(library, [item()], input([file(1, 6)], { known }));
+    // TMDB calls it season 2, episode 2. The file will be season 1, episode 5
+    expect(second).toMatchObject({ id: 'al-2', nextMissing: { season: 1, episode: 5 }, listStatuses: ['CURRENT'] });
+  });
+
+  it('divides a rewatch by the seasons of a card', async () => {
+    const raw = { 'anilist:1': { 'tvdb_show:5:s1': { '1-2': '1-2' } }, 'anilist:2': { 'tvdb_show:5:s2': { '1-2': '1-2' } } };
+    const cards = await split(create(raw, [facts(1), facts(2)]), [item()], input(
+      [file(1, 1, seen('2026-02-01T00:00:00Z')), file(1, 2), file(2, 1)],
+      { rewatch: { seasons: [1], sortedAt: '2026-01-01T00:00:00Z' } }
+    ));
+    expect(cards[0]).toMatchObject({ rewatch: { seasons: [1] }, resumeSeason: 1, resumeEpisode: 2 });
+    expect(cards[1].rewatch).toBeUndefined();
+  });
+
+  it('counts an entry that is only made of specials like any other', async () => {
+    const raw = { ...HALVES, 'anilist:3': { 'tvdb_show:5:s0': { '1-2': '3-4' } } };
+    const library = create(raw, [facts(1), facts(3, { format: 'OVA', startDate: '2027-01-01' })]);
+    const cards = await split(library, [item()], input([
+      file(1, 1), file(0, 1, { PremiereDate: '2027-05-01' }), file(0, 3, seen('2027-02-01T00:00:00Z')), file(0, 4),
+    ]));
+    expect(cards.map(({ id, installedEpisodes, hasSpecials }) => [id, installedEpisodes, hasSpecials])).toEqual([
+      ['al-1', 2, true], ['al-3', 2, undefined],
+    ]);
+    expect(cards[1]).toMatchObject({ resumeSeason: 0, resumeEpisode: 4, joined: { 0: { from: -1, to: 2, numbers: { 3: 1, 4: 2 } } } });
+  });
+
+  it('leaves files without an entry on the card of the series', async () => {
+    const cards = await split(create(HALVES, [facts(1), facts(2)]), [item()], input([file(1, 1), file(7, 1), file(1, 9, { IndexNumber: undefined })]));
+    expect(cards.map(({ id, title, installedEpisodes }) => [id, title, installedEpisodes])).toEqual([
+      ['al-1', 'Name 1', 1], ['jf-s', 'Paper Fox', 2],
+    ]);
+  });
+
+  it('leaves the series whole until AniList said what its entries are, and with TMDB', async () => {
+    const files = input([file(1, 1), file(1, 4)]);
+    expect(await split(create(HALVES, [facts(1)]), [item()], files)).toEqual([item()]);
+    expect(await split(create(HALVES, [facts(1), facts(2)], [], 'tmdb'), [item()], files)).toEqual([item()]);
+  });
+
+  it('keeps chosen pictures on the first card', async () => {
+    const own = item({ artworkBytes: 9, poster: '/api/library/custom-artwork/tv/50/Primary', backdrop: 'b' });
+    const cards = await split(create(HALVES, [facts(1), facts(2, { startDate: '2026-07-05' })]), [own], input([file(1, 4), file(1, 1)]));
+    expect(cards.map(({ poster, backdrop, artworkBytes }) => [poster, backdrop, artworkBytes])).toEqual([
+      [own.poster, 'b1', 9], ['p2', 'b2', undefined],
+    ]);
+  });
+
+  it('shows saved titles and movies as their entry, and none twice', async () => {
+    const raw = { ...HALVES, 'anilist:9': { 'tmdb_movie:90': {} } };
+    const library = create(raw, [facts(1, { startDate: '2026-07-05' }), facts(2), facts(9, { format: 'MOVIE' })]);
+    const saved = item({ id: 'tmdb-tv-50', libraryStatus: 'saved', jellyfinId: undefined });
+    const movie = item({ id: 'jf-m', format: 'anime-movie', tmdbId: 90 });
+    expect((await split(library, [saved, movie], input([]))).map(({ id, title }) => [id, title])).toEqual([
+      ['al-2', 'Name 2'], ['al-9', 'Name 9'],
+    ]);
+    const cards = await split(library, [item(), { ...saved, id: 'al-2', entryId: 2 } as never], input([file(1, 4)]));
+    expect(cards.map(({ id, libraryStatus }) => [id, libraryStatus])).toEqual([['al-2', 'ready']]);
+  });
+});
+
+describe('readNumbers', () => {
+  it('lists every number only when they do not simply go on', () => {
+    const at = (season: number, number: number, own: number) => ({ season, number, own });
+    expect(readNumbers([at(1, 13, 1), at(1, 14, 2), at(2, 1, 3)])).toEqual({ 1: { from: -11, to: 2 }, 2: { from: 3, to: 3 } });
+    expect(readNumbers([at(0, 2, 1), at(0, 5, 2)])[0]).toEqual({ from: 0, to: 2, numbers: { 2: 1, 5: 2 } });
+  });
+});
+
+it('reads the entry from the id of a card', () => {
+  expect(['al-12', 'al-0', 'al-x', 'jf-12', 'tmdb-tv-12'].map(readCardId)).toEqual([12, null, null, null, null]);
+});

@@ -32,7 +32,7 @@ import {
 import type { Rewatches } from '../services/rewatches.js';
 import type { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 import { StreamTicketStore } from '../services/streamTickets.js';
-import { readSavedWatchState } from '../services/watchState.js';
+import { type ReadWatchStateOptions, readSavedWatchState } from '../services/watchState.js';
 import type { SessionStore } from '../store/sessionStore.js';
 import type { SubtitleFitStore } from '../store/subtitleFitStore.js';
 import type { SubtitleVisibilityStore } from '../store/subtitleVisibilityStore.js';
@@ -56,6 +56,7 @@ interface PlaybackRoutesDeps {
   getSubtitleLanguage?: () => string;
   rewatches?: Rewatches;
   missing?: MissingEpisodes;
+  readCards?: (userId: string) => ReadWatchStateOptions['readCards'];
   requireAuth: RequestHandler;
 }
 
@@ -217,6 +218,7 @@ function registerPlaybackProgressRoute(
         thresholds,
         rewatches: deps.rewatches,
         missing: deps.missing,
+        readCards: deps.readCards?.(session.userId),
       }).catch(() => undefined);
       res.json({ ok: true, saved });
     } catch {
