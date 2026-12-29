@@ -2,6 +2,7 @@ import type { RewatchStore } from '../store/rewatchStore.js';
 import type { UserProfileStore } from '../store/userProfileStore.js';
 import type { WaitingSave, WaitingSaveStore } from '../store/waitingSaveStore.js';
 import { normalizeUserId } from '../utils/userId.js';
+import { matchOfCard } from './anilistCards.js';
 import type { AniListClient, AniListScrobbleResult } from './anilistClient.js';
 import type { AniListHistory } from './anilistHistory.js';
 import { AniListApiError } from './anilistRequest.js';
@@ -45,12 +46,12 @@ export class WatchedSaves {
   async save(
     userId: string,
     mediaId: number,
-    { episode, isMovie }: { episode: number; isMovie: boolean }
+    { episode, isMovie, card }: Pick<WaitingSave, 'episode' | 'isMovie' | 'card'>
   ): Promise<WatchedSaveResult> {
     const { store, profiles } = this.deps;
     const username = profiles.getPrefs(userId).anilistUsername;
     // Kept first, so a restart in the middle loses nothing
-    store.keep(userId, mediaId, { episode, isMovie, username });
+    store.keep(userId, mediaId, { episode, isMovie, username, ...(card ? { card } : {}) });
     try {
       const result = await this.send(userId, mediaId, { episode, isMovie });
       this.retryMs = FIRST_RETRY_MS;
@@ -79,7 +80,7 @@ export class WatchedSaves {
     for (const { userId, mediaId, save } of store.list()) {
       const { anilistConnected, anilistToken, anilistUsername } = profiles.getPrefs(userId);
       if (!anilistConnected || !anilistToken || this.sending.has(this.keyOf(userId, mediaId))) continue;
-      if (anilistUsername !== save.username || !this.isWanted(userId, mediaId)) {
+      if (anilistUsername !== save.username || !this.isWanted(userId, mediaId, save.card)) {
         store.drop(userId, mediaId);
         continue;
       }
@@ -96,11 +97,12 @@ export class WatchedSaves {
   }
 
   /** While it waits, the user can choose another entry or none, or start over. */
-  private isWanted(userId: string, mediaId: number): boolean {
+  private isWanted(userId: string, mediaId: number, card?: number): boolean {
     const again = this.deps.rewatches.get(userId).entries[mediaId];
     if (again && !again.isOver) return false;
-    const matches = Object.values(this.deps.profiles.getAniListMatches(userId));
-    return matches.some((match) => match.mediaId === mediaId);
+    const matches = this.deps.profiles.getAniListMatches(userId);
+    if (card) return matchOfCard(matches, card).mediaId === mediaId;
+    return Object.values(matches).some((match) => match.mediaId === mediaId);
   }
 
   private keyOf(userId: string, mediaId: number): string {

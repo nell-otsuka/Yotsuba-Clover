@@ -1,81 +1,39 @@
 import { useMemo } from 'react';
 import { useRelatedTitles } from '../../hooks/useLibraryExtras';
 import type { MediaItem } from '../../types';
-import { collectionKey } from '../../utils/collections';
-import { mediaTypeOf } from '../../utils/format';
-import { PosterCard } from '../ui/PosterCard';
-import { PosterSkeleton } from '../ui/PosterGridSkeleton';
-import { ScrollRow } from '../ui/ScrollRow';
+import { cardKeyOf, listRelations, titleKeyOf } from '../../utils/animeCards';
+import { TitleRow } from './TitleRow';
+import type { TitleRowActions } from './TitleRow';
 
-const CARD_CLASS = 'w-[164px] shrink-0 sm:w-[168px]';
-
-interface MoreLikeThisProps {
+interface MoreLikeThisProps extends TitleRowActions {
   item: MediaItem;
   /** What is in the library, which is shown as it is there. */
   allItems: MediaItem[];
-  onOpenItem: (item: MediaItem) => void;
-  onWatchItem: (item: MediaItem) => void;
-  /** Missing for people who can only watch. */
-  onDownload?: (item: MediaItem) => void;
-  onToggleInCatalog?: (item: MediaItem) => void;
 }
 
 export function MoreLikeThis({ item, ...props }: MoreLikeThisProps) {
-  const { tmdbId } = item;
-  if (!(tmdbId > 0)) return null;
-  const mediaType = mediaTypeOf(item.format);
-  return (
-    <RelatedRow key={`${mediaType}:${tmdbId}`} mediaType={mediaType} tmdbId={tmdbId} {...props} />
-  );
+  if (!item.entryId && !(item.tmdbId > 0)) return null;
+  return <RecommendedRow key={cardKeyOf(item)} item={item} {...props} />;
 }
 
-function RelatedRow({
-  mediaType,
-  tmdbId,
-  allItems,
-  onOpenItem,
-  onWatchItem,
-  onDownload,
-  onToggleInCatalog,
-}: Omit<MoreLikeThisProps, 'item'> & { mediaType: 'movie' | 'tv'; tmdbId: number }) {
-  const related = useRelatedTitles(mediaType, tmdbId);
-
+function RecommendedRow({ item, allItems, ...actions }: MoreLikeThisProps) {
+  const related = useRelatedTitles(item);
   const titles = useMemo(() => {
-    const inLibrary = new Map(allItems.map((other) => [collectionKey(other), other]));
-    return related?.flatMap(({ key, item }) => inLibrary.get(key) ?? item ?? []);
+    const inLibrary = new Map(
+      allItems.flatMap((other) => [
+        [cardKeyOf(other), other] as const,
+        ...(other.entryId ? [] : [[titleKeyOf(other), other] as const]),
+      ])
+    );
+    return related
+      ?.flatMap(({ key, item: found }) => inLibrary.get(key) ?? found ?? [])
+      .map((title) => ({ item: title }));
   }, [related, allItems]);
+  return <TitleRow heading="More Like This" titles={titles} {...actions} />;
+}
 
-  if (titles?.length === 0) return null;
-
-  return (
-    <section className="flex flex-col gap-3">
-      <h2 className="font-display text-base font-bold tracking-tight text-white sm:text-lg">
-        More Like This
-      </h2>
-      <ScrollRow
-        label="More like this"
-        className="gap-4"
-        arrowOffsetClass="top-[114px] sm:top-[126px]"
-      >
-        {!titles &&
-          Array.from({ length: 8 }, (_, i) => (
-            <div key={i} className={CARD_CLASS}>
-              <PosterSkeleton />
-            </div>
-          ))}
-        {titles?.map((title) => (
-          <div key={title.id} className={CARD_CLASS}>
-            <PosterCard
-              item={title}
-              marksInstalled
-              onOpen={onOpenItem}
-              onWatch={onWatchItem}
-              onDownload={onDownload}
-              onToggleInCatalog={onToggleInCatalog}
-            />
-          </div>
-        ))}
-      </ScrollRow>
-    </section>
-  );
+/** What AniList links to an entry: seasons, movies and stories on the side. */
+export function RelatedRow({ item, allItems, ...actions }: MoreLikeThisProps) {
+  const titles = useMemo(() => listRelations(item, allItems), [item, allItems]);
+  return <TitleRow heading="Related" titles={titles} {...actions} />;
 }

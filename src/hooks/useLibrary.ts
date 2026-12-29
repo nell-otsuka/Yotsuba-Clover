@@ -8,8 +8,8 @@ import type {
   WatchThresholds,
 } from '../types';
 import { DEFAULT_WATCH_THRESHOLDS } from '../types';
+import { isSameCard } from '../utils/cards';
 import { fitEvents, fitItems } from '../utils/categories';
-import { mediaTypeOf } from '../utils/format';
 import { mergeSchedule } from '../utils/schedule';
 import { WatchSaveGuard } from '../utils/watchSaveGuard';
 import {
@@ -47,7 +47,7 @@ interface UseLibraryOptions {
   /** Categories that have a library. */
   categories: CategoryTab[];
   onItemMutated?: (
-    target: { id: string; tmdbId: number; mediaType: 'movie' | 'tv' },
+    target: Pick<MediaItem, 'id' | 'entryId' | 'tmdbId' | 'format'>,
     patch: Partial<MediaItem>
   ) => void;
 }
@@ -126,16 +126,12 @@ export function useLibrary({
   const { scheduleTimer, libraryReqRef, scheduleReqRef, watchGuardRef, libraryRetryRef, loadedAtRef, onItemMutatedRef } = refs;
 
   const patchItem = useCallback((item: MediaItem, patch: Partial<MediaItem>) => {
-    const mediaType = mediaTypeOf(item.format);
     setItems((prev) =>
       prev.map((m) =>
-        m.id === item.id ||
-        (item.tmdbId > 0 && m.tmdbId === item.tmdbId && mediaTypeOf(m.format) === mediaType)
-          ? { ...m, ...patch }
-          : m
+        isSameCard(m, item) ? { ...m, ...patch } : m
       )
     );
-    onItemMutatedRef.current?.({ id: item.id, tmdbId: item.tmdbId, mediaType }, patch);
+    onItemMutatedRef.current?.(item, patch);
   }, [onItemMutatedRef]);
 
   const refreshLibraryRef = useRef<() => Promise<unknown>>(async () => null);

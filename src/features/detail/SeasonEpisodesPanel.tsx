@@ -6,6 +6,7 @@ import type { SeasonGroup } from '../../utils/seasons';
 
 interface SeasonEpisodesPanelProps {
   item: MediaItem;
+  heading?: string;
   seasonGroups: SeasonGroup[];
   activeSeason: number;
   showsAll: boolean;
@@ -17,6 +18,7 @@ interface SeasonEpisodesPanelProps {
 
 export function SeasonEpisodesPanel({
   item,
+  heading,
   seasonGroups,
   activeSeason,
   showsAll,
@@ -33,6 +35,7 @@ export function SeasonEpisodesPanel({
   return (
     <EpisodeList
       item={item}
+      heading={heading}
       seasonGroups={seasonGroups}
       activeSeason={showsAll ? 'all' : currentGroup.seasonNum}
       layout="cards"

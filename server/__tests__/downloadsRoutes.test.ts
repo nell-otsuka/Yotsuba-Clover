@@ -212,6 +212,15 @@ describe('downloadsRoutes', () => {
     expect(remover.deleteTitle).not.toHaveBeenCalled();
   });
 
+  it('never takes the whole series for one card of it', async () => {
+    const card = { tmdbId: 42, format: 'anime-series', title: 'Show', entryId: 7 };
+    expect((await post('/api/downloads/free', card)).status).toBe(400);
+    expect(remover.deleteTitle).not.toHaveBeenCalled();
+    expect((await post('/api/downloads/free', { ...card, episodes: [{ season: 1, number: 2 }] })).status).toBe(200);
+    expect((await post('/api/downloads/free', { ...card, format: 'anime-movie' })).status).toBe(200);
+    expect(remover.deleteTitle).toHaveBeenCalledOnce();
+  });
+
   it('never takes a wrong list of episodes for the whole title', async () => {
     const show = { tmdbId: 42, format: 'tv', title: 'Show' };
     for (const episodes of [[], null, 'all', [{ season: 1 }], [{ number: 1 }], [null]]) {

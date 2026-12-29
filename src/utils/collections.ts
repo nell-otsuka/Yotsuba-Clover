@@ -61,7 +61,7 @@ export const DEFAULT_COLLECTIONS: Collection[] = [
 
 /** The parts of a title that decide where it belongs. */
 type Sortable = Pick<MediaItem, 'id' | 'tmdbId' | 'category' | 'format' | 'genres' | 'year'> &
-  Partial<Pick<MediaItem, 'libraryId' | 'language' | 'studio' | 'studios' | 'tmdbGenres'>>;
+  Partial<Pick<MediaItem, 'entryId' | 'libraryId' | 'language' | 'studio' | 'studios' | 'tmdbGenres'>>;
 
 function readKind({ category, format }: Pick<MediaItem, 'category' | 'format'>): CollectionKind {
   const isMovie = isMovieFormat(format);
@@ -69,9 +69,17 @@ function readKind({ category, format }: Pick<MediaItem, 'category' | 'format'>):
   return isMovie ? 'movie' : 'tv';
 }
 
-/** The same title before and after it was installed. */
-export function collectionKey({ id, tmdbId, format }: Pick<MediaItem, 'id' | 'tmdbId' | 'format'>) {
+/** The same title before and after it was installed. A card goes by its entry. */
+function collectionKey({ id, tmdbId, entryId, format }: Pick<Sortable, 'id' | 'tmdbId' | 'entryId' | 'format'>) {
+  if (entryId) return `al:${entryId}`;
   return tmdbId > 0 ? `${mediaTypeOf(format)}:${tmdbId}` : id;
+}
+
+/** Whether somebody put it in or took it out. What was chosen for the whole title counts for its cards. */
+function readChoice(item: Sortable, { added, removed }: Collection): boolean | undefined {
+  const keys = [item, { ...item, entryId: undefined }].map(collectionKey);
+  const key = keys.find((own) => added.includes(own) || removed.includes(own));
+  return key === undefined ? undefined : added.includes(key);
 }
 
 /** Anime can have the genres of AniList or of TMDB, whichever its collection uses. */
@@ -102,9 +110,7 @@ function fitsRules(item: Sortable, collection: Collection): boolean {
 }
 
 export function isInCollection(item: Sortable, collection: Collection): boolean {
-  const key = collectionKey(item);
-  if (collection.added.includes(key)) return true;
-  return !collection.removed.includes(key) && fitsRules(item, collection);
+  return readChoice(item, collection) ?? fitsRules(item, collection);
 }
 
 /** Puts a title in or takes it out by hand, whatever the rules say. */
@@ -112,7 +118,7 @@ export function setInCollection(item: Sortable, collection: Collection, isIn: bo
   const key = collectionKey(item);
   const added = collection.added.filter((k) => k !== key);
   const removed = collection.removed.filter((k) => k !== key);
-  const fits = fitsRules(item, collection);
+  const fits = isInCollection(item, { ...collection, added, removed });
   if (isIn && !fits) added.push(key);
   if (!isIn && fits) removed.push(key);
   return { ...collection, added, removed };

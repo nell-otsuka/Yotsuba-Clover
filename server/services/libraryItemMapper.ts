@@ -6,7 +6,7 @@ import { buildLibraryImageUrl } from './remoteArtwork.js';
 import { resolveReleaseStatus } from './seerrClient.js';
 import { sumGB } from './seriesSize.js';
 import { type RewatchView, titleWatchState } from './watchState.js';
-import type { ArtworkMediaType, ArtworkStore } from '../store/artworkStore.js';
+import { type ArtworkMediaType, artworkOwnerOf, type ArtworkStore } from '../store/artworkStore.js';
 import {
   type CatalogMediaEntry,
   catalogMediaType,
@@ -149,9 +149,8 @@ export function withFacts<T extends { runtimeMin: number; year: string; genres: 
 }
 
 export function mapCatalogEntry(entry: CatalogMediaEntry, artwork?: ArtworkStore) {
-  const mediaType: ArtworkMediaType =
-    entry.format === 'movie' || entry.format === 'anime-movie' ? 'movie' : 'tv';
-  const custom = artwork && entry.tmdbId > 0 ? artwork.getUrls(mediaType, entry.tmdbId) : null;
+  const owner = artworkOwnerOf(entry);
+  const custom = artwork && owner.id > 0 ? artwork.getUrls(owner.kind, owner.id) : null;
   return {
     ...entry,
     poster: custom?.poster || entry.poster,
@@ -264,9 +263,11 @@ export function removeCatalogEntry(
   catalog: CatalogStore,
   artwork: ArtworkStore | undefined,
   id: string,
-  mediaTypeParam: ArtworkMediaType | undefined
+  mediaTypeParam: ArtworkMediaType | undefined,
+  tmdbId = 0
 ): void {
-  const target = catalog.list().find(
+  const entries = catalog.list();
+  const exact = entries.find(
     (entry) =>
       entry.id === id ||
       (mediaTypeParam !== undefined &&
@@ -274,8 +275,12 @@ export function removeCatalogEntry(
         String(entry.tmdbId) === id &&
         catalogMediaType(entry.format) === mediaTypeParam)
   );
-  if (artwork && target && target.tmdbId > 0) {
-    artwork.remove(catalogMediaType(target.format), target.tmdbId);
-  }
+  // Saved before the title had cards, and shown as its first one
+  const old = readCardId(id)
+    ? entries.find((e) => !e.entryId && e.tmdbId === tmdbId && tmdbId > 0 && catalogMediaType(e.format) === mediaTypeParam)
+    : undefined;
+  const target = exact ?? old;
+  const owner = target && artworkOwnerOf(target);
+  if (artwork && owner && owner.id > 0) artwork.remove(owner.kind, owner.id);
   catalog.remove(target ? target.id : id, mediaTypeParam);
 }

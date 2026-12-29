@@ -183,6 +183,7 @@ describe('role permissions', () => {
       animeIds: { load: async () => undefined } as unknown as AnimeIds,
       animeSeries: {} as AnimeSeries,
       links: { get: () => null, pick: mutation },
+      library: { listRecommended: async () => [] },
       getLibraryUses: () => ({}),
       ...guards,
     }));

@@ -8,6 +8,7 @@ import type { AniListHistory } from '../services/anilistHistory.js';
 import {
   connectAniList,
   disconnectAniList,
+  isOwnEntry,
   removeManualEntry,
   saveManualEntryEdit,
   scrobbleWatchedEpisode,
@@ -94,8 +95,8 @@ function createRouteHelpers(deps: AniListRoutesDeps): RouteHelpers {
     },
     readSavedId(req, res) {
       const mediaId = Number(req.params.mediaId);
-      const matches = Object.values(deps.profiles.getAniListMatches(req.session!.userId));
-      if (mediaId > 0 && matches.some((match) => match.mediaId === mediaId)) return mediaId;
+      const key = (req.body as { key?: unknown } | undefined)?.key ?? req.query.key;
+      if (mediaId > 0 && isOwnEntry(deps.profiles, req.session!.userId, mediaId, key)) return mediaId;
       res.status(404).json({ error: 'Confirm the AniList entry first' });
       return null;
     },

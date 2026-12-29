@@ -154,4 +154,15 @@ describe('WatchedSaves', () => {
     store.delete('u1');
     expect(waiting()).toEqual([]);
   });
+
+  it('still sends what was watched on a card, unless the user chose something else since', async () => {
+    saveWatched.mockRejectedValue(down());
+    await saves.save('u1', 50, { ...ep(2), card: 50 });
+    await saves.save('u1', 60, { ...ep(4), card: 60 });
+    profiles.setAniListMatch('u1', 'al-60:1', { mediaId: null, localTitle: '', season: 1, confirmed: true });
+    saveWatched.mockReset().mockResolvedValue({ mediaId: 50, title: '', progress: 2, status: 'CURRENT', changed: true });
+    await saves.sendWaiting();
+    expect(saveWatched.mock.calls.map(([, mediaId]) => mediaId)).toEqual([50]);
+    expect(waiting()).toEqual([]);
+  });
 });

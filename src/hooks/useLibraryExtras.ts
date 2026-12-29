@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react';
 import { libraryApi } from '../api/libraryApi';
-import type { RelatedTitle } from '../types';
+import type { MediaItem, RelatedTitle } from '../types';
+import { cardKeyOf } from '../utils/animeCards';
+import { mediaTypeOf } from '../utils/format';
 
 /** Shown at once when a title is opened again. */
 const relatedCache = new Map<string, RelatedTitle[]>();
 
 /** Loads related titles for a media item, reusing cached results immediately. */
-export function useRelatedTitles(mediaType: 'movie' | 'tv', tmdbId: number) {
-  const id = `${mediaType}:${tmdbId}`;
+export function useRelatedTitles(item: Pick<MediaItem, 'entryId' | 'format' | 'tmdbId'>) {
+  const { entryId, tmdbId } = item;
+  const mediaType = mediaTypeOf(item.format);
+  const id = cardKeyOf(item);
   const [related, setRelated] = useState(relatedCache.get(id));
 
   useEffect(() => {
     let isCurrent = true;
-    void libraryApi
-      .getRelated(mediaType, tmdbId)
+    void (entryId ? libraryApi.getRecommended(entryId) : libraryApi.getRelated(mediaType, tmdbId))
       .then((res) => {
         relatedCache.set(id, res.titles);
         return res.titles;
@@ -25,7 +28,7 @@ export function useRelatedTitles(mediaType: 'movie' | 'tv', tmdbId: number) {
     return () => {
       isCurrent = false;
     };
-  }, [id, mediaType, tmdbId]);
+  }, [id, entryId, mediaType, tmdbId]);
 
   return related;
 }

@@ -105,4 +105,13 @@ describe('Discover for anime', () => {
     expect(await discover.findTitle(2)).toBe('tv:10');
     expect(await discover.findTitle(9)).toBeNull();
   });
+
+  it('shows entries as cards where the library does', async () => {
+    fetchMock.mockImplementation(async () => answer([entry(1), entry(3, { format: 'MOVIE' })]));
+    const cards = new AnimeDiscover(animeIds, { get, find: async (id) => get(id) }, (format) => format === 'anime-series');
+    const { items } = await cards.list(1, {});
+    expect(items.map(({ id, entryId, tmdbId, anilist }) => [id, entryId, tmdbId, anilist?.id])).toEqual([
+      ['al-1', 1, 10, undefined], ['anilist-3', undefined, 30, 3],
+    ]);
+  });
 });

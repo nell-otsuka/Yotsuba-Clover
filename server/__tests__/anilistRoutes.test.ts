@@ -440,4 +440,40 @@ describe('AniList routes', () => {
       expect(anilist.saveWatched).toHaveBeenCalledWith('tok', 77, { episode: 1, isMovie: false });
     });
   });
+
+  describe('the card of an entry', () => {
+    const card = { ...query, key: `al-${spinoff.id}:1`, title: 'Paper Fox', episode: 11 };
+
+    beforeEach(() => {
+      anilist.getEntryState.mockImplementation(async (_t: string, id: number) => ({
+        media: id === madoka.id ? madoka : spinoff,
+        entry: { status: 'COMPLETED' as const, progress: 12 },
+      }));
+    });
+
+    it('is that entry, whatever it is called and without anything after it', async () => {
+      const { body } = await post('/api/anilist/match', card);
+      expect(body).toMatchObject({ state: 'auto', partKey: card.key, media: { id: spinoff.id } });
+      expect(anilist.searchAnime).not.toHaveBeenCalled();
+      expect(anilist.getSequel).not.toHaveBeenCalled();
+      expect(profiles.getAniListMatches('u1')).toEqual({});
+    });
+
+    it('is saved, changed and taken off the list without a saved match', async () => {
+      await post('/api/anilist/scrobble', { key: card.key, episodeNumber: 3, isMovie: false });
+      expect(anilist.saveWatched).toHaveBeenCalledWith('tok', spinoff.id, { episode: 3, isMovie: false });
+      const edit = { key: card.key, status: 'PAUSED', progress: 3, repeat: 0, score: 0 };
+      expect((await post(`/api/anilist/entries/${spinoff.id}`, edit, 'PUT')).status).toBe(200);
+      expect((await post(`/api/anilist/entries/${madoka.id}`, edit, 'PUT')).status).toBe(404);
+    });
+
+    it('takes another entry or none, until the choice is dropped', async () => {
+      await post('/api/anilist/match', { ...card, partKey: card.key, mediaId: madoka.id }, 'PUT');
+      expect((await post('/api/anilist/match', card)).body).toMatchObject({ state: 'confirmed', media: { id: madoka.id } });
+      await post('/api/anilist/match', { ...card, partKey: card.key, mediaId: null }, 'PUT');
+      expect((await post('/api/anilist/match', card)).body.state).toBe('ignored');
+      await fetch(`${base}/api/anilist/matches/${encodeURIComponent(card.key)}`, { method: 'DELETE' });
+      expect((await post('/api/anilist/match', card)).body).toMatchObject({ media: { id: spinoff.id } });
+    });
+  });
 });

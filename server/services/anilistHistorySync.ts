@@ -1,5 +1,6 @@
 import type { HistoryMark } from '../store/anilistHistoryStore.js';
 import type { SavedAniListMatch } from '../types.js';
+import { type PlaceCards, toCardParts } from './anilistCards.js';
 import {
   AniListIndex,
   isSeen,
@@ -60,7 +61,11 @@ function toEpisode(item: JellyfinItemDto): LibraryEpisode {
   };
 }
 
-export function toTitle(item: JellyfinItemDto, episodes: JellyfinItemDto[]): LibraryTitle {
+export function toTitle(
+  item: JellyfinItemDto,
+  episodes: JellyfinItemDto[],
+  withSpecials = false
+): LibraryTitle {
   const isMovie = item.Type === 'Movie';
   const tmdbId = Number(item.ProviderIds?.Tmdb || 0);
   const id = `jf-${item.Id}`;
@@ -77,7 +82,10 @@ export function toTitle(item: JellyfinItemDto, episodes: JellyfinItemDto[]): Lib
       ? [{ itemId: item.Id, season: 1, number: 1, lastNumber: 1, airDate }]
       : episodes
           .filter(
-            (ep) => ep.LocationType !== 'Virtual' && ep.IndexNumber && ep.ParentIndexNumber !== 0
+            (ep) =>
+              ep.LocationType !== 'Virtual' &&
+              ep.IndexNumber &&
+              (withSpecials || ep.ParentIndexNumber !== 0)
           )
           .map(toEpisode)
           .sort((a, b) => a.season - b.season || a.number - b.number),
@@ -127,6 +135,7 @@ export interface MatchTitleContext {
   saved: Record<string, SavedAniListMatch>;
   getKnownEpisodes?: (tmdbId: number) => KnownEpisode[] | undefined;
   getListedIds?: (key: string) => number[];
+  placeCards?: PlaceCards;
 }
 
 export function matchLibraryTitle(
@@ -134,6 +143,13 @@ export function matchLibraryTitle(
   episodes: JellyfinItemDto[],
   ctx: MatchTitleContext
 ): MatchedTitle {
+  const items = new Map(episodes.map((ep) => [ep.Id, ep]));
+  const whole = toTitle(item, episodes, true);
+  const places = ctx.placeCards?.(item, whole.episodes);
+  if (places) {
+    const parts = toCardParts(places, ctx.list, ctx.saved);
+    return { title: whole, items, match: { parts, unsure: [], found: {} }, seenElsewhere: new Map() };
+  }
   const title = toTitle(item, episodes);
   const tmdbId = Number(item.ProviderIds?.Tmdb || 0);
   const known = title.isMovie ? undefined : ctx.getKnownEpisodes?.(tmdbId);
@@ -150,7 +166,7 @@ export function matchLibraryTitle(
   const seasons = new Set(title.episodes.map((ep) => ep.season));
   return {
     title,
-    items: new Map(episodes.map((ep) => [ep.Id, ep])),
+    items,
     match: {
       parts: match.parts.filter((part) => seasons.has(part.season)),
       unsure: match.unsure.filter((season) => seasons.has(season)),

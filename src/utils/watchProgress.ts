@@ -7,8 +7,7 @@ import {
 } from '../types';
 import type { MarkChoice } from '../api/libraryApi';
 import { isMovieFormat } from './format';
-import { findNextAfter, isRewatchOver } from './seasonOrder';
-import { groupEpisodesBySeason, listSeen } from './seasons';
+import { findNextAfter, isCounted, isRewatchOver, listRegular } from './seasonOrder';
 
 export interface WatchProgressUpdate {
   positionSec: number;
@@ -27,7 +26,8 @@ export const NO_RESUME_POINT = {
 
 /** Whether everything installed was seen, from the episodes that are loaded. */
 export function areAllSeen(episodes: EpisodeItem[]): true | undefined {
-  return listSeen(groupEpisodesBySeason(episodes)).isAll || undefined;
+  const regular = listRegular(episodes);
+  return (regular.length > 0 && regular.every((ep) => ep.watched)) || undefined;
 }
 
 interface NormalizedProgress {
@@ -109,6 +109,11 @@ function patchTargetEpisodes(
   return { updatedEpisodes, alreadyWatched, patch };
 }
 
+function isOnTheSide(episodes: EpisodeItem[] = [], season: number, number: number): boolean {
+  const episode = episodes.find((ep) => (ep.season ?? 1) === season && ep.number === number);
+  return episode ? !isCounted(episode) : season === 0;
+}
+
 const goOnAt = (next: EpisodeItem | null): Partial<MediaItem> => ({
   ...NO_RESUME_POINT,
   ...(next ? { resumeSeason: next.season ?? 1, resumeEpisode: next.number } : {}),
@@ -125,7 +130,7 @@ function resolveClearedResumePatch(
     item.resumeEpisode === undefined ||
     (item.resumeEpisode === targetEp && (item.resumeSeason ?? 1) === targetSeason);
   if (!clearsCurrent) return {};
-  if (targetSeason === 0 && item.resumeEpisode !== undefined) {
+  if (isOnTheSide(episodes, targetSeason, targetEp) && item.resumeEpisode !== undefined) {
     // A special was on the side, so the series goes on where it was
     return goOnAt(findNextAfter(episodes, targetSeason, targetEp, item.rewatch?.seasons));
   }
@@ -152,7 +157,7 @@ function applySeriesProgress(
     const again = item.rewatch?.seasons;
     const endsRewatch = progress.finished && isRewatchOver(updatedEpisodes, again);
     const nextUp =
-      progress.finished && targetSeason > 0
+      progress.finished && !isOnTheSide(updatedEpisodes, targetSeason, targetEp)
         ? findNextAfter(updatedEpisodes, targetSeason, targetEp, endsRewatch ? undefined : again)
         : null;
     return {
@@ -192,6 +197,16 @@ export function applyWatchProgress(
   return applySeriesProgress(item, seasonNumber ?? 1, episodeNumber ?? 1, progress);
 }
 
+/** The installed episodes a mark is for, when only a part of the series is meant. */
+export function listMarked(episodes: EpisodeItem[], season?: number) {
+  // Specials only count when there is nothing else
+  const hasRegular = episodes.some((ep) => ep.downloaded && isCounted(ep));
+  return episodes
+    .filter((ep) => ep.downloaded)
+    .filter((ep) => (season === undefined ? isCounted(ep) || !hasRegular : (ep.season ?? 1) === season))
+    .map((ep) => ({ season: ep.season ?? 1, number: ep.number }));
+}
+
 /** The library patch for marking by hand, until the server answers. */
 export function applyMark(item: MediaItem, choice: MarkChoice): Partial<MediaItem> {
   const { watched, season, episodes: chosen } = choice;
@@ -199,13 +214,9 @@ export function applyMark(item: MediaItem, choice: MarkChoice): Partial<MediaIte
     return { ...NO_RESUME_POINT, watched: watched || undefined };
   }
   if (!item.episodes) return {};
-  // Specials only count when there is nothing else
-  const hasRegular = item.episodes.some((ep) => ep.downloaded && (ep.season ?? 1) > 0);
-  const isChosen = (ep: EpisodeItem) => {
-    const own = ep.season ?? 1;
-    if (chosen) return chosen.some((c) => c.season === own && c.number === ep.number);
-    return season === undefined ? own > 0 || !hasRegular : own === season;
-  };
+  const marked = chosen ?? listMarked(item.episodes, season);
+  const isChosen = (ep: EpisodeItem) =>
+    marked.some((c) => c.season === (ep.season ?? 1) && c.number === ep.number);
   const episodes = item.episodes.map((ep) =>
     ep.downloaded && isChosen(ep) ? { ...ep, watched, progressPct: undefined } : ep
   );
@@ -219,6 +230,15 @@ export function resumePercent(item: MediaItem): number {
   if (!item.resumeMinutes || !length) return 0;
   return Math.min(95, Math.max(2, Math.round((item.resumeMinutes / length) * 100)));
 }
+
+/** Clears what `pickWatchFields` picks. */
+export const NO_WATCH_FIELDS = {
+  ...NO_RESUME_POINT,
+  watched: undefined,
+  lastPlayedAt: undefined,
+  nextMissing: undefined,
+  rewatch: undefined,
+} satisfies Partial<MediaItem>;
 
 /** The resume point a title shows. */
 export function pickWatchFields(item: MediaItem): Partial<MediaItem> {
@@ -248,7 +268,9 @@ export function keepEpisodeProgress(
 }
 
 /** The library patch for what Jellyfin confirmed it saved. */
-export function applySavedWatchState(item: MediaItem, saved: SavedWatchState): Partial<MediaItem> {
+export function applySavedWatchState(item: MediaItem, answer: SavedWatchState): Partial<MediaItem> {
+  // A series can be shown as several cards, each with its own state
+  const saved = { ...(answer.cards?.find(({ id }) => id === item.id) ?? answer), episodes: answer.episodes };
   const byId = new Map((saved.episodes || []).map((ep) => [ep.jellyfinEpisodeId, ep]));
   return {
     watched: saved.watched,

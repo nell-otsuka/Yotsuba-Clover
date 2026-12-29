@@ -21,6 +21,8 @@ export interface EpisodeItem {
   specialKind?: SpecialKind;
   displaySeason?: number;
   afterEpisode?: number;
+  /** Where it stands on the card of an AniList entry. In-season recaps are at halves. */
+  place?: number;
   title: string;
   overview: string;
   durationMin: number;
@@ -32,7 +34,15 @@ export interface EpisodeItem {
   sizeGB?: number;
 }
 
-export type JoinedSeasons = Record<number, { from: number; to: number }>;
+export type JoinedSeasons = Record<
+  number,
+  {
+    from: number;
+    to: number;
+    /** Every number by its real one, when they do not simply go on. */
+    numbers?: Record<number, number>;
+  }
+>;
 
 /** What Jellyfin saved for a movie or series after playback stopped. */
 export interface SavedWatchState {
@@ -47,6 +57,8 @@ export interface SavedWatchState {
   nextMissing?: { season: number; episode: number };
   rewatch?: { seasons: number[] };
   episodes?: { jellyfinEpisodeId: string; watched: boolean; progressPct?: number }[];
+  /** The same for every card of a series that is shown as several. */
+  cards?: SavedWatchState[];
 }
 
 /** What a season has of its own. Either text is empty when it has none. */
@@ -65,7 +77,7 @@ export interface Trailer {
 }
 
 export interface RelatedTitle {
-  /** `movie:<TMDB id>` or `tv:<TMDB id>`. */
+  /** `movie:<TMDB id>`, `tv:<TMDB id>` or `al:<AniList id>`. */
   key: string;
   /** Missing when it can only be shown if it is in the library. */
   item?: MediaItem;
@@ -81,6 +93,10 @@ export interface MediaItem {
     /** Other entries belong to the same title. */
     isShared: boolean;
   };
+  /** Set when this is the card of one AniList entry. Others can have the same `tmdbId`. */
+  entryId?: number;
+  /** What is installed of a series that has cards, but on none of them. */
+  isRest?: boolean;
   jellyfinId?: string;
   tmdbId: number;
   category: CategoryTab;
@@ -158,6 +174,14 @@ export interface MediaItem {
   /** Known once the title was opened. */
   seasons?: SeasonInfo[];
   episodes?: EpisodeItem[];
+  /** What AniList links directly, in the order it came out. */
+  related?: RelatedEntry[];
+}
+
+export interface RelatedEntry {
+  /** How AniList calls it, like `SIDE_STORY`. */
+  relation: string;
+  item: MediaItem;
 }
 
 export interface ScheduleEvent {

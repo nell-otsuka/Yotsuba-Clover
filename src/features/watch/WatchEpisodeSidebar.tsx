@@ -37,9 +37,7 @@ export function WatchEpisodeSidebar({
       seasonGroups={seasonGroups}
       activeSeason={browsingSeason}
       layout="rows"
-      playingSeason={playingSeason}
-      playingEpisode={playingEpisode}
-      playingPct={playingPct}
+      playing={{ season: playingSeason, episode: playingEpisode, pct: playingPct }}
       onSelectSeason={onSelectBrowsingSeason}
       onSelectEpisode={(ep, seasonNum) => onSelectEpisode(ep.number, seasonNum)}
       onPickRelease={

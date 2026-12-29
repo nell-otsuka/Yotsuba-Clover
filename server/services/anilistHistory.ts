@@ -1,3 +1,4 @@
+import { matchOfCard, type PlaceCards } from './anilistCards.js';
 import type { AniListHistoryStore, HistoryMark } from '../store/anilistHistoryStore.js';
 import type { UserProfileStore } from '../store/userProfileStore.js';
 import type { AniListClient, AniListScrobbleResult } from './anilistClient.js';
@@ -63,6 +64,7 @@ export class AniListHistory {
       getLibraryUses?: () => Record<string, LibraryUse>;
       getKnownEpisodes?: (tmdbId: number) => KnownEpisode[] | undefined;
       getListedIds?: (key: string) => number[];
+      placeCards?: PlaceCards;
     }
   ) {}
 
@@ -114,11 +116,20 @@ export class AniListHistory {
     };
   }
 
-  /** What the user's list has of an entry, as it was read last. */
-  createEntryFinder(userId: string): (id: number) => ListEntry | undefined {
-    if (!this.isOn(userId)) return () => undefined;
-    const byId = new Map(this.deps.store.get(userId).entries.map((entry) => [entry.id, entry]));
-    return (id) => byId.get(id);
+  /**
+   * What the user's list has for the card of an entry, as it was read last. What was seen there
+   * only counts here when the user wants that.
+   */
+  createEntryFinder(userId: string): (entryId: number) => ListEntry | undefined {
+    const { profiles, store } = this.deps;
+    if (!profiles.getPrefs(userId).anilistToken) return () => undefined;
+    const isOn = this.isOn(userId);
+    const matches = profiles.getAniListMatches(userId);
+    const byId = new Map(store.get(userId).entries.map((entry) => [entry.id, entry]));
+    return (entryId) => {
+      const entry = byId.get(matchOfCard(matches, entryId).mediaId ?? 0);
+      return entry && !isOn ? { ...entry, progress: 0 } : entry;
+    };
   }
 
   /** Keeps the copy right after an episode was saved on AniList. */
@@ -198,12 +209,19 @@ export class AniListHistory {
       );
   }
 
+  /** The cards a title is shown as, as far as they are installed. Null when it is only one title. */
+  findCards(userId: string, item: JellyfinItemDto, episodes: JellyfinItemDto[]): MatchedTitle | null {
+    if (!this.deps.placeCards?.(item, [])) return null;
+    return this.createMatcher(userId)(item, episodes);
+  }
+
   private createMatcher(userId: string) {
     const ctx = {
       list: new AniListIndex(this.deps.store.get(userId).entries),
       saved: this.deps.profiles.getAniListMatches(userId),
       getKnownEpisodes: this.deps.getKnownEpisodes,
       getListedIds: this.deps.getListedIds,
+      placeCards: this.deps.placeCards,
     };
     return (item: JellyfinItemDto, episodes: JellyfinItemDto[]): MatchedTitle =>
       matchLibraryTitle(item, episodes, ctx);

@@ -1,6 +1,8 @@
 import type { AnimeFactsStore } from '../store/animeFactsStore.js';
 import { sleep } from '../utils/sleep.js';
+import type { CardPlace } from './anilistCards.js';
 import type { AniListHistory } from './anilistHistory.js';
+import type { LibraryEpisode, ListEntry } from './anilistLibraryMatch.js';
 import {
   type AnimeCards,
   cardIdOf,
@@ -10,6 +12,7 @@ import {
 } from './animeCards.js';
 import type { AnimeIds } from './animeIds.js';
 import type { AnimeLinks } from './animeLinks.js';
+import type { AnimeRecommendations } from './animeRecommendations.js';
 import type { JellyfinItemDto, WatchThresholds } from './jellyfinClient.js';
 import type { KnownEpisode } from './missingEpisodes.js';
 import { sumGB } from './seriesSize.js';
@@ -39,6 +42,9 @@ interface ListItem {
   poster: string;
   backdrop: string;
   artworkBytes?: number;
+  jellyfinId?: string;
+  lastPlayedAt?: string;
+  shelved?: boolean;
 }
 
 export interface AnimeLibraryDeps {
@@ -47,26 +53,40 @@ export interface AnimeLibraryDeps {
   facts: Pick<AnimeFactsStore, 'get' | 'refresh'>;
   cards: AnimeCards;
   history: Pick<AniListHistory, 'createEntryFinder'>;
+  recommendations: Pick<AnimeRecommendations, 'list'>;
   getSources: () => AnimeSources;
+  /** Pictures that were chosen for a card. */
+  getArtwork?: (entryId: number) => OwnArtwork;
+  /** What a user took out of Continue Watching, and when. */
+  getLeftTitles?: (userId: string) => Record<string, string>;
 }
 
+interface OwnArtwork {
+  poster?: string;
+  backdrop?: string;
+  artworkBytes: number;
+}
+
+/** An entry the way Discover shows any title. */
+type EntryItem = ReturnType<typeof describeEntry> & { id: string; entryId: number; tmdbId: number; format: string };
+
 export interface RelatedEntry {
-  entryId: number;
   /** How AniList calls it, like `SIDE_STORY`. */
   relation: string;
-  title: string;
-  startDate: string;
-  poster: string;
-  format: string;
+  item: EntryItem;
 }
 
 export type SeriesOf = Omit<SeriesInput, 'getEntry'>;
 
 /** Turns the anime of the library into cards, one for each AniList entry. */
 export class AnimeLibrary {
+  /** The entries every user saw last in the library. */
+  private readonly shown = new Map<string, number[]>();
+
   constructor(private readonly deps: AnimeLibraryDeps) {}
 
-  private usesAniList(format: string): boolean {
+  /** Whether titles of this kind have a card for each AniList entry. */
+  usesAniList(format: string): boolean {
     const { animeSeries, animeMovies } = this.deps.getSources();
     if (format === 'anime-series') return animeSeries === 'anilist';
     return format === 'anime-movie' && animeMovies === 'anilist';
@@ -95,10 +115,10 @@ export class AnimeLibrary {
     inputs: Map<string, SeriesOf>,
     waitMs: number
   ): Promise<Item[]> {
-    const own = items.filter((item) => this.usesAniList(item.format));
-    if (own.length === 0) return items;
+    const anime = items.filter((item) => this.usesAniList(item.format));
+    if (anime.length === 0) return items;
     await this.deps.ids.load();
-    const wanted = own.flatMap((item) => {
+    const wanted = anime.flatMap((item) => {
       const input = inputs.get(item.id);
       if (input) return this.deps.cards.listInstalled(input);
       return item.entryId ?? this.listEntries(this.keyOf(item));
@@ -113,11 +133,21 @@ export class AnimeLibrary {
     // What was saved before is the card with the files now
     const installed = new Set(cards.filter((c) => c.libraryStatus === 'ready').map(({ id }) => id));
     const shown = new Set<string>();
-    return cards.filter(({ id, libraryStatus }) => {
+    const own = cards.filter(({ id, libraryStatus }) => {
       if (shown.has(id) || (libraryStatus !== 'ready' && installed.has(id))) return false;
       return Boolean(shown.add(id));
     });
+    this.shown.set(userId, own.flatMap(({ entryId }) => entryId ?? []));
+    const left = this.deps.getLeftTitles?.(userId) ?? {};
+    return own.map((item) => {
+      if (!item.entryId) return item;
+      const shelved = isShelved(item, getEntry(item.entryId), left);
+      return { ...this.withChosenArtwork(item), shelved };
+    });
   }
+
+  /** What Discover leaves out. The app itself leaves out the rest until the library was read. */
+  listShown = (userId: string): number[] => this.shown.get(userId) ?? [];
 
   private keyOf = ({ format, tmdbId }: Pick<ListItem, 'format' | 'tmdbId'>) =>
     `${format === 'anime-movie' ? 'movie' : 'tv'}:${tmdbId}`;
@@ -136,11 +166,19 @@ export class AnimeLibrary {
       ...withOwnArtwork(item, describeEntry(facts)),
       id: cardIdOf(id),
       entryId: id,
+      tmdbId: item.tmdbId || Number(this.deps.links.get(id)?.key.split(':')[1] ?? 0),
       ...(item.format === 'anime-series'
         ? { episodesCount: facts.episodes, seasonsCount: 1, runtimeMin: facts.runtimeMin ?? 0 }
         : {}),
       listStatuses: entry ? [entry.status] : undefined,
     };
+  }
+
+  private withChosenArtwork<Item extends ListItem>(item: Item): Item {
+    const own = item.format === 'anime-series' && item.entryId ? this.deps.getArtwork?.(item.entryId) : undefined;
+    if (!own?.artworkBytes) return item;
+    const { poster = item.poster, backdrop = item.backdrop } = own;
+    return { ...item, poster, backdrop, artworkBytes: own.artworkBytes };
   }
 
   private splitSeries<Item extends ListItem>(item: Item, input: SeriesInput): Item[] {
@@ -156,25 +194,61 @@ export class AnimeLibrary {
     return split.rest.length > 0 ? [...cards, withFilesOf(item, split.rest, input.thresholds)] : cards;
   }
 
+  /** Which card every episode is on, or null when this title has none. */
+  place = (item: JellyfinItemDto, episodes: LibraryEpisode[]): CardPlace[] | null => {
+    if (!this.usesAniList(item.Type === 'Movie' ? 'anime-movie' : 'anime-series')) return null;
+    if (item.Type !== 'Movie') return this.deps.cards.place(item, episodes);
+    const entryId = this.findFirst(`movie:${Number(item.ProviderIds?.Tmdb || 0)}`);
+    return entryId ? episodes.map((episode) => ({ entryId, own: 1, episode })) : null;
+  };
+
   /** The ids of a series that is not installed. */
   findIds(tmdbId: number): Record<string, string> {
     const tvdbId = this.deps.ids.findTvdb(`tv:${tmdbId}`);
     return { Tmdb: String(tmdbId), ...(tvdbId ? { Tvdb: String(tvdbId) } : {}) };
   }
 
+  /** Nothing while AniList did not say yet what an entry is. */
+  private toItem(id: number): EntryItem[] {
+    const facts = this.deps.facts.get(id);
+    if (!facts) return [];
+    const [type, tmdbId = 0] = this.deps.links.get(id)?.key.split(':') ?? [];
+    const isMovie = type ? type === 'movie' : facts.format === 'MOVIE';
+    const own = {
+      ...describeEntry(facts),
+      id: cardIdOf(id),
+      entryId: id,
+      tmdbId: Number(tmdbId),
+      category: 'anime',
+      format: isMovie ? 'anime-movie' : 'anime-series',
+      runtimeMin: facts.runtimeMin ?? 0,
+      episodesCount: isMovie ? undefined : facts.episodes,
+      libraryStatus: 'discover',
+      inWatchlist: false,
+      cast: [],
+    };
+    return [own];
+  }
+
   /** What AniList links directly, in the order it came out. */
   async listRelated(id: number): Promise<RelatedEntry[]> {
-    const { facts } = this.deps;
+    const { facts, ids } = this.deps;
     const relations = facts.get(id)?.relations ?? [];
-    await facts.refresh(relations.map((relation) => relation.id));
+    await Promise.all([ids.load(), facts.refresh(relations.map((relation) => relation.id))]);
+    const startOf = ({ item }: RelatedEntry) => facts.get(item.entryId)?.startDate || '9999';
     return relations
-      .flatMap(({ id: other, type }) => {
-        const found = facts.get(other);
-        if (!found) return [];
-        const { title, startDate, poster, format } = found;
-        return [{ entryId: other, relation: type, title, startDate, poster, format }];
-      })
-      .sort((a, b) => (a.startDate || '9999').localeCompare(b.startDate || '9999'));
+      .flatMap(({ id: other, type }) => this.toItem(other).map((item) => ({ relation: type, item })))
+      .sort((a, b) => startOf(a).localeCompare(startOf(b)));
+  }
+
+  /** What people recommend, without what is related already. */
+  async listRecommended(id: number): Promise<{ key: string; item: EntryItem }[]> {
+    const { facts, ids, recommendations } = this.deps;
+    const [found] = await Promise.all([recommendations.list(id), ids.load(), facts.refresh([id])]);
+    const related = new Set(facts.get(id)?.relations.map((relation) => relation.id));
+    const wanted = found.filter((other) => !related.has(other));
+    await facts.refresh(wanted);
+    return wanted.flatMap((other) => this.toItem(other)).map((item) => ({ key: `al:${item.entryId}`, item }));
   }
 
   /** The files of a series that no card shows, or null when it has no cards. */
@@ -209,6 +283,17 @@ export class AnimeLibrary {
   }
 }
 
+/** Paused, dropped or taken out of Continue Watching, and not played since. */
+function isShelved(
+  { id, jellyfinId, lastPlayedAt }: ListItem,
+  entry: ListEntry | undefined,
+  left: Record<string, string>
+): true | undefined {
+  const timeOf = (date?: string) => Date.parse(date || '') || 0;
+  const since = Math.max(timeOf(entry?.shelvedAt), timeOf(left[id]), timeOf(left[jellyfinId ?? '']));
+  return (since > 0 && timeOf(lastPlayedAt) <= since) || undefined;
+}
+
 /** Pictures that somebody chose for the series stay with its first card. */
 function withOwnArtwork<Fields extends { poster: string; backdrop: string }>(item: ListItem, fields: Fields): Fields {
   if (!item.artworkBytes) return fields;
@@ -228,6 +313,7 @@ function withFilesOf<Item extends ListItem>(
   const state = titleWatchState(NO_SERIES, files, thresholds);
   return {
     ...item,
+    isRest: true,
     installedEpisodes: files.length,
     sizeGB: sumGB(files),
     upcoming: undefined,

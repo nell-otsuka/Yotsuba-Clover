@@ -40,6 +40,7 @@ import {
   safeImageType,
   withProviders,
 } from '../services/remoteArtwork.js';
+import { readRewatchChoice } from '../services/rewatchBegin.js';
 import type { Rewatches } from '../services/rewatches.js';
 import type { SeerrClient } from '../services/seerrClient.js';
 import type { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
@@ -282,7 +283,7 @@ function registerCatalogRoutes(router: Router, deps: LibraryRoutesDeps, sendErro
   router.delete('/catalog/:id', deps.requireAdmin, (req, res) => {
     const mediaTypeParam =
       req.query.mediaType === 'movie' ? 'movie' : req.query.mediaType === 'tv' ? 'tv' : undefined;
-    removeCatalogEntry(deps.catalog, deps.artwork, String(req.params.id), mediaTypeParam);
+    removeCatalogEntry(deps.catalog, deps.artwork, String(req.params.id), mediaTypeParam, Number(req.query.tmdbId) || 0);
     res.json({ ok: true });
   });
 }
@@ -309,19 +310,16 @@ function registerWatchStateRoutes(
   });
 
   router.put('/:jellyfinId/rewatch', deps.requireAuth, async (req: AuthenticatedRequest, res) => {
-    const { seasons } = (req.body || {}) as { seasons?: unknown };
-    const isValid =
-      seasons === undefined ||
-      (Array.isArray(seasons) && seasons.length > 0 && seasons.every(Number.isInteger));
-    if (!isValid) { res.status(400).json({ error: 'Invalid seasons' }); return; }
+    const choice = readRewatchChoice(req.body);
+    if (!choice) { res.status(400).json({ error: 'Invalid seasons' }); return; }
     await changeSeen(req, res, 'Could not start the rewatch', (itemId) =>
-      deps.rewatches!.start(req.session!, itemId, seasons as number[] | undefined)
+      deps.rewatches!.start(req.session!, itemId, choice)
     );
   });
 
   router.delete('/:jellyfinId/rewatch', deps.requireAuth, async (req: AuthenticatedRequest, res) => {
     await changeSeen(req, res, 'Could not stop the rewatch', async (itemId) => {
-      await deps.rewatches!.stop(req.session!, itemId);
+      await deps.rewatches!.stop(req.session!, itemId, Number(req.query.entryId) || undefined);
       return true;
     });
   });

@@ -184,7 +184,7 @@ describe('EpisodeList', () => {
   });
 
   it('marks the playing episode in rows, and says when the next one airs', () => {
-    renderList({ layout: 'rows', playingSeason: 1, playingEpisode: 3, playingPct: 64 });
+    renderList({ layout: 'rows', playing: { season: 1, episode: 3, pct: 64 } });
     expect(screen.getByRole('button', { current: true })).toBe(episode('Active Ep'));
     expect(episode('Active Ep')).toHaveTextContent('Now Playing');
     expect(screen.getAllByText('Now Playing')).toHaveLength(1);
@@ -200,7 +200,7 @@ describe('EpisodeList', () => {
     renderList();
     expect(bars()).toEqual([[episode('Active Ep'), '20%']]);
     cleanup();
-    renderList({ layout: 'rows', playingSeason: 1, playingEpisode: 3, playingPct: 64 });
+    renderList({ layout: 'rows', playing: { season: 1, episode: 3, pct: 64 } });
     expect(bars()).toEqual([[episode('Active Ep'), '64%']]);
   });
 
@@ -222,8 +222,7 @@ describe('EpisodeList', () => {
       layout,
       seasonGroups: [createGroup([special], 0), createGroup([createEpisode({ title: 'First' })], 1)],
       activeSeason: 0,
-      playingSeason: 0,
-      playingEpisode: 1,
+      playing: { season: 0, episode: 1 },
     });
     expect(episode('OVA Special')).toHaveTextContent('Special 1');
     expect(episode('OVA Special')).toHaveAttribute('aria-current', 'true');

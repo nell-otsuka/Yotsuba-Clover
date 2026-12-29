@@ -16,6 +16,8 @@ export interface Download {
   id: string;
   startedBy: 'app' | 'sonarr' | 'radarr';
   tmdbId: number;
+  /** Which AniList entry it was started for. */
+  entryId?: number;
   format: MediaFormat;
   title: string;
   poster: string;

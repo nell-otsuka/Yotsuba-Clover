@@ -28,7 +28,7 @@ const SITES: ListSite[] = ['tvdb', 'tmdb'];
 const MAIN_FORMATS = new Set(['TV', 'ONA', 'TV_SHORT']);
 
 /** The site whose numbers fit best. Files are numbered like TheTVDB when both do. */
-function placeBest<Episode extends DatedEpisode>(
+export function placeBest<Episode extends DatedEpisode>(
   series: Pick<AnimeSeries, 'place'>,
   ids: SeriesIds,
   episodes: Episode[]

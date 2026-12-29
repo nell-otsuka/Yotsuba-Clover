@@ -1,10 +1,10 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import { useEffect, useMemo, useRef } from 'react';
 import type { MediaItem, UserAccount } from '../types';
-import { addDownloadingTitles, attachDownloads, isSameTitle } from '../utils/downloads';
+import { isSameCard } from '../utils/cards';
+import { addDownloadingTitles, attachDownloads } from '../utils/downloads';
 import type { Features } from '../utils/features';
 import { readFeatures } from '../utils/features';
-import { mediaTypeOf } from '../utils/format';
 import type { AppRoute } from '../utils/routes';
 import { useAccounts } from './useAccounts';
 import { useAppSyncplayPopout } from './useAppSyncplayPopout';
@@ -73,7 +73,7 @@ function useReloadAfterDownload(
         void library.refreshLibrary().then((freshItems) => {
           const opened = openedItemRef.current;
           if (!opened) return;
-          const match = freshItems?.find((m) => m.id === opened.id || isSameTitle(m, opened)) || opened;
+          const match = freshItems?.find((m) => isSameCard(m, opened)) || opened;
           void library.loadItemDetail(match);
         });
       }, delay);
@@ -81,20 +81,6 @@ function useReloadAfterDownload(
     }
   };
   return { clearReloadTimers, reloadAfterDownload };
-}
-
-function patchExternalIfSame(
-  prev: MediaItem | null,
-  target: { id: string; tmdbId: number; mediaType: 'movie' | 'tv' },
-  patch: Partial<MediaItem>
-): MediaItem | null {
-  if (!prev) return prev;
-  const sameId = prev.id === target.id;
-  const sameTmdb =
-    target.tmdbId > 0 &&
-    prev.tmdbId === target.tmdbId &&
-    mediaTypeOf(prev.format) === target.mediaType;
-  return sameId || sameTmdb ? { ...prev, ...patch } : prev;
 }
 
 interface UseLibraryAndDownloadsArgs {
@@ -133,7 +119,7 @@ function useLibraryAndDownloads(args: UseLibraryAndDownloadsArgs) {
     watchThresholds: accounts.watchThresholds,
     categories: accounts.host.categories,
     onItemMutated: (target, patch) =>
-      setOpenedExternalItem((prev) => patchExternalIfSame(prev, target, patch)),
+      setOpenedExternalItem((prev) => (prev && isSameCard(prev, target) ? { ...prev, ...patch } : prev)),
   });
   refreshLibraryRef.current = library.refreshLibrary;
 

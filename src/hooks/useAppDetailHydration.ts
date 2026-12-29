@@ -1,11 +1,11 @@
 import type { MutableRefObject } from 'react';
 import { useEffect, useState } from 'react';
 import { libraryApi } from '../api/libraryApi';
-import type { TmdbDetailResponse } from '../api/libraryApi';
+import type { AnimeCardResponse, TmdbDetailResponse } from '../api/libraryApi';
 import type { MediaItem, UserAccount } from '../types';
 import type { Features } from '../utils/features';
 import type { AppRoute } from '../utils/routes';
-import { homeRoute, parseTmdbItemId } from '../utils/routes';
+import { homeRoute, parseCardId, parseTmdbItemId } from '../utils/routes';
 import type { NotifyFn } from './useToasts';
 
 export function detailHydrationKey(routeItemId: string, item: MediaItem): string {
@@ -48,6 +48,23 @@ export function buildHydratedDiscoverItem(
   };
 }
 
+function buildCardItem(id: string, card: AnimeCardResponse): MediaItem {
+  return { ...card, id, libraryStatus: 'discover', inWatchlist: false, isDetailLoaded: true };
+}
+
+/** Loads a title that is not in the library, or null when the address is none. */
+function findLoader(routeItemId: string): (() => Promise<MediaItem>) | null {
+  const entryId = parseCardId(routeItemId);
+  if (entryId) {
+    return async () => buildCardItem(routeItemId, await libraryApi.getAnimeCard(entryId));
+  }
+  const tmdb = parseTmdbItemId(routeItemId);
+  if (!tmdb) return null;
+  const { mediaType, tmdbId } = tmdb;
+  return async () =>
+    buildHydratedDiscoverItem(routeItemId, tmdbId, await libraryApi.getTmdbDetail(mediaType, tmdbId));
+}
+
 interface ExistingItemSyncArgs {
   routeKind: AppRoute['kind'];
   routeItemId: string;
@@ -60,8 +77,12 @@ interface ExistingItemSyncArgs {
 
 function syncExistingRouteItem(args: ExistingItemSyncArgs) {
   const { routeKind, routeItemId, routeSeason, resolvedItem, hydratedDetailRef } = args;
-  if (routeKind === 'title' && resolvedItem.id !== routeItemId && !parseTmdbItemId(routeItemId)) {
-    args.replaceRoute({ kind: 'title', itemId: resolvedItem.id, season: routeSeason });
+  const isMoved =
+    resolvedItem.id !== routeItemId && (resolvedItem.entryId || !parseTmdbItemId(routeItemId));
+  if (routeKind === 'title' && isMoved) {
+    // A card is one season
+    const season = resolvedItem.entryId ? undefined : routeSeason;
+    args.replaceRoute({ kind: 'title', itemId: resolvedItem.id, season });
     return;
   }
   if (routeKind === 'watch' && !resolvedItem.jellyfinId && resolvedItem.libraryStatus !== 'ready') {
@@ -103,7 +124,7 @@ interface UseRouteDetailHydrationArgs {
 
 interface HydrateMissingArgs {
   routeItemId: string;
-  tmdb: { mediaType: 'movie' | 'tv'; tmdbId: number };
+  load: () => Promise<MediaItem>;
   features: Features;
   hydratedDetailRef: MutableRefObject<string | null>;
   setOpenedExternalItem: (item: MediaItem | null) => void;
@@ -112,14 +133,13 @@ interface HydrateMissingArgs {
   notify: NotifyFn;
 }
 
-function startTmdbHydration(args: HydrateMissingArgs): () => void {
+function startHydration(args: HydrateMissingArgs): () => void {
   let cancelled = false;
   args.setResolvingTitleId(args.routeItemId);
-  libraryApi
-    .getTmdbDetail(args.tmdb.mediaType, args.tmdb.tmdbId)
-    .then((detail) => {
+  args
+    .load()
+    .then((hydrated) => {
       if (cancelled) return;
-      const hydrated = buildHydratedDiscoverItem(args.routeItemId, args.tmdb.tmdbId, detail);
       args.hydratedDetailRef.current = detailHydrationKey(args.routeItemId, hydrated);
       args.setOpenedExternalItem(hydrated);
     })
@@ -165,16 +185,16 @@ export function useRouteDetailHydration(args: UseRouteDetailHydrationArgs) {
     if (!libraryLoaded || shouldWaitForDownloads(routeItemId, canViewAdmin, features, downloadsLoaded)) {
       return;
     }
-    const tmdb =
-      routeKind === 'title' && canViewAdmin && features.discover ? parseTmdbItemId(routeItemId) : null;
-    if (!tmdb) {
+    const load =
+      routeKind === 'title' && canViewAdmin && features.discover ? findLoader(routeItemId) : null;
+    if (!load) {
       notify('This Title Is Not in the Library', 'It may have been removed', 'warning');
       replaceRoute(homeRoute(features), { scrollTop: true });
       return;
     }
-    return startTmdbHydration({
+    return startHydration({
       routeItemId,
-      tmdb,
+      load,
       features,
       hydratedDetailRef,
       setOpenedExternalItem,

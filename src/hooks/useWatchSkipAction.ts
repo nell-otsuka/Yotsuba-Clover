@@ -14,6 +14,8 @@ interface ResolveSkipActionParams {
   hasEnded: boolean;
   nextEpObj: EpisodeItem | null;
   continueEp: EpisodeItem | null;
+  /** What comes after the last episode. */
+  sequel?: { title: string; onOpen: () => void };
   endsRewatch: boolean;
   activeSegment: SkipKind | null;
   skipRanges: SkipRanges;
@@ -50,6 +52,9 @@ function resolveSkipAction(p: ResolveSkipActionParams): WatchSkipAction | null {
     const label = isNext ? 'Next Episode' : `Watch ${formatEpisodeLabel(p.item, goOn)}`;
     return { kind: 'continue', label, onClick: () => p.onSelectEpisode(goOn.number, goOn.season ?? 1) };
   }
+  if (p.sequel && p.hasEnded && !p.item.rewatch) {
+    return { kind: 'continue', label: `Watch ${p.sequel.title}`, onClick: p.sequel.onOpen };
+  }
   const seg = resolveSegmentAction(p);
   if (seg) return seg;
   if (p.canUnskip && p.lastSkip) {
@@ -62,17 +67,17 @@ function resolveSkipAction(p: ResolveSkipActionParams): WatchSkipAction | null {
 
 export function useResolvedSkipAction(p: ResolveSkipActionParams): WatchSkipAction | null {
   const {
-    item, hasEnded, nextEpObj, continueEp, endsRewatch, activeSegment, skipRanges,
+    item, hasEnded, nextEpObj, continueEp, sequel, endsRewatch, activeSegment, skipRanges,
     outroEndsVideo, canUnskip, lastSkip, onSelectEpisode, onSkipSegment, onUnskip,
   } = p;
   return useMemo(
     () =>
       resolveSkipAction({
-        item, hasEnded, nextEpObj, continueEp, endsRewatch, activeSegment, skipRanges,
+        item, hasEnded, nextEpObj, continueEp, sequel, endsRewatch, activeSegment, skipRanges,
         outroEndsVideo, canUnskip, lastSkip, onSelectEpisode, onSkipSegment, onUnskip,
       }),
     [
-      item, hasEnded, nextEpObj, continueEp, endsRewatch, activeSegment, skipRanges,
+      item, hasEnded, nextEpObj, continueEp, sequel, endsRewatch, activeSegment, skipRanges,
       outroEndsVideo, canUnskip, lastSkip, onSelectEpisode, onSkipSegment, onUnskip,
     ]
   );

@@ -160,13 +160,21 @@ export function formatSeason(season: number): string {
 type JoinedOf = Pick<MediaItem, 'joined'>;
 
 /** The season an episode is shown in. Seasons that are one run are all in the first. */
-export function shownSeason({ joined }: JoinedOf, season: number): number {
-  return joined?.[season] ? 1 : season;
+export function shownSeason({ joined }: JoinedOf, season: number, number?: number): number {
+  const isExtra = number !== undefined && isExtraSpecial({ joined }, season, number);
+  return joined?.[season] && !isExtra ? 1 : season;
+}
+
+/** A special that is not counted. An AniList entry can be made of specials that are. */
+export function isExtraSpecial({ joined }: JoinedOf, season: number, number: number): boolean {
+  return season === 0 && joined?.[0]?.numbers?.[number] === undefined;
 }
 
 /** The number an episode is shown with, which goes on through seasons that are one run. */
 export function shownNumber({ joined }: JoinedOf, epNumber: number, season = 1): number {
-  return epNumber + (joined?.[season]?.from ?? 1) - 1;
+  const run = joined?.[season];
+  if (isExtraSpecial({ joined }, season, epNumber)) return epNumber;
+  return run?.numbers?.[epNumber] ?? epNumber + (run?.from ?? 1) - 1;
 }
 
 /** The name of an episode. One without a name is called by its number. */
@@ -192,7 +200,7 @@ export function formatEpisodeCode(item: SeasonsOf, epNumber: number, season = 1)
 
 /** "Episode 3", "S2 Episode 3" or "Special 3". */
 export function formatEpisodeName(item: SeasonsOf, epNumber: number, season = 1): string {
-  if (season === 0) return `Special ${epNumber}`;
+  if (isExtraSpecial(item, season, epNumber)) return `Special ${epNumber}`;
   const name = `Episode ${shownNumber(item, epNumber, season)}`;
   return hasSeveralSeasons(item, season) ? `S${season} ${name}` : name;
 }

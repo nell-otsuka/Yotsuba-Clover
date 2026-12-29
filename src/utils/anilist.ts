@@ -7,7 +7,8 @@ import type {
   AniListScoreFormat,
   AniListStatus,
 } from '../api/anilistApi';
-import type { MediaItem } from '../types';
+import type { EpisodeItem, MediaItem } from '../types';
+import { isExtraSpecial, shownNumber } from './format';
 import type { SeasonGroup } from './seasons';
 
 /** The seasons before one, or none when it is not sure that every episode of them is there. */
@@ -25,6 +26,33 @@ function seasonsBefore(groups: SeasonGroup[], season: number): AniListMatchQuery
   return before.map(({ episodes }) => ({ airDate: episodes[0].airDate, count: episodes.length }));
 }
 
+/** Whether an episode has a number on AniList. Beside an entry, a card can show specials that have none. */
+export function isOnAniList(item: MediaItem, episode: EpisodeItem | null | undefined): boolean {
+  if (!episode || episode.unnumbered) return false;
+  return !(item.entryId && isExtraSpecial(item, episode.season ?? 1, episode.number));
+}
+
+/** A card is one entry, whatever season its files are in. */
+function buildCardQuery(item: MediaItem, seasonNum: number, episode: number): AniListMatchQuery {
+  const isMovie = item.format === 'anime-movie';
+  return {
+    key: `al-${item.entryId}:1`,
+    title: item.title,
+    originalTitle: item.originalTitle,
+    year: Number(item.year) || undefined,
+    isMovie,
+    season: 1,
+    episode: isMovie ? 1 : shownNumber(item, episode, seasonNum),
+  };
+}
+
+/** The year a season began, or one of the specials. */
+function readYear(item: MediaItem, season: number, episode: number, group?: SeasonGroup) {
+  const special = season === 0 ? group?.episodes.find((e) => e.number === episode) : undefined;
+  const year = special?.airDate.slice(0, 4) || group?.year || (season === 1 ? item.year : '');
+  return Number(year) || undefined;
+}
+
 /** What the server needs to find the AniList entry of an episode. Movies count as season 1. */
 export function buildAniListQuery(
   item: MediaItem,
@@ -33,18 +61,18 @@ export function buildAniListQuery(
   episode: number
 ): AniListMatchQuery {
   const isMovie = item.format === 'anime-movie';
+  if (item.entryId) return buildCardQuery(item, seasonNum, episode);
   const season = isMovie ? 1 : seasonNum;
   const group = seasonGroups.find((g) => g.seasonNum === season);
   const legacyKey = `${item.id}:${season}`;
   const specials = season === 0 ? group?.episodes : undefined;
-  const airYear = specials?.find((e) => e.number === episode)?.airDate.slice(0, 4);
   const isKnown = item.tmdbId > 0;
   return {
     key: isKnown ? `tmdb-${isMovie ? 'movie' : 'tv'}-${item.tmdbId}:${season}` : legacyKey,
     legacyKey: isKnown ? legacyKey : undefined,
     title: item.title,
     originalTitle: item.originalTitle,
-    year: Number(airYear || group?.year || (season === 1 ? item.year : '')) || undefined,
+    year: readYear(item, season, episode, group),
     isMovie,
     season,
     episode: isMovie ? 1 : episode,

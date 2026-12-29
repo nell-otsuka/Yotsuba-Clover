@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { CategoryTab, MediaItem } from '../types';
-import { titleKeyOf } from '../utils/animeCards';
+import { cardKeyOf, titleKeyOf } from '../utils/animeCards';
 import { CATEGORY_LABELS } from '../utils/categories';
 import { isMovieFormat } from '../utils/format';
 import { filterAndSortLibrary, NO_FILTERS, withLibraryTitles } from '../utils/mediaFilters';
@@ -62,12 +62,12 @@ export function usePaletteGroups(
     [items, canViewAdmin, query]
   );
 
-  const known = new Set(inLibrary.map(titleKeyOf));
+  const known = new Set(inLibrary.flatMap((item) => [cardKeyOf(item), titleKeyOf(item)]));
   // The seasons of a series are entries of their own, also when the series is listed above
   const isNew = (item: MediaItem) =>
     item.anilist
       ? item.anilist.isShared || !known.has(item.anilist.titleKey ?? '')
-      : !known.has(titleKeyOf(item));
+      : !known.has(cardKeyOf(item));
 
   const toGroup = (id: CategoryTab): PaletteGroup => {
     const { items: found, loading, failed }: DiscoverSearch = id === 'anime' ? anime : titles;

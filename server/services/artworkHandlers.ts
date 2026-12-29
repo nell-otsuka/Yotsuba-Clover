@@ -15,11 +15,13 @@ import {
   UnsafeRemoteUrlError,
   withProviders,
 } from './remoteArtwork.js';
-import type { ArtworkMediaType, ArtworkSlot, ArtworkStore } from '../store/artworkStore.js';
+import type { ArtworkMediaType, ArtworkOwner, ArtworkSlot, ArtworkStore } from '../store/artworkStore.js';
 import type { CatalogStore } from '../store/catalogStore.js';
 
 interface ArtworkSaveBody {
   tmdbId?: number;
+  /** The card of a series, which keeps its pictures here. */
+  entryId?: number;
   mediaType?: string;
   jellyfinId?: string;
   type?: string;
@@ -33,7 +35,7 @@ type ArtworkSaveResult =
 
 interface ParsedArtworkTarget {
   imageType: ArtworkSlot;
-  mediaType: ArtworkMediaType;
+  mediaType: ArtworkOwner['kind'];
   tmdbId: number;
   jfId: string;
 }
@@ -84,8 +86,8 @@ export function resolveCustomArtworkFile(
   imageTypeParam: string
 ): { status: 400 | 404 } | { status: 200; filePath: string; contentType: string } {
   if (!artwork) return { status: 404 };
-  const mediaType: ArtworkMediaType | null =
-    mediaTypeParam === 'movie' ? 'movie' : mediaTypeParam === 'tv' ? 'tv' : null;
+  const kinds: ArtworkOwner['kind'][] = ['movie', 'tv', 'anime'];
+  const mediaType = kinds.find((kind) => kind === mediaTypeParam);
   const tmdbId = Number(tmdbIdParam);
   const slot: ArtworkSlot | null =
     imageTypeParam === 'Backdrop' ? 'Backdrop' : imageTypeParam === 'Primary' ? 'Primary' : null;
@@ -131,6 +133,11 @@ function parseArtworkTarget(body: ArtworkSaveBody): ParsedArtworkTarget | string
   const imageType: ArtworkSlot | null =
     body.type === 'Backdrop' ? 'Backdrop' : body.type === 'Primary' ? 'Primary' : null;
   if (!imageType) return 'Image type must be Primary or Backdrop';
+  const entryId = Number(body.entryId || 0);
+  if (entryId > 0 && body.mediaType !== 'movie') {
+    // Jellyfin has one picture for the whole series, so it is not changed there
+    return { imageType, mediaType: 'anime', tmdbId: entryId, jfId: '' };
+  }
   const mediaType: ArtworkMediaType = body.mediaType === 'movie' ? 'movie' : 'tv';
   const tmdbId = Number(body.tmdbId || 0);
   const jfId =
@@ -161,7 +168,7 @@ function persistCustomArtwork(
 
 function resolveSavedArtworkUrls(
   catalog: CatalogStore,
-  target: { mediaType: ArtworkMediaType; tmdbId: number },
+  target: { mediaType: ArtworkOwner['kind']; tmdbId: number },
   freshJf: JellyfinItemDto | null,
   customUrls: { poster?: string; backdrop?: string; artworkBytes: number }
 ) {
@@ -171,6 +178,10 @@ function resolveSavedArtworkUrls(
   const jfBackdrop = freshJf?.BackdropImageTags?.[0]
     ? buildLibraryImageUrl(freshJf.Id, 'Backdrop', 1280, freshJf.BackdropImageTags[0])
     : '';
+  if (target.mediaType === 'anime') {
+    const { poster = '', backdrop = '', artworkBytes } = customUrls;
+    return { ok: true as const, poster, backdrop, artworkBytes };
+  }
   const catEntry =
     target.tmdbId > 0
       ? catalog.list().find((entry) => {

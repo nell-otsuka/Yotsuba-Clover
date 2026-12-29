@@ -35,6 +35,8 @@ export interface DownloadTarget {
   poster?: string;
   /** Where it is saved when it is new. Without one, the usual place. */
   folder?: string;
+  /** Which AniList entry it was started for. */
+  entryId?: number;
 }
 
 export interface ArrEpisode {

@@ -134,6 +134,7 @@ describe('the report of the library', () => {
     const animeSeries = new AnimeSeries(animeIds, links, { get: () => undefined });
     app.use(createAnimeRoutes({
       jellyfin, animeIds, animeSeries, links, getLibraryUses: () => ({ a: 'anime' }), requireAdmin,
+      library: { listRecommended: async () => [] }, requireAuth: requireAdmin,
     }));
     server = app.listen(0, '127.0.0.1');
     await new Promise((done) => server.once('listening', done));

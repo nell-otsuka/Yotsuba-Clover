@@ -76,6 +76,7 @@ export function useResolvedRouteState(
       resolveRouteItem({
         routeKind: route.kind,
         routeItemId,
+        place: route.kind === 'watch' || route.kind === 'title' ? route : undefined,
         items: data.items,
         allVisibleItems: data.allVisibleItems,
         downloads: data.downloads.downloads,
@@ -83,7 +84,7 @@ export function useResolvedRouteState(
         pinnedTitle,
       }),
     [
-      route.kind,
+      route,
       routeItemId,
       data.items,
       data.allVisibleItems,
@@ -109,11 +110,8 @@ export function useResolvedRouteState(
   const openedCollection = data.features.collections.find(
     (c) => route.kind === 'collection' && c.id === route.id
   );
-  const itemCollection = findCollection(
-    resolvedItem,
-    data.features.collections,
-    lastCollectionRef.current
-  );
+  const { collections } = data.features;
+  const itemCollection = findCollection(resolvedItem, collections, lastCollectionRef.current);
   const shownItem = useMemo(
     () => resolvedItem && withGenresOf(resolvedItem, itemCollection),
     [resolvedItem, itemCollection]
