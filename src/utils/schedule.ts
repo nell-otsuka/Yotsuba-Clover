@@ -34,16 +34,28 @@ function fitSubtitle(subtitle: string, item: MediaItem): string {
  */
 export function splitSubtitle(subtitle: string, isTight = false): { code: string; name: string } {
   const [, season = '', number, name = subtitle] =
-    /^(S\d+ )?E(\d+) ?(.*)$/.exec(subtitle) ?? [];
+    /^(S\d+ )?E(\d+(?:-\d+)?) ?(.*)$/.exec(subtitle) ?? [];
   if (season === 'S0 ') return { code: `Special ${number}`, name };
-  const code = number ? `${season}${isTight ? 'Ep' : 'Episode'} ${number}` : '';
+  const word = `${isTight ? 'Ep' : 'Episode'}${number?.includes('-') ? 's' : ''}`;
+  const code = number ? `${season}${word} ${number}` : '';
   return { code, name };
+}
+
+/** An anime has dates of Sonarr and of AniList. Those of Sonarr only count for a TV show. */
+function hasOtherDates(event: ScheduleEvent, items: MediaItem[]): boolean {
+  const isFromAniList = event.source === 'anilist';
+  if (!isFromAniList && !event.isLinked) return false;
+  const isTvShow = items.some((item) => item.format === 'tv' && item.tmdbId === event.tmdbId);
+  if (!isFromAniList) return !isTvShow;
+  // A card in the library brings its own, and knows what is installed
+  return isTvShow || items.some((item) => item.id === event.mediaId);
 }
 
 /** The dates of Sonarr and Radarr, plus those of every library title they do not cover. */
 export function mergeSchedule(calendar: ScheduleEvent[], items: MediaItem[]): ScheduleEvent[] {
   const covered = new Set<MediaItem>();
   const known = calendar.flatMap((event) => {
+    if (hasOtherDates(event, items)) return [];
     const item = findScheduleMediaItem(items, event.mediaId);
     if (item) {
       covered.add(item);
@@ -61,7 +73,7 @@ export function mergeSchedule(calendar: ScheduleEvent[], items: MediaItem[]): Sc
   const others = items
     .filter((item) => !covered.has(item))
     .flatMap((item) =>
-      (item.upcoming ?? []).map(({ label, airDate }) => ({
+      (item.upcoming ?? []).map(({ label, airDate, isInstalled }) => ({
         id: `${item.id}-${label}`,
         mediaId: item.id,
         title: item.title,
@@ -71,6 +83,7 @@ export function mergeSchedule(calendar: ScheduleEvent[], items: MediaItem[]): Sc
         airDate,
         poster: item.poster,
         monitored: false,
+        isInstalled,
       }))
     );
   return [...known, ...others].sort((a, b) => Date.parse(a.airDate) - Date.parse(b.airDate));

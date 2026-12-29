@@ -89,6 +89,18 @@ describe('AnimeFollower', () => {
     expect(sonarr.state.series[0]).toMatchObject({ monitored: true, seasons: [{ monitored: false }] });
   });
 
+  it('says which entries it follows, and which ones Sonarr waits for', async () => {
+    sonarr.add(3);
+    const follower = create();
+    const series = { id: 7, tvdbId: 5 };
+    expect([follower.listFollowed(), await follower.listWaiting(series)]).toEqual([[], []]);
+    sonarr.state.episodes[0].monitored = true;
+    sonarr.state.episodes[2].monitored = true;
+    expect(await follower.listWaiting(series)).toEqual([2]);
+    await follower.follow(7, 1, [3]);
+    expect(follower.listFollowed()).toEqual([2]);
+  });
+
   it('takes episodes that are listed later, also after a restart', async () => {
     sonarr.add(3, '2020-02-01T00:00:00Z');
     expect(await create().follow(7, 1, null)).toEqual({ entries: [2], episodeIds: [] });

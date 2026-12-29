@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Clock, Loader2 } from 'lucide-react';
+import { Check, Clock, Loader2 } from 'lucide-react';
 import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { SelectMenu } from '../../components/ui/SelectMenu';
@@ -78,8 +78,12 @@ function ScheduleEventCard({
             </span>
           )}
           <span className="inline-flex items-center gap-1 whitespace-nowrap font-medium text-zinc-200">
-            <Clock className="h-3 w-3 text-zinc-400" />
-            {formatCountdown(event)}
+            {event.isInstalled ? (
+              <Check className="h-3 w-3 text-zinc-400" />
+            ) : (
+              <Clock className="h-3 w-3 text-zinc-400" />
+            )}
+            {event.isInstalled ? 'Installed' : formatCountdown(event)}
           </span>
           {time && <span className="whitespace-nowrap text-zinc-500">{time}</span>}
         </div>

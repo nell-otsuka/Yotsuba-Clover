@@ -6,6 +6,8 @@ it('reads the episode out of a release', () => {
   expect(splitSubtitle('S2 E1 The Bell')).toEqual({ code: 'S2 Episode 1', name: 'The Bell' });
   expect(splitSubtitle('S2 E1 The Bell', true).code).toBe('S2 Ep 1');
   expect(splitSubtitle('S0 E4 The Mountain')).toEqual({ code: 'Special 4', name: 'The Mountain' });
+  expect(splitSubtitle('E3-4').code).toBe('Episodes 3-4');
+  expect(splitSubtitle('E3-4', true).code).toBe('Eps 3-4');
   expect(splitSubtitle('E12')).toEqual({ code: 'Episode 12', name: '' });
   expect(splitSubtitle('In Cinemas')).toEqual({ code: '', name: 'In Cinemas' });
 });
@@ -57,6 +59,19 @@ describe('mergeSchedule', () => {
     const fromSonarr = { ...event('tmdb-tv-3', false), subtitle: special.label };
     expect(mergeSchedule([], [saved])[0].subtitle).toBe(special.label);
     expect(mergeSchedule([fromSonarr], [saved]).map((e) => e.subtitle)).toEqual([special.label]);
+  });
+
+  it('takes the dates of AniList for anime, and those of Sonarr for the same show as a TV show', () => {
+    const sonarr = { ...event('tmdb-tv-1', true), tmdbId: 1, isLinked: true };
+    const anilist = { ...event('al-7', true), tmdbId: 1, source: 'anilist', subtitle: 'E1' };
+    const card = createItem({ id: 'al-7', entryId: 7, tmdbId: 1, format: 'anime-series', upcoming: [{ label: 'E1', airDate: '2026-12-27T10:00:00Z', isInstalled: true }] });
+    const rest = createItem({ id: 'jf-1', tmdbId: 1, format: 'anime-series' });
+    const show = createItem({ id: 'jf-1', tmdbId: 1, format: 'tv' });
+    const merge = (items: Parameters<typeof mergeSchedule>[1]) =>
+      mergeSchedule([sonarr, anilist], items).map(({ mediaId, isInstalled }) => [mediaId, isInstalled]);
+    expect(merge([])).toEqual([['al-7', undefined]]);
+    expect(merge([card, rest])).toEqual([['al-7', true]]);
+    expect(merge([show])).toEqual([['tmdb-tv-1', undefined]]);
   });
 
   it('leaves out what nobody asked for and nobody has', () => {

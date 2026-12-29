@@ -13,6 +13,7 @@ import { AnimeIds } from './services/animeIds.js';
 import { AnimeLinks } from './services/animeLinks.js';
 import { AnimeMove } from './services/animeMove.js';
 import { AnimeRecommendations } from './services/animeRecommendations.js';
+import { AnimeSchedule } from './services/animeSchedule.js';
 import { AnimeSeries } from './services/animeSeries.js';
 import { AnimeFactsStore } from './store/animeFactsStore.js';
 import { ArrClient } from './services/arrClient.js';
@@ -320,6 +321,10 @@ export function createAppServices(config: ServerConfig) {
     follower: stores.animeFollower, profiles: stores.profiles,
     getSources: () => clients.serverSettings.get(), getLibraryUses: clients.getLibraryUses,
   });
+  const animeSchedule = new AnimeSchedule({
+    ids: stores.animeIds, links: stores.animeLinks, series: stores.animeSeries, facts: stores.animeFacts,
+    follower: stores.animeFollower, getSources: () => clients.serverSettings.get(),
+  });
   const anilistFinder = new AniListFinder(clients.anilist, stores.animeIds);
 
   return {
@@ -332,6 +337,7 @@ export function createAppServices(config: ServerConfig) {
     libraries,
     animeDiscover,
     animeMove,
+    animeSchedule,
     anilistSignIn,
     anilistFinder,
   };

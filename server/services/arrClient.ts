@@ -8,13 +8,18 @@ export interface LiveScheduleEventDto {
   mediaId: string;
   tmdbId: number;
   arrId: number;
-  source: 'sonarr' | 'radarr';
+  source: 'sonarr' | 'radarr' | 'anilist';
   title: string;
   category: CategoryTab;
   subtitle: string;
   airDate: string;
   poster: string;
   monitored: boolean;
+  isInstalled?: boolean;
+  /** Its series in Sonarr. */
+  series?: { id: number; tvdbId: number };
+  /** AniList has the dates of this one too. */
+  isLinked?: boolean;
 }
 
 const CALENDAR_DAYS = 365;
@@ -39,8 +44,10 @@ type SonarrCalendarEntry = {
   title?: string;
   airDateUtc?: string;
   monitored: boolean;
+  hasFile?: boolean;
   series?: {
     tmdbId?: number;
+    tvdbId?: number;
     title: string;
     path?: string;
     images?: { coverType: string; remoteUrl?: string }[];
@@ -79,6 +86,8 @@ function mapSonarrEvent(ep: SonarrCalendarEntry): LiveScheduleEventDto | null {
     airDate: ep.airDateUtc,
     poster: findPosterUrl(ep.series?.images),
     monitored: ep.monitored,
+    isInstalled: ep.hasFile,
+    series: { id: ep.seriesId, tvdbId: ep.series?.tvdbId ?? 0 },
   };
 }
 
@@ -144,9 +153,13 @@ export class ArrClient {
     return keys;
   }
 
-  /** The next three weeks, and the next release of every title that has none in them. */
-  /** `isComplete` is false when only one of Sonarr and Radarr answered. */
-  async getCalendar(): Promise<{ events: LiveScheduleEventDto[]; isComplete: boolean }> {
+  /**
+   * The next three weeks, and the next release of every title that has none in them.
+   * `isComplete` is false when only one of Sonarr and Radarr answered.
+   */
+  async getCalendar(
+    adapt: (events: LiveScheduleEventDto[]) => Promise<LiveScheduleEventDto[]> = async (events) => events
+  ): Promise<{ events: LiveScheduleEventDto[]; isComplete: boolean }> {
     const keys = await this.resolveCalendarKeys();
     const start = new Date().toISOString().slice(0, 10);
     const end = new Date(Date.now() + CALENDAR_DAYS * 86_400_000).toISOString().slice(0, 10);
@@ -192,7 +205,7 @@ export class ArrClient {
     ].filter((event): event is LiveScheduleEventDto => event !== null);
 
     return {
-      events: groupAndSortUpcoming(events),
+      events: groupAndSortUpcoming(await adapt(events)),
       isComplete: settled.every((r) => r.status === 'fulfilled'),
     };
   }

@@ -67,9 +67,9 @@ const DAY_MS = 24 * HOUR_MS;
 
 type AirDateEvent = { source: string; airDate: string };
 
-/** Only Sonarr knows the clock time. Everything else has a day, the same one everywhere. */
+/** Radarr writes a time that means nothing. What has only a day is the same one everywhere. */
 function isDayOnly(event: AirDateEvent): boolean {
-  return event.source === 'radarr' || event.source === 'library';
+  return event.source === 'radarr' || !event.airDate.includes('T');
 }
 
 /** Whether the clock time of an episode is over. */

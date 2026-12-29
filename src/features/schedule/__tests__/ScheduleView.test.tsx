@@ -47,6 +47,12 @@ describe('ScheduleView', () => {
     ]);
   });
 
+  it('says what is installed, also before it airs', () => {
+    renderSchedule({ events: [{ ...makeEvent('a', 'Paper Fox', '2099-01-01T10:00:00Z'), isInstalled: true }] });
+    expect(screen.getByText('Installed')).toBeInTheDocument();
+    expect(screen.queryByText(/^In /)).not.toBeInTheDocument();
+  });
+
   it('opens a title of the library, and offers nothing for one that is not in it', async () => {
     const known = createItem({ id: 'm-known', title: 'Known Show' });
     const { onOpenItem } = renderSchedule({

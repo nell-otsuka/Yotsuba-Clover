@@ -230,6 +230,7 @@ export function getComingSoon(
   schedule: ScheduleEvent[],
   limit = 4
 ): ScheduleEvent[] {
-  const isSoon = (event: ScheduleEvent) => Date.parse(event.airDate) - Date.now() <= SOON_MS;
+  const isSoon = (event: ScheduleEvent) =>
+    !event.isInstalled && Date.parse(event.airDate) - Date.now() <= SOON_MS;
   return schedule.filter(isSoon).slice(0, limit);
 }

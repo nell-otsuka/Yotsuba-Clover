@@ -13,6 +13,7 @@ import {
 import type { AnimeIds } from './animeIds.js';
 import type { AnimeLinks } from './animeLinks.js';
 import type { AnimeRecommendations } from './animeRecommendations.js';
+import { listReleases } from './animeReleases.js';
 import type { JellyfinItemDto, WatchThresholds } from './jellyfinClient.js';
 import type { KnownEpisode } from './missingEpisodes.js';
 import { sumGB } from './seriesSize.js';
@@ -168,7 +169,12 @@ export class AnimeLibrary {
       entryId: id,
       tmdbId: item.tmdbId || Number(this.deps.links.get(id)?.key.split(':')[1] ?? 0),
       ...(item.format === 'anime-series'
-        ? { episodesCount: facts.episodes, seasonsCount: 1, runtimeMin: facts.runtimeMin ?? 0 }
+        ? {
+            episodesCount: facts.episodes,
+            seasonsCount: 1,
+            runtimeMin: facts.runtimeMin ?? 0,
+            upcoming: listReleases(facts),
+          }
         : {}),
       listStatuses: entry ? [entry.status] : undefined,
     };
