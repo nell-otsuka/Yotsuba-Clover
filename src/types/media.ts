@@ -139,6 +139,8 @@ export interface MediaItem {
   newSeason?: number;
   /** What comes out next, also for titles that were never downloaded. */
   upcoming?: { label: string; airDate: string; isInstalled?: boolean }[];
+  /** The same of other parts of the series on AniList, which have no card in the library. */
+  partsUpcoming?: { label: string; airDate: string; entryId: number; title: string; poster: string }[];
   releaseStatus: string;
   studio: string;
   studios?: string[];

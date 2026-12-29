@@ -61,7 +61,9 @@ function hasOtherDates(event: ScheduleEvent, items: MediaItem[]): boolean {
   const isTvShow = items.some((item) => item.format === 'tv' && item.tmdbId === event.tmdbId);
   if (!isFromAniList) return !isTvShow;
   // A card in the library brings its own, and knows what is installed
-  return isTvShow || items.some((item) => item.id === event.mediaId);
+  const isOwn = (item: MediaItem) =>
+    item.id === event.mediaId || item.partsUpcoming?.some(({ entryId }) => `al-${entryId}` === event.mediaId);
+  return isTvShow || items.some(isOwn);
 }
 
 /** The dates of Sonarr and Radarr, plus those of every library title they do not cover. */
@@ -99,5 +101,19 @@ export function mergeSchedule(calendar: ScheduleEvent[], items: MediaItem[]): Sc
         isInstalled,
       }))
     );
-  return [...known, ...others].sort((a, b) => Date.parse(a.airDate) - Date.parse(b.airDate));
+  const parts = items.flatMap((item) =>
+    (item.partsUpcoming ?? []).map(({ entryId, label, airDate, title, poster }) => ({
+      id: `al-${entryId}-${label}`,
+      mediaId: `al-${entryId}`,
+      tmdbId: item.tmdbId,
+      title,
+      category: item.category,
+      subtitle: label,
+      source: 'anilist',
+      airDate,
+      poster,
+      monitored: false,
+    }))
+  );
+  return [...known, ...others, ...parts].sort((a, b) => Date.parse(a.airDate) - Date.parse(b.airDate));
 }
