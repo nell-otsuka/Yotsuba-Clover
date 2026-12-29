@@ -12,6 +12,7 @@ import { AniListClient } from '../services/anilistClient.js';
 import { AniListHistory } from '../services/anilistHistory.js';
 import { AniListSignIn } from '../services/anilistSignIn.js';
 import { Rewatches } from '../services/rewatches.js';
+import type { WatchedSaves } from '../services/watchedSaves.js';
 import { UserProfileStore } from '../store/userProfileStore.js';
 import { SessionRecord } from '../types.js';
 
@@ -71,6 +72,7 @@ describe('Signing in on AniList', () => {
         profiles,
         history: { forgetList: () => {} } as unknown as AniListHistory,
         rewatches: { forgetEntries: () => {} } as unknown as Rewatches,
+        saves: { sendNow: () => {} } as unknown as WatchedSaves,
         finder: { find: async () => [] } as unknown as Parameters<typeof createAniListRoutes>[0]['finder'],
         sessions: { get: (id) => sessions.get(id ?? '') ?? null },
         signIn: new AniListSignIn({

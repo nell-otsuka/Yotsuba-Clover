@@ -10,10 +10,12 @@ import { JellyfinClient, JellyfinItemDto } from '../services/jellyfinClient.js';
 import { loadLibraries } from '../services/libraryLoader.js';
 import { Rewatches } from '../services/rewatches.js';
 import { MarkChoice, WatchMarks } from '../services/watchMarks.js';
+import { WatchedSaves } from '../services/watchedSaves.js';
 import { titleWatchState } from '../services/watchState.js';
 import { AniListHistoryStore } from '../store/anilistHistoryStore.js';
 import { RewatchStore } from '../store/rewatchStore.js';
 import { UserProfileStore } from '../store/userProfileStore.js';
+import { WaitingSaveStore } from '../store/waitingSaveStore.js';
 
 vi.mock('../utils/sleep.js', () => ({ sleep: async () => undefined }));
 
@@ -188,6 +190,11 @@ describe('watching again', () => {
     for (const id of [1, 2]) online.list.set(id, { status: 'COMPLETED', progress: 3, repeat: 1 });
     online.list.set(3, { status: 'COMPLETED', progress: 1, repeat: 0 });
   };
+
+  const createSaves = () =>
+    new WatchedSaves({
+      anilist: new AniListClient(), profiles, history, store: new WaitingSaveStore(dir), rewatches: store,
+    });
 
   /** Opens the library, after AniList was read again. */
   const open = async () => {
@@ -408,7 +415,7 @@ describe('watching again', () => {
     const marks = new WatchMarks({
       jellyfin: jellyfin as unknown as JellyfinClient,
       profiles,
-      anilist: new AniListClient(),
+      saves: createSaves(),
       history,
       rewatches,
     });
@@ -619,7 +626,7 @@ describe('watching again', () => {
       new WatchMarks({
         jellyfin: jellyfin as unknown as JellyfinClient,
         profiles,
-        anilist: new AniListClient(),
+        saves: createSaves(),
         history,
         rewatches,
       }).mark(user, id, choice);
@@ -695,10 +702,11 @@ describe('watching again', () => {
 
     it('marks here also when AniList is down or not kept up to date', async () => {
       online.isDown = true;
-      expect(await mark({ watched: true, season: 1 })).toEqual({ aniListFailed: true });
+      expect(await mark({ watched: true, season: 1 })).toEqual({ aniList: 'kept' });
       expect(playedIds()).toEqual(['s1e1', 's1e2', 's1e3']);
+      expect(new WaitingSaveStore(dir).list()).toMatchObject([{ mediaId: 1, save: { episode: 3 } }]);
       profiles.updatePrefs('u1', { anilistAutoSync: false });
-      expect(await mark({ watched: true, season: 2 })).toEqual({ aniListFailed: false });
+      expect(await mark({ watched: true, season: 2 })).toEqual({});
     });
   });
 });

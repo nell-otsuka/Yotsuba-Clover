@@ -1,9 +1,9 @@
 import type { UserProfileStore } from '../store/userProfileStore.js';
-import type { AniListClient, AniListScrobbleResult } from './anilistClient.js';
 import { AniListHistory, toTitle } from './anilistHistory.js';
 import { findSavedPart, SavedPart } from './anilistParts.js';
 import type { JellyfinClient, JellyfinItemDto } from './jellyfinClient.js';
 import type { Rewatches } from './rewatches.js';
+import type { WatchedSaveResult, WatchedSaves } from './watchedSaves.js';
 
 const MARKS_AT_ONCE = 6;
 /** The answer does not wait longer than this for AniList. */
@@ -24,27 +24,26 @@ export interface MarkChoice {
 interface WatchMarksDeps {
   jellyfin: Pick<JellyfinClient, 'getItem' | 'getSeriesEpisodes' | 'setPlayed'>;
   profiles: UserProfileStore;
-  anilist: Pick<AniListClient, 'saveWatched'>;
+  saves: Pick<WatchedSaves, 'save'>;
   history: AniListHistory;
   rewatches: Rewatches;
 }
 
 /** Saves on AniList that an episode was seen, in the rewatch when it belongs to one. */
 export async function saveSeen(
-  { anilist, history, rewatches }: Pick<WatchMarksDeps, 'anilist' | 'history' | 'rewatches'>,
-  user: { userId: string; anilistToken: string },
+  { saves, rewatches }: Pick<WatchMarksDeps, 'saves' | 'rewatches'>,
+  userId: string,
   seasonKey: string,
   part: SavedPart & { match: { mediaId: number } },
   episodeNumber: number,
   isMovie: boolean
-): Promise<AniListScrobbleResult> {
-  const { mediaId } = part.match;
+): Promise<WatchedSaveResult> {
+  const { mediaId, title, localTitle } = part.match;
   const episode = episodeNumber - part.startsAt + 1;
-  const again = await rewatches.saveEpisode(user.userId, seasonKey, mediaId, episode);
+  const again = await rewatches.saveEpisode(userId, seasonKey, mediaId, episode);
   if (again) return again;
-  const result = await anilist.saveWatched(user.anilistToken, mediaId, { episode, isMovie });
-  history.noteSaved(user.userId, mediaId, result);
-  return result;
+  const result = await saves.save(userId, mediaId, { episode, isMovie });
+  return result.isKept ? { ...result, title: title ?? localTitle } : result;
 }
 
 const seasonOf = (item: JellyfinItemDto) => item.ParentIndexNumber ?? 1;
@@ -77,7 +76,7 @@ export class WatchMarks {
     user: User,
     itemId: string,
     choice: MarkChoice
-  ): Promise<{ aniListFailed: boolean } | null> {
+  ): Promise<{ aniList?: 'kept' | 'failed' } | null> {
     const { userId, jellyfinToken } = user;
     const { jellyfin, rewatches, history } = this.deps;
     const title = await jellyfin.getItem(userId, jellyfinToken, itemId);
@@ -105,7 +104,7 @@ export class WatchMarks {
       }
     };
     await Promise.all(Array.from({ length: MARKS_AT_ONCE }, work));
-    if (!watched) return { aniListFailed: false };
+    if (!watched) return {};
 
     const saved = this.saveOnAniList(
       user,
@@ -113,25 +112,25 @@ export class WatchMarks {
       all,
       chosen.filter((item) => changed.includes(item) || again.has(item.Id))
     ).then(
-      () => false,
+      (isKept) => (isKept ? ('kept' as const) : undefined),
       (err) => {
         console.warn('[anilist] could not save what was marked:', err);
-        return true;
+        return 'failed' as const;
       }
     );
-    const isSlow = new Promise<boolean>((done) => setTimeout(done, ANILIST_WAIT_MS, false).unref());
-    return { aniListFailed: await Promise.race([saved, isSlow]) };
+    const isSlow = new Promise<undefined>((done) => setTimeout(done, ANILIST_WAIT_MS, undefined).unref());
+    return { aniList: await Promise.race([saved, isSlow]) };
   }
 
-  /** The last episode of every entry says how far it is. Never takes progress back. */
+  /** The last episode of every entry says how far it is. True when some of it has to wait. */
   private async saveOnAniList(
     { userId }: User,
     title: JellyfinItemDto,
     all: JellyfinItemDto[],
     seen: JellyfinItemDto[]
-  ): Promise<void> {
+  ): Promise<boolean> {
     const { anilistConnected, anilistToken, anilistAutoSync } = this.deps.profiles.getPrefs(userId);
-    if (!anilistConnected || !anilistToken || !anilistAutoSync) return;
+    if (!anilistConnected || !anilistToken || !anilistAutoSync) return false;
     const { key, id, isMovie } = toTitle(title, all);
     const matches = this.deps.profiles.getAniListMatches(userId);
     const last = new Map<number, { seasonKey: string; part: SavedPart; number: number }>();
@@ -144,15 +143,18 @@ export class WatchMarks {
       if (!part || !mediaId || number < 1) continue;
       if (number > (last.get(mediaId)?.number ?? 0)) last.set(mediaId, { seasonKey, part, number });
     }
+    let isKept = false;
     for (const [mediaId, { seasonKey, part, number }] of last) {
-      await saveSeen(
+      const result = await saveSeen(
         this.deps,
-        { userId, anilistToken },
+        userId,
         seasonKey,
         { ...part, match: { ...part.match, mediaId } },
         number,
         isMovie
       );
+      isKept ||= Boolean(result.isKept);
     }
+    return isKept;
   }
 }

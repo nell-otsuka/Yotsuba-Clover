@@ -102,7 +102,7 @@ export const libraryApi = {
     }),
 
   setWatched: (jellyfinId: string, choice: MarkChoice) =>
-    apiFetch<{ saved: SavedWatchState; aniListFailed: boolean }>(
+    apiFetch<{ saved: SavedWatchState; aniList?: 'kept' | 'failed' }>(
       `/api/library/${encodeURIComponent(jellyfinId)}/watched`,
       { method: 'PUT', body: JSON.stringify(choice) }
     ),

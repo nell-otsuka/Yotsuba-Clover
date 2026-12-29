@@ -64,7 +64,7 @@ async function performMarkWatched(
   guard.saveStarted(item.id);
   opts.patchItem(before, applyMark(before, choice));
   try {
-    const { saved, aniListFailed } = await libraryApi.setWatched(item.jellyfinId!, choice);
+    const { saved, aniList } = await libraryApi.setWatched(item.jellyfinId!, choice);
     if (opts.sessionSeqRef.current !== sessionSeq) return;
     if (isLatestSave()) {
       const current = opts.itemsRef.current.find((m) => m.id === saved.id) || item;
@@ -73,8 +73,10 @@ async function performMarkWatched(
         ...(choice.watched ? { shelved: undefined } : {}),
       });
     }
-    if (aniListFailed) {
+    if (aniList === 'failed') {
       opts.notify('Could Not Update AniList', 'It is marked as watched here', 'warning');
+    } else if (aniList === 'kept') {
+      opts.notify('AniList Does Not Answer', 'It is marked as watched here and sent later', 'neutral');
     }
   } catch (err) {
     if (opts.sessionSeqRef.current !== sessionSeq) return;

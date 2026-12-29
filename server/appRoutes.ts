@@ -21,14 +21,14 @@ import { createUserRoutes } from './routes/userRoutes.js';
 function registerCoreRoutes(app: Express, s: AppServices): void {
   const { requireAuth, requireAdmin, requireAdminOrMod } = s.auth;
   const { jellyfin, sessions, profiles, keyLoader, services, serverSettings, readHost } = s;
-  const { anilistHistoryStore: anilistHistory, rewatchStore: rewatches, arr, partyBoard } = s;
+  const { anilistHistoryStore: anilistHistory, rewatchStore: rewatches, waitingSaves, arr, partyBoard } = s;
   const setup = { services, isDone: () => serverSettings.get().setupDone };
   app.use('/api/health', createHealthRoutes(jellyfin));
   app.use('/api/auth', createAuthRoutes({ jellyfin, sessions, profiles, keyLoader, setup, readHost }));
   app.use(
     '/api/users',
     createUserRoutes({
-      jellyfin, sessions, profiles, anilistHistory, rewatches, keyLoader,
+      jellyfin, sessions, profiles, anilistHistory, rewatches, waitingSaves, keyLoader,
       requireAuth, requireAdmin, requireAdminOrMod,
     })
   );
@@ -75,7 +75,7 @@ function registerAdminAndIntegrationRoutes(app: Express, config: ServerConfig, s
   const { downloads: manager, overview, remover, titles, bazarr, catalog, artwork, addedDates } = s;
   const { forgetSubtitles, jellyfin, keyLoader, seerr, serverSettings: settings, services } = s;
   const { libraries, system, vpn, arr, titleFacts: facts, anilist, profiles } = s;
-  const { anilistHistory: history, rewatches, sessions, anilistSignIn: signIn, anilistFinder: finder } = s;
+  const { anilistHistory: history, rewatches, saves, sessions, anilistSignIn: signIn, anilistFinder: finder } = s;
   app.use(
     '/api/downloads',
     createDownloadsRoutes({
@@ -99,7 +99,7 @@ function registerAdminAndIntegrationRoutes(app: Express, config: ServerConfig, s
   app.use(
     '/api/anilist',
     createAniListRoutes({
-      anilist, profiles, history, rewatches, sessions, signIn, finder, requireAuth,
+      anilist, profiles, history, rewatches, saves, sessions, signIn, finder, requireAuth,
       getClientId: () => config.anilistClientId,
     })
   );

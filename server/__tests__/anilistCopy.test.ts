@@ -13,6 +13,8 @@ import { AniListHistory } from '../services/anilistHistory.js';
 import type { AniListSignIn } from '../services/anilistSignIn.js';
 import { JellyfinClient } from '../services/jellyfinClient.js';
 import { Rewatches } from '../services/rewatches.js';
+import { WatchedSaves } from '../services/watchedSaves.js';
+import { WaitingSaveStore } from '../store/waitingSaveStore.js';
 import { AniListHistoryStore } from '../store/anilistHistoryStore.js';
 import { RewatchStore } from '../store/rewatchStore.js';
 import { UserProfileStore } from '../store/userProfileStore.js';
@@ -141,6 +143,9 @@ describe('the copy of the AniList list', () => {
         profiles,
         history,
         rewatches: new Rewatches({ jellyfin, anilist, profiles, history, store: rewatchStore }),
+        saves: new WatchedSaves({
+          anilist, profiles, history, store: new WaitingSaveStore(dir), rewatches: rewatchStore,
+        }),
         sessions: { get: () => null },
         signIn: { isOn: () => false } as unknown as AniListSignIn,
         finder: new AniListFinder(anilist, { findPlaces: async () => [], findTitle: () => undefined }),

@@ -26,6 +26,7 @@ import {
 import { AniListApiError } from '../services/anilistRequest.js';
 import type { AniListSignIn } from '../services/anilistSignIn.js';
 import type { Rewatches } from '../services/rewatches.js';
+import type { WatchedSaves } from '../services/watchedSaves.js';
 import type { SessionStore } from '../store/sessionStore.js';
 import type { UserProfileStore } from '../store/userProfileStore.js';
 
@@ -37,6 +38,7 @@ interface AniListRoutesDeps {
   profiles: UserProfileStore;
   history: AniListHistory;
   rewatches: Rewatches;
+  saves: WatchedSaves;
   sessions: Pick<SessionStore, 'get'>;
   signIn: AniListSignIn;
   finder: AniListFinder;
@@ -367,7 +369,7 @@ function registerEntryRoutes(
     }
     helpers.noteToken(req, prefs.anilistToken);
     try {
-      const result = await scrobbleWatchedEpisode(ops, userId, prefs.anilistToken, {
+      const result = await scrobbleWatchedEpisode(ops, userId, {
         key,
         legacyKey: readLegacyKey(key, legacyKey),
         episodeNumber: epNum,
@@ -382,13 +384,8 @@ function registerEntryRoutes(
 
 export function createAniListRoutes(deps: AniListRoutesDeps): Router {
   const router = Router();
-  const ops: AniListOpsDeps = {
-    anilist: deps.anilist,
-    profiles: deps.profiles,
-    history: deps.history,
-    rewatches: deps.rewatches,
-    finder: deps.finder,
-  };
+  const { anilist, profiles, history, rewatches, saves, finder } = deps;
+  const ops: AniListOpsDeps = { anilist, profiles, history, rewatches, saves, finder };
   const helpers = createRouteHelpers(deps);
   registerAuthRoutes(router, deps, ops);
   registerHistoryRoutes(router, deps, helpers);

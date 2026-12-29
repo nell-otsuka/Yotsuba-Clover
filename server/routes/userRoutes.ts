@@ -7,6 +7,7 @@ import type { JellyfinClient } from '../services/jellyfinClient.js';
 import { parseDataUrlImage, safeImageType } from '../services/remoteArtwork.js';
 import type { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 import type { AniListHistoryStore } from '../store/anilistHistoryStore.js';
+import type { WaitingSaveStore } from '../store/waitingSaveStore.js';
 import type { RewatchStore } from '../store/rewatchStore.js';
 import type { SessionStore } from '../store/sessionStore.js';
 import type { UserProfileStore } from '../store/userProfileStore.js';
@@ -21,6 +22,7 @@ interface UserRoutesDeps {
   profiles: UserProfileStore;
   anilistHistory?: AniListHistoryStore;
   rewatches?: RewatchStore;
+  waitingSaves?: WaitingSaveStore;
   keyLoader?: ServiceKeyLoader;
   requireAuth: RequestHandler;
   requireAdmin: RequestHandler;
@@ -304,7 +306,7 @@ function registerUserReadAndCreateRoutes(router: Router, deps: UserRoutesDeps): 
 }
 
 function registerUserManageRoutes(router: Router, deps: UserRoutesDeps): void {
-  const { jellyfin, sessions, profiles, anilistHistory, rewatches, requireAdmin } = deps;
+  const { jellyfin, sessions, profiles, anilistHistory, rewatches, waitingSaves, requireAdmin } = deps;
 
   router.post('/:userId/reset-password', requireAdmin, async (req: AuthenticatedRequest, res) => {
     const userId = String(req.params.userId);
@@ -364,6 +366,7 @@ function registerUserManageRoutes(router: Router, deps: UserRoutesDeps): void {
         profiles.deletePrefs(userId);
         anilistHistory?.delete(userId);
         rewatches?.delete(userId);
+        waitingSaves?.delete(userId);
         res.json({ ok: true });
       },
       'Failed to delete user'
