@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import type { MediaItem } from '../types';
 import { formatEpisodeLabel, formatEpisodeName } from '../utils/format';
+import { resolvePlayableJellyfinId } from '../utils/playbackHelpers';
 import { reactToPick } from '../utils/watchPartyPick';
 import type { WatchProgressUpdate } from '../utils/watchProgress';
 import type { usePlayer } from './usePlayer';
@@ -31,17 +32,19 @@ function episodeLabelFor(item: MediaItem, epNum: number, seasonNum: number): str
 
 function useEpisodeSelection(options: UseWatchActionsOptions) {
   const { item, sync, onEpisodeChange } = options;
-  const { flushDirtyProgress, startNextAtZero } = options.session;
-  const { currentEpisode, playingSeason, setPlayingSeason, setBrowsingSeason, setEpNum } = options.epState;
+  const { flushDirtyProgress, startAtZero } = options.session;
+  const { currentEpisode, playingSeason, playableJellyfinId, setPlayingSeason, setBrowsingSeason, setEpNum } = options.epState;
   const { isPlaying, setIsPlaying, setCurrentTime } = options.player;
 
   const switchEpisode = useCallback(
     (nextEp: number, nextSeason: number) => {
       flushDirtyProgress();
-      if (sync.connected && (nextEp !== currentEpisode?.number || nextSeason !== playingSeason)) {
-        startNextAtZero();
-      }
       const target = item.episodes?.find((e) => (e.season ?? 1) === nextSeason && e.number === nextEp);
+      const nextId = resolvePlayableJellyfinId(item, nextEp, nextSeason);
+      // Two episodes can share one file, which then just goes on
+      if (sync.connected && nextId && nextId !== playableJellyfinId) {
+        startAtZero(nextId);
+      }
       setPlayingSeason(nextSeason);
       setBrowsingSeason(target?.displaySeason ?? nextSeason);
       setEpNum(nextEp);
@@ -50,13 +53,15 @@ function useEpisodeSelection(options: UseWatchActionsOptions) {
       if (!sync.connected) setIsPlaying(true);
     },
     [
-      flushDirtyProgress, sync.connected, currentEpisode?.number, playingSeason, startNextAtZero,
-      item.episodes, setPlayingSeason, setBrowsingSeason, setEpNum, onEpisodeChange, setCurrentTime, setIsPlaying,
+      flushDirtyProgress, sync.connected, playableJellyfinId, startAtZero,
+      item, setPlayingSeason, setBrowsingSeason, setEpNum, onEpisodeChange, setCurrentTime, setIsPlaying,
     ]
   );
 
   const selectEpisode = useCallback(
     (nextEp: number, nextSeason = playingSeason) => {
+      // The others would jump to the start while the video here goes on
+      if (sync.connected && nextEp === currentEpisode?.number && nextSeason === playingSeason) return;
       switchEpisode(nextEp, nextSeason);
       if (!sync.connected) return;
       const code = episodeLabelFor(item, nextEp, nextSeason);
@@ -65,7 +70,7 @@ function useEpisodeSelection(options: UseWatchActionsOptions) {
       // A paused room would otherwise keep the last episode's position
       sync.sendAction(0, !isPlaying, true);
     },
-    [playingSeason, switchEpisode, sync, isPlaying, item]
+    [playingSeason, currentEpisode?.number, switchEpisode, sync, isPlaying, item]
   );
 
   /** Goes along when someone in the room picks an episode, or says what they opened. */

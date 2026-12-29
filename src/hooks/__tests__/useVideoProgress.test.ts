@@ -51,6 +51,26 @@ describe('useVideoProgress', () => {
     );
   });
 
+  it('tells the room when media keys pause or start the video, but not what the page did itself', () => {
+    const onViewerPause = vi.fn();
+    const { options, view, event } = setup({ onViewerPause });
+    act(() => view.result.current.handlers.onPause(event({ readyState: 4, currentTime: 240, paused: true })));
+    expect(onViewerPause).toHaveBeenLastCalledWith(true, 240);
+
+    options.isPlaying = false;
+    view.rerender();
+    act(() => view.result.current.handlers.onPause(event()));
+    expect(onViewerPause).toHaveBeenCalledTimes(1);
+    act(() => view.result.current.handlers.onPlaying(event({ paused: false })));
+    expect(onViewerPause).toHaveBeenLastCalledWith(false, 240);
+
+    options.isPlaying = true;
+    view.rerender();
+    act(() => view.result.current.handlers.onPlaying(event()));
+    act(() => view.result.current.handlers.onPause(event({ paused: true, ended: true })));
+    expect(onViewerPause).toHaveBeenCalledTimes(2);
+  });
+
   it('stops a video that media keys started while the room waits', () => {
     const { video, options, view, event } = setup({ isPlaying: false, playLock: 'Waiting for Rin to be ready' });
     act(() => view.result.current.handlers.onPlaying(event()));

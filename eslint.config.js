@@ -29,7 +29,7 @@ export default tseslint.config(
   },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
-    files: ['server/**/*.ts'],
+    files: ['server/**/*.ts', '*.ts'],
     languageOptions: {
       ecmaVersion: 2022,
       globals: globals.node,

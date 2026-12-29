@@ -148,6 +148,7 @@ interface HandlerParams {
   setBuffering: (val: boolean) => void;
   noteReported: (sec: number) => void;
   onPlayingStateChange: (playing: boolean) => void;
+  onViewerPause?: (paused: boolean, position: number) => void;
   onLoadingChange?: (loading: boolean) => void;
   onTimeUpdate: (sec: number, itemId?: string) => void;
   onDurationChange: (sec: number, itemId?: string) => void;
@@ -184,11 +185,15 @@ function createVideoHandlers(p: HandlerParams) {
       refs.failuresRef.current = 0;
       setBuffering(false);
       onLoadingChange?.(false);
+      if (!refs.isPlayingRef.current && !e.currentTarget.paused) p.onViewerPause?.(false, e.currentTarget.currentTime);
       onPlayingStateChange(true);
     },
     onPause: (e: SyntheticEvent<HTMLVideoElement>) => {
       // Taking the source away also pauses, which is not the viewer
       if (e.currentTarget.readyState < 1) return;
+      // The page itself first says that it is paused, and only then stops the video
+      const isByViewer = refs.isPlayingRef.current && e.currentTarget.paused && !e.currentTarget.ended;
+      if (isByViewer) p.onViewerPause?.(true, e.currentTarget.currentTime);
       onPlayingStateChange(false);
       if (!playbackInfo || e.currentTarget.ended || !canFlushNow(refs, e.currentTarget.currentTime)) return;
       refs.lastTimeRef.current = e.currentTarget.currentTime;
@@ -244,6 +249,8 @@ export interface UseVideoProgressOptions {
   seekRequest: { sec: number; nonce: number; save?: boolean } | null;
   saveProgress: SaveProgress;
   onPlayingStateChange: (playing: boolean) => void;
+  /** Paused or started from outside the page: media keys, a headset or Picture-in-Picture. */
+  onViewerPause?: (paused: boolean, position: number) => void;
   onLoadingChange?: (loading: boolean) => void;
   onTimeUpdate: (sec: number, itemId?: string) => void;
   onDurationChange: (sec: number, itemId?: string) => void;
@@ -278,7 +285,7 @@ export function useVideoProgress(options: UseVideoProgressOptions) {
 
   const handlers = createVideoHandlers({
     playbackInfo: options.playbackInfo, playLock: options.playLock, refs, setBuffering, noteReported,
-    onPlayingStateChange: options.onPlayingStateChange, onLoadingChange: options.onLoadingChange,
+    onPlayingStateChange: options.onPlayingStateChange, onViewerPause: options.onViewerPause, onLoadingChange: options.onLoadingChange,
     onTimeUpdate: options.onTimeUpdate, onDurationChange: options.onDurationChange,
     onBufferedChange: options.onBufferedChange, onEnded: options.onEnded,
   });

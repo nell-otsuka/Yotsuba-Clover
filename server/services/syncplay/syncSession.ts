@@ -123,7 +123,7 @@ export class SyncSession {
   }
 
   handleServerMessage(message: Record<string, unknown>) {
-    if (isPlainObject(message.Hello)) return this.handleHello(message.Hello as { username?: string; room?: { name?: string } });
+    if (isPlainObject(message.Hello)) return this.handleHello(message.Hello);
     if (isPlainObject(message.List)) return this.handleList(message.List);
     if (isPlainObject(message.Set)) return this.handleSet(message.Set);
     if (isPlainObject(message.Chat)) return this.handleChat(message.Chat as { username?: string; message?: string });
@@ -131,9 +131,10 @@ export class SyncSession {
     if (message.Error) this.links.toBrowser({ type: 'error', message: formatServerError(message.Error) });
   }
 
-  private handleHello(hello: { username?: string; room?: { name?: string } }) {
-    if (hello.username) this.settings.username = hello.username;
-    if (hello.room?.name) this.settings.room = hello.room.name;
+  private handleHello(hello: Record<string, unknown>) {
+    const room = isPlainObject(hello.room) ? hello.room.name : undefined;
+    if (typeof hello.username === 'string' && hello.username) this.settings.username = hello.username;
+    if (typeof room === 'string' && room) this.settings.room = room;
     this.roomPeers.setParty(
       this.links.joinParty({
         username: () => this.settings.username,

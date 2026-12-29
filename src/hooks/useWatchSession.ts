@@ -19,7 +19,8 @@ export function useWatchSession(onWatchProgress: (item: MediaItem, update: Watch
   /** The video that was saved as finished before the player left it. */
   const savedFinishedIdRef = useRef<string | null>(null);
   const resumeClearedRef = useRef(false);
-  const startAtZeroRef = useRef(false);
+  /** Where the room is in a video that was opened for it and did not play yet. */
+  const roomStartRef = useRef<{ itemId: string; sec: number } | null>(null);
   const skipStateRef = useRef<SkipEpisodeState>(createSkipEpisodeState());
   const skipRangesRef = useRef<SkipRanges>({});
   const onWatchProgressRef = useRef(onWatchProgress);
@@ -41,6 +42,7 @@ export function useWatchSession(onWatchProgress: (item: MediaItem, update: Watch
 
   const triggerSeek = useCallback((sec: number, save = true) => {
     progressDirtyRef.current = true;
+    if (roomStartRef.current) roomStartRef.current.sec = sec;
     seekNonceRef.current += 1;
     setSeekRequest({ sec, nonce: seekNonceRef.current, save });
   }, []);
@@ -51,21 +53,21 @@ export function useWatchSession(onWatchProgress: (item: MediaItem, update: Watch
     markManualSeek(skipStateRef.current, skipRangesRef.current, sec);
   }, []);
 
-  const startNextAtZero = useCallback(() => {
-    startAtZeroRef.current = true;
+  const startAtZero = useCallback((itemId: string) => {
+    roomStartRef.current = { itemId, sec: 0 };
   }, []);
 
   const resetForStream = useCallback((itemId: string | null, itemChanged: boolean) => {
-    const startAtZero = itemChanged && startAtZeroRef.current;
-    if (startAtZero) startAtZeroRef.current = false;
+    if (itemId && roomStartRef.current?.itemId !== itemId) roomStartRef.current = null;
+    const roomStart = itemId ? roomStartRef.current : null;
     if (itemChanged) progressDirtyRef.current = false;
     if (savedFinishedIdRef.current === itemId) savedFinishedIdRef.current = null;
     skipStateRef.current = createSkipEpisodeState();
-    resumeClearedRef.current = startAtZero;
+    resumeClearedRef.current = roomStart !== null;
     setLastSkip(null);
-    if (startAtZero) {
+    if (roomStart) {
       seekNonceRef.current += 1;
-      setSeekRequest({ sec: 0, nonce: seekNonceRef.current, save: false });
+      setSeekRequest({ sec: roomStart.sec, nonce: seekNonceRef.current, save: false });
     } else {
       setSeekRequest(null);
     }
@@ -73,8 +75,8 @@ export function useWatchSession(onWatchProgress: (item: MediaItem, update: Watch
 
   return {
     seekRequest, lastSkip, setLastSkip, scrubbingRef, progressDirtyRef, latestProgressRef,
-    savedFinishedIdRef, resumeClearedRef, skipStateRef, skipRangesRef,
-    reportProgress, flushDirtyProgress, triggerSeek, noteChosenPosition, startNextAtZero, resetForStream,
+    savedFinishedIdRef, resumeClearedRef, skipStateRef, skipRangesRef, roomStartRef,
+    reportProgress, flushDirtyProgress, triggerSeek, noteChosenPosition, startAtZero, resetForStream,
   };
 }
 
