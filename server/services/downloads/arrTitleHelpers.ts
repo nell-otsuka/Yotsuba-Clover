@@ -27,6 +27,7 @@ export interface ArrRecord {
   tmdbId?: number;
   tvdbId?: number;
   qualityProfileId: number;
+  monitored?: boolean;
   seasons?: { seasonNumber: number; monitored: boolean }[];
   alternateTitles?: { title: string; seasonNumber?: number; sceneSeasonNumber?: number }[];
 }

@@ -706,6 +706,7 @@ export const startServer = ({ dist, video, port = 0 }) =>
               page: 1,
               totalPages: 9,
             });
+          if (p === '/api/downloads/upcoming') return j(r, { ids: ['tmdb-tv-9002', 'tmdb-tv-9004'] });
           if (p === '/api/schedule') return j(r, { events: sched, isComplete: true });
           if (p === '/api/downloads')
             return j(r, { downloads, speedMBs: 27.6, freeGB: 412, unreachable: [] });

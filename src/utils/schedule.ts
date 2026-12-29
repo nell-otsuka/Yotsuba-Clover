@@ -1,4 +1,5 @@
-import type { MediaItem, ScheduleEvent } from '../types';
+import type { DownloadTitle, MediaItem, ScheduleEvent } from '../types';
+import { parseCardId } from './cards';
 import { hasSeveralSeasons, mediaTypeOf, shownNumber } from './format';
 import { parseTmdbItemId } from './routes';
 
@@ -14,6 +15,18 @@ export function findScheduleMediaItem(
   return allItems.find(
     (m) => m.tmdbId === tmdb.tmdbId && mediaTypeOf(m.format) === tmdb.mediaType
   );
+}
+
+function formatOf({ source, category }: ScheduleEvent): MediaItem['format'] {
+  if (source === 'radarr') return category === 'anime' ? 'anime-movie' : 'movie';
+  return source === 'anilist' || category === 'anime' ? 'anime-series' : 'tv';
+}
+
+/** The title of a release, to download it. It does not have to be in the library. */
+export function titleOfEvent(event: ScheduleEvent, item: MediaItem | undefined): DownloadTitle {
+  if (item) return item;
+  const { mediaId, tmdbId = 0, title, poster } = event;
+  return { tmdbId, entryId: parseCardId(mediaId) ?? undefined, format: formatOf(event), title, poster };
 }
 
 /** Names the episode like everywhere else, so without the season when there is only one. */

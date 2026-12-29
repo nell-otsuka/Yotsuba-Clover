@@ -27,6 +27,7 @@ import { ProwlarrClient } from './services/downloads/prowlarrClient.js';
 import { ReleaseSearch } from './services/downloads/releaseSearch.js';
 import { SubtitleFollower } from './services/downloads/subtitleFollower.js';
 import { TorrentInspector } from './services/downloads/torrentInspector.js';
+import { UpcomingDownloads } from './services/downloads/upcomingDownloads.js';
 import { createHostInfoReader } from './services/hostInfo.js';
 import { ImportWatcher } from './services/importWatcher.js';
 import { JellyfinClient } from './services/jellyfinClient.js';
@@ -264,6 +265,8 @@ function createDownloadStack(config: ServerConfig, clients: CoreClients, stores:
   const { serverSettings, jellyfin, keyLoader, qbit, space, remover, importWatcher, bazarr, titles, prowlarr } = clients;
   const downloadStore = new DownloadStore(config.dataDir);
   const subtitleFollower = new SubtitleFollower(bazarr, () => void stores.subtitleGuard.sweep());
+  const importer = new LibraryImporter(titles, qbit, stores.animeFollower);
+  const upcoming = new UpcomingDownloads({ titles, importer, follower: stores.animeFollower });
   const downloads = new DownloadManager({
     store: downloadStore,
     titles,
@@ -272,7 +275,7 @@ function createDownloadStack(config: ServerConfig, clients: CoreClients, stores:
       downloadStore.save();
     }),
     inspector: new TorrentInspector(prowlarr, qbit, downloadStore.ownerTag),
-    importer: new LibraryImporter(titles, qbit, stores.animeFollower),
+    importer,
     remover,
     qbit,
     getSubtitles: () => (config.bazarrUrl ? subtitleFollower : null),
@@ -294,13 +297,13 @@ function createDownloadStack(config: ServerConfig, clients: CoreClients, stores:
       jellyfin.getMediaItemIds(keyLoader.getKeys().jellyfin, query),
     onItemsReplaced: stores.forgetSubtitles,
   });
-  return downloads;
+  return { downloads, upcoming };
 }
 
 export function createAppServices(config: ServerConfig) {
   const clients = createCoreClients(config);
   const stores = createStoresAndTracking(config, clients);
-  const downloads = createDownloadStack(config, clients, stores);
+  const { downloads, upcoming } = createDownloadStack(config, clients, stores);
   const auth = createAuthMiddleware(stores.sessions, stores.profiles, clients.jellyfin);
   const readHost = createHostInfoReader(
     () => listServices(config),
@@ -331,6 +334,7 @@ export function createAppServices(config: ServerConfig) {
     ...clients,
     ...stores,
     downloads,
+    upcoming,
     auth,
     readHost,
     overview,

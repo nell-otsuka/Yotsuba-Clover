@@ -5,7 +5,7 @@ import type { MediaItem } from '../../../types';
 import { createDownload, createItem } from '../../../utils/__tests__/fixtures';
 import { DetailActionBar } from '../DetailActionBar';
 
-function renderBar(itemPatch: Partial<MediaItem>) {
+function renderBar(itemPatch: Partial<MediaItem>, isAutomatic = false) {
   const item = createItem(itemPatch);
   const handlers = {
     onStopRewatch: vi.fn(),
@@ -16,6 +16,7 @@ function renderBar(itemPatch: Partial<MediaItem>) {
     onDeleteTitle: vi.fn(),
     onFetchSubtitles: vi.fn(),
     onToggleInCatalog: vi.fn(),
+    automatic: { isKnown: true, isOn: () => isAutomatic, isChanging: () => false, toggle: vi.fn() },
   };
   render(
     <DetailActionBar
@@ -30,6 +31,23 @@ function renderBar(itemPatch: Partial<MediaItem>) {
 const pickRelease = () => screen.queryByRole('button', { name: 'Pick Release' });
 
 describe('DetailActionBar', () => {
+  it.each<[string, Partial<MediaItem>, boolean, string | null]>([
+    ['a movie that is not out', { format: 'movie', libraryStatus: 'discover', releaseStatus: 'Upcoming' }, false, 'Download Automatically'],
+    ['an installed show that is running', { format: 'tv', releaseStatus: 'Releasing' }, false, 'Download Automatically'],
+    ['a title that is on', { format: 'tv', releaseStatus: 'Finished' }, true, 'Stop Automatic Download'],
+    ['a finished show', { format: 'tv', releaseStatus: 'Finished' }, false, null],
+    ['a card without a link', { libraryStatus: 'discover', releaseStatus: 'Upcoming', tmdbId: 0 }, false, null],
+  ])('downloads by itself: %s', async (_name, patch, isOn, label) => {
+    const { item, handlers, user } = renderBar(patch, isOn);
+    const more = screen.queryByRole('button', { name: 'More actions' });
+    if (more) await user.click(more);
+    const action = screen.queryByRole('menuitem', { name: /Automatic/ });
+    expect(action?.textContent ?? null).toBe(label);
+    if (!action) return;
+    await user.click(action);
+    expect(handlers.automatic.toggle).toHaveBeenCalledWith(item);
+  });
+
   it.each<[string, Partial<MediaItem>]>([
     ['a Discover title', { libraryStatus: 'discover' }],
     ['a saved title', { libraryStatus: 'saved', inWatchlist: true }],

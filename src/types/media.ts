@@ -200,6 +200,9 @@ export interface ScheduleEvent {
   isInstalled?: boolean;
 }
 
+/** What has to be known about a title to download it. */
+export type DownloadTitle = Pick<MediaItem, 'tmdbId' | 'entryId' | 'format' | 'title' | 'poster' | 'folder'>;
+
 /** `failed` only while there is nothing older to show. */
 export type ScheduleState = 'loading' | 'ready' | 'failed';
 

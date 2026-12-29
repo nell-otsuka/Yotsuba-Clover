@@ -39,7 +39,7 @@ export class AnimeSchedule {
       )
     );
     const found = await Promise.all([...waiting.values()].map((own) => follower.listWaiting(own)));
-    const entries = [...new Set([...follower.listFollowed(), ...found.flat()])];
+    const entries = [...new Set([...follower.listFollowed(), ...found.flatMap(({ entries: own }) => own)])];
     await facts.refresh(entries);
     return [...marked, ...entries.flatMap((id) => this.listEvents(id))];
   };

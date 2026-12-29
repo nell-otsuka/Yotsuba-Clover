@@ -6,6 +6,7 @@ import type { DownloadActions } from '../../components/downloads/downloadActions
 import type { ConfirmRequest } from '../../components/modals/ConfirmDialog';
 import { Description } from '../../components/ui/Description';
 import { MediaImage } from '../../components/ui/MediaImage';
+import type { AutoDownloads } from '../../hooks/useAutoDownloads';
 import { usePatience } from '../../hooks/usePatience';
 import { useReleaseOrder } from '../../hooks/useReleaseOrder';
 import type { NotifyFn } from '../../hooks/useToasts';
@@ -60,6 +61,7 @@ export interface DetailViewActions {
   onOpenArtwork?: (item: MediaItem) => void;
   onEditCollections?: (item: MediaItem) => void;
   onChangeLink?: (item: MediaItem) => void;
+  automatic?: AutoDownloads;
   onDeleteTitle: (item: MediaItem) => void;
   /** For one season on its own page. */
   onFetchSubtitles: (item: MediaItem, season?: number) => void;
@@ -135,6 +137,7 @@ function createActionHandlers(input: ActionHandlerInput): DetailActionBarHandler
     onOpenArtwork: actions.onOpenArtwork,
     onEditCollections: actions.onEditCollections,
     onChangeLink: actions.onChangeLink,
+    automatic: actions.automatic,
     onDeleteTitle: actions.onDeleteTitle,
     onFetchSubtitles: () => actions.onFetchSubtitles(item, context.ownSeason),
     onToggleInCatalog: actions.onToggleInCatalog,

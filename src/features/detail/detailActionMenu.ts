@@ -1,4 +1,6 @@
 import {
+  CalendarCheck,
+  CalendarX,
   ExternalLink,
   Image as ImageIcon,
   LibraryBig,
@@ -12,6 +14,7 @@ import { MARK_NOT_WATCHED, MARK_WATCHED } from '../../components/media/markActio
 import type { MenuAction } from '../../components/ui/ActionMenu';
 import type { MediaItem } from '../../types';
 import { formatGB, nameSeason } from '../../utils/downloads';
+import { hasMoreToCome } from '../../utils/mediaFilters';
 import { sumSize } from '../../utils/seasons';
 import { findWaiting, isSeen } from '../../utils/watchAction';
 import type { DetailActionBarHandlers, DetailActionBarState } from './DetailActionBar';
@@ -21,6 +24,20 @@ const describeSize = (sizeGB?: number) => (sizeGB ? ` (${formatGB(sizeGB)})` : '
 function buildLinkAction(item: MediaItem, { onChangeLink }: DetailActionBarHandlers): MenuAction[] {
   if (!item.entryId || !onChangeLink) return [];
   return [{ label: 'Change Link', icon: Link, onSelect: () => onChangeLink(item) }];
+}
+
+/** For what is not out yet. Sonarr and Radarr download it then. */
+function buildAutomaticAction(item: MediaItem, { automatic }: DetailActionBarHandlers): MenuAction[] {
+  if (!automatic?.isKnown || item.tmdbId <= 0) return [];
+  const isOn = automatic.isOn(item);
+  if (!isOn && !hasMoreToCome(item)) return [];
+  return [
+    {
+      label: isOn ? 'Stop Automatic Download' : 'Download Automatically',
+      icon: isOn ? CalendarX : CalendarCheck,
+      onSelect: () => automatic.toggle(item),
+    },
+  ];
 }
 
 function buildPlaybackReadyActions(
@@ -54,7 +71,7 @@ function buildAdminReadyActions(
   handlers: DetailActionBarHandlers,
   canDelete: boolean
 ): MenuAction[] {
-  const actions: MenuAction[] = [];
+  const actions = state.isSeason ? [] : buildAutomaticAction(item, handlers);
   if (!state.isSeason && handlers.onOpenArtwork && item.jellyfinId) {
     actions.push({
       label: 'Change Artwork',
@@ -110,7 +127,7 @@ export function buildSavedMenuActions(
   item: MediaItem,
   handlers: DetailActionBarHandlers
 ): MenuAction[] {
-  const actions: MenuAction[] = [];
+  const actions = buildAutomaticAction(item, handlers);
   if (handlers.onOpenArtwork && item.inWatchlist && item.tmdbId > 0) {
     actions.push({
       label: 'Change Artwork',

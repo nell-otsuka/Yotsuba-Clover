@@ -40,7 +40,7 @@ describe('AnimeSchedule', () => {
       links: { get: () => ({ key: 'tv:50', source: 'list' }) },
       series: { isLinked: (_site, { tvdb }) => tvdb === 5 || tvdb === 6 },
       facts: { refresh: async () => {}, get: (id) => known.find((f) => f.id === id) },
-      follower: { listFollowed: () => [1, 9], listWaiting: async ({ id }) => (id === 5 ? [1, 2] : [3]) },
+      follower: { listFollowed: () => [1, 9], listWaiting: async ({ id }) => ({ isWaiting: true, entries: id === 5 ? [1, 2] : [3] }) },
       getSources: () => ({ animeSeries, animeMovies: 'tmdb' }),
     });
 

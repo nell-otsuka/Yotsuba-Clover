@@ -24,6 +24,8 @@ import type { AnimeName } from './titleNames.js';
 
 const REQUEST_TIMEOUT_MS = 30_000;
 const NEW_SERIES_WAIT_MS = 30_000;
+/** For a series that may really have none, because nobody listed them so far. */
+const NEW_EPISODES_WAIT_MS = 10_000;
 /** AniList only answers a few questions a minute. */
 const MAX_OWN_NAMES = 6;
 const NAMES_AT_ONCE = 3;
@@ -262,6 +264,15 @@ export class ArrTitles {
     return all.find((t) => t.tmdbId === tmdbId);
   }
 
+  /** Sonarr may not have the episodes of a new one yet. */
+  async findOrAddSeries(target: DownloadTarget): Promise<number> {
+    const existing = await this.findExisting('sonarr', target.tmdbId);
+    if (existing) return existing.id;
+    const { id } = await this.addSeriesOnce(target);
+    await this.waitForEpisodes(id, NEW_EPISODES_WAIT_MS).catch(() => {});
+    return id;
+  }
+
   private addSeriesOnce(target: DownloadTarget): Promise<{ id: number; added: boolean }> {
     const running = this.adding.get(target.tmdbId);
     if (running) return running.then((result) => ({ id: result.id, added: false }));
@@ -354,8 +365,8 @@ export class ArrTitles {
   }
 
   /** Sonarr loads the episodes of a new series in the background. */
-  private async waitForEpisodes(seriesId: number): Promise<ArrEpisode[]> {
-    const deadline = Date.now() + NEW_SERIES_WAIT_MS;
+  private async waitForEpisodes(seriesId: number, waitMs = NEW_SERIES_WAIT_MS): Promise<ArrEpisode[]> {
+    const deadline = Date.now() + waitMs;
     for (;;) {
       const episodes = await this.getEpisodes(seriesId);
       if (episodes.length > 0) return episodes;
@@ -374,7 +385,7 @@ export class ArrTitles {
       this.request<ArrRecord>('sonarr', `series/${seriesId}`),
       this.getEpisodes(seriesId),
     ]);
-    if (episodes.some((e) => e.hasFile || e.monitored) || series.seasons?.some((s) => s.monitored)) return;
+    if (series.monitored || episodes.some((e) => e.hasFile || e.monitored) || series.seasons?.some((s) => s.monitored)) return;
     await this.request('sonarr', `series/${seriesId}?deleteFiles=false`, { method: 'DELETE' });
   }
 }
