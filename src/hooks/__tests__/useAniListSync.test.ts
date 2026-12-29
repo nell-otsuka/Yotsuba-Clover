@@ -147,6 +147,18 @@ describe('useAniListSync', () => {
     expect(result.current.busy).toBe(false);
   });
 
+  it('says once that an episode is sent later', async () => {
+    const { result, onNotify } = await renderSync();
+    const kept = { mediaId: 1, title: 'Sample Show', progress: 1, status: null, changed: false, isKept: true };
+    const send = vi.spyOn(anilistApi, 'scrobble').mockResolvedValue({ ok: true, result: kept });
+    await act(async () => result.current.syncNow());
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(onNotify).toHaveBeenCalledExactlyOnceWith(
+      'AniList Does Not Answer', 'What you watched is sent later', 'neutral'
+    );
+    expect(result.current.synced).toBe(true);
+  });
+
   it('stops loading when AniList is no longer connected', async () => {
     const { result, onDisconnected } = await renderSync();
     vi.mocked(anilistApi.getMatch).mockRejectedValue(new ApiError('AniList is not connected', 409));

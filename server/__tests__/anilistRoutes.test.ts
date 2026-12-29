@@ -13,6 +13,9 @@ import { AniListFinder } from '../services/anilistFinder.js';
 import { AniListSignIn } from '../services/anilistSignIn.js';
 import { AniListHistory } from '../services/anilistHistory.js';
 import { Rewatches } from '../services/rewatches.js';
+import { WatchedSaves } from '../services/watchedSaves.js';
+import { RewatchStore } from '../store/rewatchStore.js';
+import { WaitingSaveStore } from '../store/waitingSaveStore.js';
 import { AniListMedia } from '../services/anilistMatcher.js';
 import { ListedEntry } from '../services/animeIds.js';
 import { UserProfileStore } from '../store/userProfileStore.js';
@@ -37,6 +40,7 @@ describe('AniList routes', () => {
   let server: http.Server;
   let base: string;
   let profiles: UserProfileStore;
+  let waiting: WaitingSaveStore;
   const anilist = {
     searchAnime: vi.fn(async (): Promise<AniListMedia[]> => [madoka]),
     getMedia: vi.fn(async (): Promise<AniListMedia[]> => []),
@@ -98,6 +102,8 @@ describe('AniList routes', () => {
       (req as AuthenticatedRequest).session = { userId: 'u1' } as AuthenticatedRequest['session'];
       next();
     };
+    waiting = new WaitingSaveStore(dir);
+    const history = { noteSaved: () => {}, noteRemoved: () => {}, forgetList: () => {} } as unknown as AniListHistory;
     const app = express();
     app.use(express.json());
     app.use(
@@ -105,7 +111,14 @@ describe('AniList routes', () => {
       createAniListRoutes({
         anilist: anilist as unknown as AniListClient,
         profiles,
-        history: { noteSaved: () => {}, noteRemoved: () => {}, forgetList: () => {} } as unknown as AniListHistory,
+        history,
+        saves: new WatchedSaves({
+          anilist: anilist as unknown as AniListClient,
+          profiles,
+          history,
+          store: waiting,
+          rewatches: new RewatchStore(dir),
+        }),
         rewatches: { change, saveEpisode: async () => null, isNews: () => false, forgetEntries: () => {} } as unknown as Rewatches,
         sessions: { get: () => null },
         signIn: { isOn: () => false } as unknown as AniListSignIn,
@@ -209,6 +222,20 @@ describe('AniList routes', () => {
 
     await post('/api/anilist/scrobble', { key: 'jf-1:1', episodeNumber: 3 });
     expect(anilist.saveWatched).toHaveBeenCalledWith('tok', 9756, { episode: 3, isMovie: false });
+  });
+
+  it('keeps an episode while AniList is busy, until the entry is set by hand', async () => {
+    await post('/api/anilist/match', query);
+    anilist.saveWatched.mockRejectedValueOnce(new AniListApiError('AniList is busy', 429));
+    const res = await post('/api/anilist/scrobble', { key: 'jf-1:1', episodeNumber: 3 });
+    expect(res).toMatchObject({
+      status: 200,
+      body: { result: { title: 'Puella Magi Madoka Magica', progress: 3, isKept: true } },
+    });
+    expect(waiting.list()).toHaveLength(1);
+    const edit = { status: 'PAUSED', progress: 1, repeat: 0, score: 0 };
+    await post('/api/anilist/entries/9756', edit, 'PUT');
+    expect(waiting.list()).toEqual([]);
   });
 
   it('does not save an unsure match, so nothing syncs until the user picks one', async () => {

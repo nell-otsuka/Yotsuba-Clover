@@ -169,8 +169,8 @@ Before the switch, admins see a report: episodes no card has, episodes two cards
 
 ## Steps
 Each one ships by itself.
-1. The fixes that are already written.
-2. Discover and search: separate tabs, AniList limit. Then, on its own: a watched episode that could not be saved is kept and sent later.
+1. Done. The fixes that are already written.
+2. Done. Discover and search: separate tabs, AniList limit. Then, on its own: a watched episode that could not be saved is kept and sent later.
 3. Inside only: every action takes exact episodes and compares by card, nothing looks different.
 4. Links and places are built and saved, with the report.
 5. Old addresses, watch parties and sequels work across cards.

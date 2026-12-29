@@ -85,6 +85,8 @@ export interface AniListScrobbleResponse {
     status: AniListStatus | null;
     /** False when the entry was already at or past this episode and was left as it was. */
     changed: boolean;
+    /** AniList did not answer, so the server sends it later. */
+    isKept?: boolean;
   };
 }
 

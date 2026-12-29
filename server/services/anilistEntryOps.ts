@@ -8,6 +8,7 @@ import { joinEntries, splitEdit } from './anilistSeason.js';
 import type { SeasonPart } from './anilistSeason.js';
 import type { Rewatches } from './rewatches.js';
 import { saveSeen } from './watchMarks.js';
+import type { WatchedSaves } from './watchedSaves.js';
 import type { UserProfileStore } from '../store/userProfileStore.js';
 import type { SessionRecord } from '../types.js';
 
@@ -16,6 +17,7 @@ export interface AniListEntryDeps {
   profiles: UserProfileStore;
   history: AniListHistory;
   rewatches: Rewatches;
+  saves: Pick<WatchedSaves, 'save' | 'forget' | 'sendNow'>;
 }
 
 export interface ManualEntryEditInput {
@@ -58,6 +60,7 @@ export async function connectAniList(
     anilistUsername: username,
     anilistToken: token,
   });
+  deps.saves.sendNow();
   return username;
 }
 
@@ -97,6 +100,7 @@ export async function saveManualEntryEdit(
   const { mediaId, edit, itemId, body } = input;
   const save = async (id: number, next: AniListEdit) => {
     const saved = await deps.anilist.saveEdit(token, id, next);
+    deps.saves.forget(session.userId, id);
     deps.history.noteSaved(session.userId, id, saved);
     return saved;
   };
@@ -147,6 +151,7 @@ export async function removeManualEntry(
   await deps.rewatches.change(session, ids, undefined, async () => {
     for (const id of ids) {
       await deps.anilist.removeEntry(token, id);
+      deps.saves.forget(session.userId, id);
       deps.history.noteRemoved(session.userId, id);
     }
     return { status: null };
@@ -156,7 +161,6 @@ export async function removeManualEntry(
 export async function scrobbleWatchedEpisode(
   deps: AniListEntryDeps,
   userId: string,
-  token: string,
   input: { key: string; legacyKey?: string; episodeNumber: number; isMovie: boolean }
 ) {
   const part = findSavedPart(
@@ -170,8 +174,8 @@ export async function scrobbleWatchedEpisode(
 
   const season = listParts(deps.profiles, userId, input.key, input.legacyKey);
   let result = await saveSeen(
-    { anilist: deps.anilist, history: deps.history, rewatches: deps.rewatches },
-    { userId, anilistToken: token },
+    deps,
+    userId,
     input.key,
     { ...part, match: { ...part.match, mediaId } },
     input.episodeNumber,

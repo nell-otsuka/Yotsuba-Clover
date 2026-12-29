@@ -33,6 +33,7 @@ import { SubtitleGuard } from './services/subtitles/subtitleGuard.js';
 import { PartyBoard } from './services/syncplay/partyBoard.js';
 import { SystemService } from './services/systemService.js';
 import { VpnService } from './services/vpnService.js';
+import { WatchedSaves } from './services/watchedSaves.js';
 import { WatchMarks } from './services/watchMarks.js';
 import { AddedDateStore } from './store/addedDateStore.js';
 import { AniListHistoryStore } from './store/anilistHistoryStore.js';
@@ -48,6 +49,7 @@ import { SubtitleFitStore } from './store/subtitleFitStore.js';
 import { SubtitleVisibilityStore } from './store/subtitleVisibilityStore.js';
 import { TitleFactsStore } from './store/titleFactsStore.js';
 import { UserProfileStore } from './store/userProfileStore.js';
+import { WaitingSaveStore } from './store/waitingSaveStore.js';
 
 const DEFAULT_MIN_SEEDERS = 3;
 
@@ -188,12 +190,12 @@ function createStoresAndTracking(config: ServerConfig, clients: CoreClients) {
     history: anilistHistory,
     store: rewatchStore,
   });
+  const waitingSaves = new WaitingSaveStore(config.dataDir);
+  const saves = new WatchedSaves({
+    anilist: clients.anilist, profiles, history: anilistHistory, store: waitingSaves, rewatches: rewatchStore,
+  });
   const marks = new WatchMarks({
-    jellyfin: clients.jellyfin,
-    profiles,
-    anilist: clients.anilist,
-    history: anilistHistory,
-    rewatches,
+    jellyfin: clients.jellyfin, profiles, saves, history: anilistHistory, rewatches,
   });
   const partyBoard = new PartyBoard();
 
@@ -215,6 +217,8 @@ function createStoresAndTracking(config: ServerConfig, clients: CoreClients) {
     missing,
     rewatchStore,
     rewatches,
+    waitingSaves,
+    saves,
     marks,
     partyBoard,
   };

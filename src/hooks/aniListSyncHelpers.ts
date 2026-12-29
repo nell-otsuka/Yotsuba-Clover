@@ -1,4 +1,8 @@
-import type { AniListMatchQuery, AniListMatchResponse } from '../api/anilistApi';
+import type {
+  AniListMatchQuery,
+  AniListMatchResponse,
+  AniListScrobbleResponse,
+} from '../api/anilistApi';
 import { anilistApi } from '../api/anilistApi';
 import { ApiError, NO_ANSWER } from '../api/client';
 import { DEFAULT_WATCH_THRESHOLDS } from '../types';
@@ -92,11 +96,15 @@ export function fetchAniListMatchWithRetry(
 }
 
 function notifyScrobbleResult(
-  result: { changed: boolean; title: string; progress: number },
+  result: NonNullable<AniListScrobbleResponse['result']>,
   manual: boolean,
   isOneOff: boolean,
   onNotify: NotifyFn
 ) {
+  if (result.isKept) {
+    onNotify('AniList Does Not Answer', 'What you watched is sent later', 'neutral');
+    return;
+  }
   if (!result.changed && !manual) return;
   const heading = result.changed ? 'AniList Updated' : 'AniList Already Up to Date';
   const body = isOneOff ? result.title : `Episode ${result.progress} of ${result.title}`;
