@@ -117,7 +117,7 @@ Yotsuba Clover runs as a self-hosted server in front of **Jellyfin** and optiona
 | **Syncplay** | No | Watch parties across web, MPV, and external Syncplay clients |
 | **AniList** | No | Per-user anime progress tracking |
 
-Anime on AniList and TMDB are linked with the ids of [anime-lists](https://github.com/Fribb/anime-lists) (ODbL).
+Anime on AniList, TheTVDB and TMDB are linked with [anibridge-mappings](https://github.com/anibridge/anibridge-mappings) (MIT).
 
 ## Quick Start
 
