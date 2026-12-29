@@ -35,6 +35,7 @@ export function createApp(config: ServerConfig) {
     downloads: services.downloads,
     keyLoader: services.keyLoader,
     subtitleGuard: services.subtitleGuard,
+    animeFollower: services.animeFollower,
   };
 }
 
@@ -85,6 +86,7 @@ function startServer(): void {
     downloads,
     keyLoader,
     subtitleGuard,
+    animeFollower,
   } = createApp(config);
   const server = http.createServer(app);
   const closeSyncplay = attachSyncplayBridge(server, sessions, partyBoard, profiles, {
@@ -94,6 +96,7 @@ function startServer(): void {
   void keyLoader.ensureKeys();
   importWatcher.start();
   subtitleGuard.start();
+  animeFollower.start();
   downloads.resume();
   server.listen(config.port, config.host, () => {
     console.log(`[yotsuba-server] listening on http://${config.host}:${config.port}`);
@@ -103,6 +106,7 @@ function startServer(): void {
   registerShutdownHandlers(server, () => {
     importWatcher.stop();
     subtitleGuard.stop();
+    animeFollower.stop();
     downloads.stop();
     closeSyncplay();
   });

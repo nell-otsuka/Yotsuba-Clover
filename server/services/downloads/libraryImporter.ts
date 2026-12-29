@@ -1,5 +1,6 @@
 import { KeyedQueue } from '../../utils/keyedQueue.js';
 import { sleep } from '../../utils/sleep.js';
+import type { AnimeFollower, Followed } from '../animeFollower.js';
 import type { ArrSource } from '../arrRequest.js';
 import type { QbitClient, QbitTorrentDto } from '../qbitClient.js';
 import type { ArrTitles } from './arrTitles.js';
@@ -78,7 +79,8 @@ export class LibraryImporter {
 
   constructor(
     private readonly titles: ArrTitles,
-    private readonly qbit: QbitClient
+    private readonly qbit: QbitClient,
+    private readonly follower?: Pick<AnimeFollower, 'follow' | 'unfollow'>
   ) {}
 
   /** The torrent folder of Sonarr or Radarr, because both can surely open that one. */
@@ -163,10 +165,16 @@ export class LibraryImporter {
 
   /**
    * Sonarr downloads the episodes of a running season by itself when they air. Answers false when
-   * there are none, or when somebody chose that already.
+   * there are none, or when somebody chose that already. Anime goes by its entries instead.
    */
-  followUpcoming(seriesId: number, season: number): Promise<boolean> {
+  followUpcoming(
+    seriesId: number,
+    season: number,
+    numbers: number[] | null = null
+  ): Promise<boolean | Followed> {
     return this.updatingSeries.run(String(seriesId), async () => {
+      const followed = await this.follower?.follow(seriesId, season, numbers);
+      if (followed) return followed.entries.length > 0 && followed;
       const episodes = await this.titles.getEpisodes(seriesId);
       const seasonEpisodes = episodes.filter((e) => e.seasonNumber === season);
       const upcoming = seasonEpisodes.filter((e) => !hasAired(e));
@@ -213,6 +221,11 @@ export class LibraryImporter {
       });
       return true;
     });
+  }
+
+  /** The next check would follow what was cancelled again. */
+  stopFollowing(seriesId: number, entries: number[]): Promise<void> {
+    return this.updatingSeries.run(String(seriesId), async () => this.follower?.unfollow(seriesId, entries));
   }
 
   /** Returns all currently present file IDs among wanted episodes, even when some lack files. */

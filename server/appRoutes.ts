@@ -42,7 +42,7 @@ function registerMediaRoutes(app: Express, s: AppServices): void {
   const { arr, jellyfin, catalog, artwork, addedDates, titleFacts: facts, anilistHistory: history } = s;
   const { rewatches, marks, profiles, missing, sessions, seerr, animeIds, animeGenres: genres } = s;
   const { keyLoader, getLibraryUses, downloads, subtitleVisibility, subtitleFits, getSubtitleLanguage } = s;
-  const { bazarr, titles, subtitleGuard, animeDiscover: anime } = s;
+  const { bazarr, titles, subtitleGuard, animeDiscover: anime, animeSeries, animeLinks: links } = s;
   app.use(
     '/api/library',
     createLibraryRoutes({
@@ -63,7 +63,7 @@ function registerMediaRoutes(app: Express, s: AppServices): void {
     '/api/subtitles',
     createSubtitlesRoutes({ bazarr, titles, jellyfin, subtitleVisibility, subtitleFits, subtitleGuard, requireAdmin })
   );
-  app.use('/api/anime', createAnimeRoutes({ jellyfin, animeIds, getLibraryUses, requireAdmin }));
+  app.use('/api/anime', createAnimeRoutes({ jellyfin, animeIds, animeSeries, links, getLibraryUses, requireAdmin }));
   app.use(
     '/api/discover',
     createDiscoverRoutes({

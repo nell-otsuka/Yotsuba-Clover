@@ -47,6 +47,7 @@ export interface ArrEpisode {
   airDateUtc?: string;
   hasFile: boolean;
   episodeFileId: number;
+  monitored?: boolean;
 }
 
 /** What has to be known about a title to recognise its releases. */
@@ -371,7 +372,7 @@ export class ArrTitles {
       this.request<ArrRecord>('sonarr', `series/${seriesId}`),
       this.getEpisodes(seriesId),
     ]);
-    if (episodes.some((e) => e.hasFile) || series.seasons?.some((s) => s.monitored)) return;
+    if (episodes.some((e) => e.hasFile || e.monitored) || series.seasons?.some((s) => s.monitored)) return;
     await this.request('sonarr', `series/${seriesId}?deleteFiles=false`, { method: 'DELETE' });
   }
 }

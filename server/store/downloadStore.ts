@@ -1,3 +1,4 @@
+import type { Followed } from '../services/animeFollower.js';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import type { Release } from '../services/downloads/releaseReader.js';
@@ -80,6 +81,8 @@ export interface DownloadRecord {
   endsOthers?: { seasons: number[]; torrentHashes: string[] }[];
   /** This download made Sonarr wait for the next episodes of the season. */
   followsSeason?: boolean;
+  /** The same for the AniList entries of an anime. */
+  follows?: Followed;
   /** Keeps a replaced title in the library when a cancel leaves no files of it. */
   kept?: KeptTitle;
 }

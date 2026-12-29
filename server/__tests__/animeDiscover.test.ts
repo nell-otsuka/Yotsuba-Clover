@@ -21,21 +21,20 @@ const answer = (media: unknown[], hasNextPage = false) =>
 const TITLES: Record<number, string> = { 1: 'tv:10', 2: 'tv:10', 3: 'movie:30' };
 const animeIds = {
   load: async () => {},
-  findTitle: (id: number) => TITLES[id],
   listEntries: (key: string) =>
     Object.keys(TITLES).map(Number).filter((id) => TITLES[id] === key),
 };
 
+const get = (id: number) => (TITLES[id] ? ({ key: TITLES[id], source: 'list' } as const) : null);
+
 describe('Discover for anime', () => {
   const fetchMock = vi.fn<(url: string, init?: { body?: string }) => Promise<Response>>();
-  const search = vi.fn();
   let discover: AnimeDiscover;
   beforeEach(() => {
     endAniListBreak();
     fetchMock.mockReset();
-    search.mockReset();
     vi.stubGlobal('fetch', fetchMock);
-    discover = new AnimeDiscover({ search: search as never }, animeIds);
+    discover = new AnimeDiscover(animeIds, { get, find: async (id) => get(id) });
   });
   afterEach(() => vi.unstubAllGlobals());
 
@@ -102,21 +101,8 @@ describe('Discover for anime', () => {
     expect(await discover.findEntries(['movie:30', 'tv:10', 'tv:99'])).toEqual([1, 2, 3]);
   });
 
-  it('looks for the title by its name when no list has it', async () => {
+  it('knows the title an entry belongs to', async () => {
     expect(await discover.findTitle(2)).toBe('tv:10');
-    expect(fetchMock).not.toHaveBeenCalled();
-
-    fetchMock.mockImplementation(async () => answer([entry(9)]));
-    search.mockResolvedValueOnce({ items: [] });
     expect(await discover.findTitle(9)).toBeNull();
-    search.mockResolvedValue({
-      items: [
-        { tmdbId: 90, format: 'anime-series', title: 'Name 9', poster: 'p', releaseDate: '2020-01-05' },
-      ],
-    });
-    // Not found is asked again, found is kept
-    expect(await discover.findTitle(9)).toBe('tv:90');
-    expect(await discover.findTitle(9)).toBe('tv:90');
-    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

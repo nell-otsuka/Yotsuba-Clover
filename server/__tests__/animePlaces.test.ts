@@ -6,6 +6,7 @@ import { createAnimeRoutes } from '../routes/animeRoutes.js';
 import type { AnimeIds } from '../services/animeIds.js';
 import { type ListSite, type RawAnimeList, readAnimeList } from '../services/animeList.js';
 import { placeSeries } from '../services/animePlaces.js';
+import { AnimeSeries } from '../services/animeSeries.js';
 import type { JellyfinClient } from '../services/jellyfinClient.js';
 
 const season = (number: number, count: number) =>
@@ -129,7 +130,11 @@ describe('the report of the library', () => {
       next();
     };
     const app = express();
-    app.use(createAnimeRoutes({ jellyfin, animeIds, getLibraryUses: () => ({ a: 'anime' }), requireAdmin }));
+    const links = { get: () => null, listOwn: () => [], findStart: () => undefined, pick: () => {} };
+    const animeSeries = new AnimeSeries(animeIds, links, { get: () => undefined });
+    app.use(createAnimeRoutes({
+      jellyfin, animeIds, animeSeries, links, getLibraryUses: () => ({ a: 'anime' }), requireAdmin,
+    }));
     server = app.listen(0, '127.0.0.1');
     await new Promise((done) => server.once('listening', done));
     const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/report`);

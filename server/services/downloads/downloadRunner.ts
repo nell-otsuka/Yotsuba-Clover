@@ -108,8 +108,9 @@ async function beginRecordDownload(
   }
   // Nobody waits for the next special
   if (record.season && record.arrId) {
-    const follows = await ctx.deps.importer.followUpcoming(record.arrId, record.season);
-    if (follows) record.followsSeason = true;
+    const follows = await ctx.deps.importer.followUpcoming(record.arrId, record.season, record.episodes);
+    if (follows === true) record.followsSeason = true;
+    else if (follows) record.follows = follows;
     signal.throwIfAborted();
   }
   ctx.setStep(record, 'waiting');
@@ -234,13 +235,14 @@ export async function cancelRecord(ctx: DownloadContext, record: DownloadRecord)
     }
     ({ parts } = record);
     await dropRecordTorrents(ctx, record);
-    const { target, arrId, season, followsSeason } = record;
+    const { target, arrId, season, followsSeason, follows } = record;
+    if (follows && arrId) await ctx.deps.importer.stopFollowing(arrId, follows.entries);
     if (parts.length > 0 || (season === null && arrId !== undefined)) {
-      const isWhole = followsSeason || record.picks.some((p) => !p.episodes);
+      const isWhole = followsSeason || (!follows && record.picks.some((p) => !p.episodes));
       await ctx.deps.remover.cancelOwn(target, {
         arrId,
         season,
-        episodeIds: season === null || isWhole ? null : episodeIdsOf(parts),
+        episodeIds: season === null || isWhole ? null : [...episodeIdsOf(parts), ...(follows?.episodeIds ?? [])],
         libraryFileIds: parts.flatMap((p) => p.libraryFileIds),
       });
     }

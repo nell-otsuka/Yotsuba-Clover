@@ -177,7 +177,8 @@ Each one ships by itself.
    - With step 6: rewatch, subtitles, artwork and collections, since they need the id of the card.
 4. Links and places are built and saved, with the report.
    - Done: the ID list, places from it, and the report at `/api/anime/report`.
-   - Open: rules 2 to 4 for what is not in the list, saving links, and following episodes one by one.
+   - Done: rules 2 to 4 for what is not in the list (`PUT /api/anime/:id/link` for admins), saved links and AniList facts, and following episodes one by one, checked every day.
+   - With step 6: seasons that were followed whole before stay that way until the library moves over.
 5. Old addresses, watch parties and sequels work across cards.
 6. The library moves over: cards, pages, artwork, collections and the settings.
 7. Schedule from AniList, then issue #656. Remove what is no longer used.
