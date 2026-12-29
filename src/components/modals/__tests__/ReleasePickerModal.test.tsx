@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { downloadsApi } from '../../../api/downloadsApi';
 import { libraryApi } from '../../../api/libraryApi';
 import { createItem } from '../../../utils/__tests__/fixtures';
 import { ArtworkPickerModal } from '../ArtworkPickerModal';
@@ -9,6 +10,7 @@ const noop = () => {};
 
 describe('ReleasePickerModal and ArtworkPickerModal', () => {
   it('starts with the missing season, lists specials last, and can be closed', () => {
+    vi.spyOn(downloadsApi, 'searchReleases').mockResolvedValue(undefined);
     const item = createItem({
       format: 'tv',
       libraryStatus: 'ready',

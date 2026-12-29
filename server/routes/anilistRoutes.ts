@@ -46,22 +46,35 @@ interface AniListRoutesDeps {
 
 interface RouteHelpers {
   tokenFor: (req: AuthenticatedRequest, res: Response) => string | null;
+  /** Keeps which connection a request started with. */
+  noteToken: (req: AuthenticatedRequest, token: string) => void;
   handleError: (req: AuthenticatedRequest, res: Response, err: unknown, fallback: string) => void;
   readSavedId: (req: AuthenticatedRequest, res: Response) => number | null;
 }
 
 function createRouteHelpers(deps: AniListRoutesDeps): RouteHelpers {
+  const usedTokens = new WeakMap<AuthenticatedRequest, string>();
+  const noteToken = (req: AuthenticatedRequest, token: string) => void usedTokens.set(req, token);
   return {
+    noteToken,
     tokenFor(req, res) {
       const prefs = deps.profiles.getPrefs(req.session!.userId);
       if (!prefs.anilistConnected || !prefs.anilistToken) {
         res.status(409).json({ error: 'AniList is not connected' });
         return null;
       }
+      noteToken(req, prefs.anilistToken);
       return prefs.anilistToken;
     },
     handleError(req, res, err, fallback) {
       if (err instanceof AniListApiError && err.status === 401) {
+        const { anilistToken } = deps.profiles.getPrefs(req.session!.userId);
+        const used = usedTokens.get(req);
+        if (anilistToken && used && used !== anilistToken) {
+          // AniList refused the old connection, not the one made meanwhile
+          res.status(409).json({ error: 'AniList was connected again. Try once more.' });
+          return;
+        }
         disconnectAniList(deps, req.session!.userId);
         res.status(401).json({
           error: 'AniList signed you out. Connect it again in Settings.',
@@ -352,6 +365,7 @@ function registerEntryRoutes(
       res.status(400).json({ error: 'Invalid episode number' });
       return;
     }
+    helpers.noteToken(req, prefs.anilistToken);
     try {
       const result = await scrobbleWatchedEpisode(ops, userId, prefs.anilistToken, {
         key,

@@ -71,6 +71,7 @@ function useSyncplayCoreState(currentUser: UserAccount | null) {
   const pendingPickRef = useRef<RoomPick | null>(null);
   const nextMessageIdRef = useRef(0);
   const commandSeqRef = useRef(0);
+  const roomRateRef = useRef(1);
   const pendingSeekRef = useRef<{ target: number; until: number } | null>(null);
   const stallTimerRef = useRef<number | null>(null);
   const stallReportedRef = useRef(false);
@@ -82,7 +83,7 @@ function useSyncplayCoreState(currentUser: UserAccount | null) {
       returnPositionRef, hasCheckedReturnRef, intentionalCloseRef, hadConnectedRef,
       connectedRef, userRef, assignedUsernameRef, bindingRef, lastAnnouncedFileRef,
       lastAnnouncedPickRef, pendingCommandRef, pendingPickRef, nextMessageIdRef,
-      commandSeqRef, pendingSeekRef, stallTimerRef, stallReportedRef,
+      commandSeqRef, roomRateRef, pendingSeekRef, stallTimerRef, stallReportedRef,
     }),
     []
   );

@@ -1,6 +1,6 @@
 import type { ServerSettingsStore } from '../store/serverSettingsStore.js';
 import { sleep } from '../utils/sleep.js';
-import type { Collection } from './collections.js';
+import { type Collection, keepPageForEveryone } from './collections.js';
 import { JellyfinClient, JellyfinError } from './jellyfinClient.js';
 import { LibraryUse, MediaLibrary, readLibraries } from './mediaLibraries.js';
 
@@ -201,7 +201,7 @@ export class LibraryManager {
     if (collections) {
       const left = collections.filter((collection) => !isPageOf(collection, id));
       if (left.length !== collections.length) {
-        this.settings.update({ collections: left.some((c) => c.shownTo === null) ? left : null });
+        this.settings.update({ collections: keepPageForEveryone(left) });
       }
     }
   }

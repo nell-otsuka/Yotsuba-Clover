@@ -99,7 +99,7 @@ function useAutoSkipLogic(
   const { chosenInfo, loadingStream, durationSec } = o.stream;
   const { playableJellyfinId, nextEpObj, endsRewatch } = o.epState;
   const { autoSkipSegments, skipRecaps, autoNext, isPlaying, playbackRate, setCurrentTime } = o.player;
-  const { lastSkip, setLastSkip, skipStateRef, resumeClearedRef, progressDirtyRef } = o.session;
+  const { lastSkip, setLastSkip, skipStateRef, resumeClearedRef, progressDirtyRef, roomStartRef } = o.session;
   const autoNextEp = autoNext && !endsRewatch ? nextEpObj : null;
   const outroEndsVideo =
     durationSec > 0 && chosenInfo?.outro?.endSec !== undefined && chosenInfo.outro.endSec >= durationSec - 6;
@@ -131,7 +131,10 @@ function useAutoSkipLogic(
   }, [advanceTo, onSelectEpisode]);
 
   useEffect(() => {
-    if (chosenInfo && currentTime >= 1) resumeClearedRef.current = true;
+    if (chosenInfo && currentTime >= 1) {
+      resumeClearedRef.current = true;
+      roomStartRef.current = null;
+    }
     const waitingForResume =
       !resumeClearedRef.current && (chosenInfo?.resumeSec ?? 0) > MIN_RESUME_SEC && currentTime < 1;
     const kind = evaluateAutoSkip(skipStateRef.current, {
@@ -140,7 +143,7 @@ function useAutoSkipLogic(
       ranges: skipRanges, currentTime, durationSec, playbackRate, nowMs: Date.now(),
     });
     if (kind) skipSegment(kind, true);
-  }, [autoSkipSegments, skipRecaps, isPlaying, playbackRate, inWatchParty, loadingStream, chosenInfo, skipRanges, currentTime, durationSec, skipSegment, resumeClearedRef, skipStateRef]);
+  }, [autoSkipSegments, skipRecaps, isPlaying, playbackRate, inWatchParty, loadingStream, chosenInfo, skipRanges, currentTime, durationSec, skipSegment, resumeClearedRef, roomStartRef, skipStateRef]);
 
   const unskip = useCallback(() => {
     if (!lastSkip) return;
@@ -159,7 +162,8 @@ function useEndedHandler(
   reportEndedProgress: () => void
 ) {
   const [endedId, setEndedId] = useState<string | null>(null);
-  const { item, onSelectEpisode, onNotify } = o;
+  const { item, onSelectEpisode, onNotify, sendSyncAction } = o;
+  const { durationSec } = o.stream;
   const { autoNext, setIsPlaying } = o.player;
   const { missingEp, currentEffectiveSeason, playableJellyfinId } = o.epState;
 
@@ -167,6 +171,8 @@ function useEndedHandler(
     reportEndedProgress();
     if (autoNextEp) return onSelectEpisode(autoNextEp.number, autoNextEp.season ?? 1);
     setIsPlaying(false);
+    // A room that is still playing would start the video again
+    sendSyncAction(durationSec, true, false);
     setEndedId(playableJellyfinId);
     if (autoNext && missingEp) {
       const season = missingEp.displaySeason ?? missingEp.season ?? 1;
@@ -175,7 +181,7 @@ function useEndedHandler(
         : formatSeason(season);
       onNotify(`${what} Is Not Installed`, item.title, 'neutral');
     }
-  }, [reportEndedProgress, autoNextEp, onSelectEpisode, setIsPlaying, playableJellyfinId, autoNext, missingEp, item, currentEffectiveSeason, onNotify]);
+  }, [reportEndedProgress, autoNextEp, onSelectEpisode, setIsPlaying, sendSyncAction, durationSec, playableJellyfinId, autoNext, missingEp, item, currentEffectiveSeason, onNotify]);
 
   const hasEnded =
     endedId !== null && endedId === playableJellyfinId && !o.player.isPlaying && o.currentTime >= o.stream.durationSec - 5;

@@ -61,6 +61,8 @@ export interface VideoViewportCallbacks {
   onDurationChange: (sec: number, itemId?: string) => void;
   onBufferedChange: (pct: number, itemId?: string) => void;
   onPlayingStateChange: (playing: boolean) => void;
+  /** Paused or started from outside the page, such as with media keys. */
+  onViewerPause?: (paused: boolean, position: number) => void;
   /** The video got stuck loading, or can play again. */
   onLoadingChange?: (loading: boolean) => void;
   /** The loading spinner takes the place of the Play button. */
@@ -104,14 +106,14 @@ function useViewportState(props: VideoViewportProps) {
   const { isPlaying, volume, muted, playbackRate, touch, playLock, seekRequest } = playback;
   const { selectedSubtitle, keepHonorifics, keepSoundDescriptions } = subtitles;
   const {
-    onPipChange, onTogglePlay, onToggleFullscreen, onPlayingStateChange,
+    onPipChange, onTogglePlay, onToggleFullscreen, onPlayingStateChange, onViewerPause,
     onLoadingChange, onSpinnerChange, onFailedChange, onSubtitlesFailed,
     onTimeUpdate, onDurationChange, onBufferedChange, onEnded, saveProgress,
   } = callbacks;
 
   const progress = useVideoProgress({
     videoRef, playbackInfo, isPlaying, playLock, seekRequest, saveProgress,
-    onPlayingStateChange, onLoadingChange, onTimeUpdate, onDurationChange, onBufferedChange, onEnded,
+    onPlayingStateChange, onViewerPause, onLoadingChange, onTimeUpdate, onDurationChange, onBufferedChange, onEnded,
   });
   const stream = useVideoStream({
     videoRef, playbackInfo, loadingStream, isPlaying, touch,

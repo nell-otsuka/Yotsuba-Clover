@@ -26,7 +26,7 @@ export type ExternalArtworkFetcher = (
 
 interface Deps {
   jellyfin: Pick<JellyfinClient, 'remoteSearch'>;
-  seerr: Pick<SeerrClient, 'getArtworkDetail' | 'search'>;
+  seerr: Pick<SeerrClient, 'isOn' | 'getArtworkDetail' | 'search'>;
   external?: ExternalArtworkFetcher;
 }
 
@@ -76,6 +76,16 @@ function keepSameTitle(
   });
 }
 
+/** Nothing found is only true when at least one of the main sources answered. */
+function orFailure(images: ArtworkOption[], asked: PromiseSettledResult<unknown>[]): ArtworkOption[] {
+  const failed = asked.filter((answer) => answer.status === 'rejected');
+  if (images.length === 0 && failed.length > 0 && failed.length === asked.length) throw failed[0].reason;
+  return images;
+}
+
+const valueOf = <T,>(answer: PromiseSettledResult<T>): T | null =>
+  answer.status === 'fulfilled' ? answer.value : null;
+
 /** Artwork of one title. Searches with the original title, because translated ones are often vague. */
 export async function findTitleArtwork(
   { jellyfin, seerr, external = fetchExternalArtwork }: Deps,
@@ -83,9 +93,10 @@ export async function findTitleArtwork(
   title: { mediaType: ArtworkMediaType; tmdbId: number; name: string },
   type: ArtworkSlot
 ): Promise<ArtworkOption[]> {
-  const detail = await seerr
-    .getArtworkDetail(title.mediaType, title.tmdbId, type)
-    .catch(() => null);
+  const [described] = await Promise.allSettled([
+    seerr.isOn ? seerr.getArtworkDetail(title.mediaType, title.tmdbId, type) : null,
+  ]);
+  const detail = valueOf(described);
   const ids = { ...detail?.ids, Tmdb: String(title.tmdbId) };
   const extPromise = external(
     {
@@ -101,20 +112,21 @@ export async function findTitleArtwork(
 
   if (type === 'Backdrop') {
     const extra = await extPromise;
-    return uniqueImages([...(detail?.images ?? []), ...extra]);
+    return orFailure(uniqueImages([...(detail?.images ?? []), ...extra]), [described]);
   }
 
-  const [hits, extra] = await Promise.all([
-    jellyfin
-      .remoteSearch(token, title.mediaType, {
+  const [[found], extra] = await Promise.all([
+    Promise.allSettled([
+      jellyfin.remoteSearch(token, title.mediaType, {
         name: detail?.originalTitle || title.name,
         tmdbId: title.tmdbId,
-      })
-      .catch(() => []),
+      }),
+    ]),
     extPromise,
   ]);
-  const same = keepSameTitle(hits, { ids, year: detail?.year });
-  return uniqueImages([...(detail?.images ?? []), ...same.map(toOption), ...extra]);
+  const same = keepSameTitle(valueOf(found) ?? [], { ids, year: detail?.year });
+  const images = uniqueImages([...(detail?.images ?? []), ...same.map(toOption), ...extra]);
+  return orFailure(images, [described, found]);
 }
 
 /** Artwork of every series and movie that matches the typed name. */
@@ -126,12 +138,12 @@ export async function searchArtwork(
 ): Promise<ArtworkOption[]> {
   const extPromise = external({ name, exact: false }, type).catch(() => []);
   if (type === 'Backdrop') {
-    const [{ items }, extra] = await Promise.all([
-      seerr.search(name).catch(() => ({ items: [] })),
+    const [[found], extra] = await Promise.all([
+      Promise.allSettled([seerr.isOn ? seerr.search(name) : null]),
       extPromise,
     ]);
-    return uniqueImages([
-      ...items.map((item) => ({
+    const images = uniqueImages([
+      ...(valueOf(found)?.items ?? []).map((item) => ({
         url: item.backdrop.replace('/t/p/w1280/', '/t/p/original/'),
         thumbnailUrl: item.backdrop.replace('/t/p/w1280/', '/t/p/w780/'),
         provider: 'TheMovieDb',
@@ -142,11 +154,15 @@ export async function searchArtwork(
       })),
       ...extra,
     ]);
+    return orFailure(images, [found]);
   }
-  const [series, movies, extra] = await Promise.all([
-    jellyfin.remoteSearch(token, 'tv', { name }).catch(() => []),
-    jellyfin.remoteSearch(token, 'movie', { name }).catch(() => []),
+  const [found, extra] = await Promise.all([
+    Promise.allSettled([
+      jellyfin.remoteSearch(token, 'tv', { name }),
+      jellyfin.remoteSearch(token, 'movie', { name }),
+    ]),
     extPromise,
   ]);
-  return uniqueImages([...series, ...movies].map(toOption).concat(extra));
+  const hits = found.flatMap((answer) => valueOf(answer) ?? []);
+  return orFailure(uniqueImages(hits.map(toOption).concat(extra)), found);
 }

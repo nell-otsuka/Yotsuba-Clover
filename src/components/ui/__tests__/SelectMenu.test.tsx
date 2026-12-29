@@ -115,6 +115,21 @@ describe('SelectMenu keyboard navigation and focus restoration', () => {
     expect(trigger).toHaveFocus();
   });
 
+  it('closes when Tab leaves it, without pulling the focus back', async () => {
+    const user = userEvent.setup();
+    render(
+      <div>
+        <SelectMenu ariaLabel="Sort order" value="a" options={options} onChange={vi.fn()} />
+        <button type="button">Next</button>
+      </div>
+    );
+    const trigger = screen.getByRole('button', { name: 'Sort order' });
+    await user.click(trigger);
+    await user.tab();
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(trigger).not.toHaveFocus();
+  });
+
   it('omits searchbox when searchable has 10 or fewer options', async () => {
     const user = userEvent.setup();
     const tenOptions = Array.from({ length: 10 }, (_, i) => ({
@@ -128,7 +143,8 @@ describe('SelectMenu keyboard navigation and focus restoration', () => {
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
   });
 
-  it('supports floating inside overflow-hidden containers without breaking navigation', async () => {
+  it('floats above a box that would cut it off, and still follows the keyboard', async () => {
+    HTMLElement.prototype.showPopover ??= () => undefined;
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(
@@ -144,7 +160,9 @@ describe('SelectMenu keyboard navigation and focus restoration', () => {
     );
     const trigger = screen.getByRole('button', { name: 'Start From' });
     await user.click(trigger);
-    expect(screen.getByRole('listbox', { name: 'Start From' })).toBeInTheDocument();
+    const list = screen.getByRole('listbox', { name: 'Start From' });
+    expect(list.parentElement?.popover).toBe('manual');
+    expect(list.parentElement).toHaveStyle({ position: 'fixed' });
     await user.keyboard('{ArrowDown}{Enter}');
     expect(onChange).toHaveBeenCalledWith('b');
     expect(trigger).toHaveFocus();

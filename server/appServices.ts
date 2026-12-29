@@ -107,7 +107,8 @@ function createCoreClients(config: ServerConfig) {
     () => qbit.forgetLogin(),
     () => jellyfin.forget(),
     () => seerr.forget(),
-    () => system.forget()
+    () => system.forget(),
+    () => space.forget()
   );
   const getSubtitleLanguage = () => serverSettings.get().subtitleLanguage;
   const remover = new DownloadRemover(arrUrls, keyLoader, qbit, seerr, jellyfin);

@@ -197,6 +197,22 @@ describe('ProwlarrClient', () => {
     expect(requestExternal).not.toHaveBeenCalled();
   });
 
+  it('says what to change when Prowlarr sends to a site in the own network', async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 302, headers: { location: 'http://192.0.2.10/x' } }));
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: 'http://own-site:3333/x.torrent' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const requester = vi.fn();
+    const client = new ProwlarrClient('http://prowlarr:9696', { getKeys: () => ({ prowlarr: 'pk' }) } as never, requester);
+    await expect(
+      client.fetchTorrent({
+        title: 'T', indexer: 'Own Site', size: 1, seeders: 1, guid: 'g', categories: [],
+        downloadUrl: 'http://prowlarr:9696/1/download?apikey=pk&link=abc',
+      })
+    ).rejects.toThrow('Turn off Redirect for it in Prowlarr');
+    expect(requester).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
   it('rejects DNS rebinding to private IPs and oversized torrent responses', async () => {
     const lookup = createSafeTorrentLookup('refused', (_host, _opts, cb) => {
       cb(null, [{ address: '127.0.0.1', family: 4 }]);

@@ -47,11 +47,20 @@ function parseSeerrSettings(raw: string): { seerr: string; jellyfin: string } {
   }
 }
 
+/** A container that does not answer now does not take back the key it gave before. */
+function keepKnownKeys(next: ServiceApiKeys, known: ServiceApiKeys): void {
+  for (const k of Object.keys(next) as (keyof ServiceApiKeys)[]) {
+    if (!next[k] && known[k]) next[k] = known[k];
+  }
+}
+
 export class ServiceKeyLoader {
   private cache: ServiceApiKeys | null = null;
   private loadedAt = 0;
   private inFlight: Promise<ServiceApiKeys> | null = null;
   private dockerReachable = true;
+  /** Counts the changes, so that an answer from before one is not kept. */
+  private changes = 0;
 
   constructor(
     private readonly homeserverRoot: string,
@@ -63,6 +72,7 @@ export class ServiceKeyLoader {
 
   /** After a service was added, changed or removed. */
   forget(): void {
+    this.changes++;
     this.cache = null;
     this.loadedAt = 0;
     this.inFlight = null;
@@ -176,6 +186,7 @@ export class ServiceKeyLoader {
   private async refreshWithDocker(base: ServiceApiKeys): Promise<ServiceApiKeys> {
     this.dockerReachable = true;
     const prev = this.cache;
+    const { changes } = this;
     const next: ServiceApiKeys = { ...base };
 
     if (this.isMissing(next, 'seerr') || this.isMissing(next, 'jellyfin')) {
@@ -206,12 +217,8 @@ export class ServiceKeyLoader {
     }
 
     // Something was changed meanwhile, so this answer is not kept
-    if (this.cache !== prev) return next;
-    if (prev) {
-      for (const k of Object.keys(next) as (keyof ServiceApiKeys)[]) {
-        if (!next[k] && prev[k]) next[k] = prev[k];
-      }
-    }
+    if (this.cache !== prev || this.changes !== changes) return next;
+    if (prev) keepKnownKeys(next, prev);
 
     this.cache = next;
     this.loadedAt = Date.now();

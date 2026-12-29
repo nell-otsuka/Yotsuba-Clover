@@ -3,6 +3,7 @@ import type { ExternalRoomRequest, UserAccount } from '../types';
 import { dispatchSyncplayMessage } from './syncplayMessageHandlers';
 import type { SyncplayRefs, SyncplaySetters } from './syncplayTypes';
 import {
+  fileKeyOf,
   REPORT_INTERVAL_MS,
   RETURN_DELAYS_MS,
   RETURN_FOR_MS,
@@ -25,6 +26,7 @@ function sendJoinPayload(ws: WebSocket, room: ExternalRoomRequest, isReturn: boo
   const active = refs.bindingRef.current;
   const isReady = isReturn ? refs.isReadyRef.current : Boolean(user.syncplayAutoReady);
   const snap = active?.getPlayer() ?? { position: refs.returnPositionRef.current, paused: true };
+  refs.lastAnnouncedFileRef.current = active ? fileKeyOf(active) : '';
   ws.send(JSON.stringify({
     type: 'join', tabId: refs.tabIdRef.current, isReturn, server: room.server, room: room.name,
     password: room.password || undefined, username: user.displayName,
@@ -118,6 +120,7 @@ function attachSocketHandlers(args: AttachHandlersArgs) {
       return;
     }
     refs.commandSeqRef.current = 0;
+    refs.roomRateRef.current = 1;
     refs.pendingCommandRef.current = null;
     refs.pendingPickRef.current = null;
     clearStall();
@@ -132,15 +135,6 @@ function attachSocketHandlers(args: AttachHandlersArgs) {
       loseRoom: () => loseRoomRef.current(), notify,
     });
   };
-  ws.onerror = () => {
-    // A room we left may still say goodbye, and a lost one is handled when it closes
-    if (refs.wsRef.current !== ws || refs.hadConnectedRef.current) return;
-    setters.setConnecting(false);
-    setters.setConnected(false);
-    if (!refs.intentionalCloseRef.current) {
-      notify('Could Not Join Room', 'Yotsuba does not answer', 'warning');
-    }
-  };
   ws.onclose = () => {
     // A room we left may still say goodbye
     if (refs.wsRef.current !== ws) return;
@@ -151,6 +145,10 @@ function attachSocketHandlers(args: AttachHandlersArgs) {
     setters.setConnecting(false);
     setters.setConnected(false);
     setters.setPeers([]);
+    // A failed connection always closes too, so this is said here once. What the room itself refused was said before.
+    if (!refs.intentionalCloseRef.current) {
+      notify('Could Not Join Room', 'Yotsuba does not answer', 'warning');
+    }
   };
 }
 

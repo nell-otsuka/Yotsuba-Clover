@@ -8,7 +8,7 @@ import { MetaLine } from '../ui/MetaLine';
 import { SelectMenu } from '../ui/SelectMenu';
 
 const TOOLBAR_BUTTON_CLASS =
-  'glass-pill inline-flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-medium text-zinc-200 transition-colors hover:text-white disabled:pointer-events-none disabled:opacity-50 pointer-coarse:h-10';
+  'glass-pill inline-flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-medium text-zinc-200 transition-colors hover:text-white disabled:pointer-events-none disabled:opacity-50 pointer-coarse:h-9';
 
 export interface ChooserRow {
   key: string;

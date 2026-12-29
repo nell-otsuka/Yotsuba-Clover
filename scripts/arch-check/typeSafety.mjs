@@ -219,6 +219,8 @@ function checkMisusedPromise(rel, sf, checker, node, push) {
   }
   const cb = getMisusedCallbackArg(node);
   if (!cb) return;
+  const isHandled = ts.isArrowFunction(cb.arg) && isHandledPromiseCall(cb.arg.body);
+  if (isHandled) return;
   const sigs = checker.getTypeAtLocation(cb.arg).getCallSignatures();
   if (sigs.some((sig) => isPromiseType(checker, sig.getReturnType()))) {
     push(rel, lineOf(sf, cb.arg.getStart(sf)), 'ts/no-misused-promises', `Async callback passed to ${cb.label} leaves Promises unhandled.`);

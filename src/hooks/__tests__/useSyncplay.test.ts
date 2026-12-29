@@ -222,22 +222,55 @@ describe('useSyncplay in a room', () => {
     expect(socket.ofType('loaded')).toHaveLength(1);
   });
 
-  it('does not send stalled or latch stall state when paused before the stall timer fires', () => {
+  it('tells the server about a stall that goes on after a pause, and again when it plays', () => {
     const state = { position: 42, paused: false };
     const { result, socket } = joined(createBinding({ getPlayer: () => ({ ...state }) }));
     act(() => result.current.reportLoading(true));
     act(() => vi.advanceTimersByTime(500));
     state.paused = true;
     act(() => vi.advanceTimersByTime(600));
-    expect(socket.ofType('stalled')).toEqual([]);
-
-    act(() => result.current.reportLoading(false));
-    expect(socket.ofType('loaded')).toEqual([]);
+    // The room may have paused for someone else who is loading
+    expect(socket.ofType('stalled')).toHaveLength(1);
 
     state.paused = false;
     act(() => result.current.reportLoading(true));
     act(() => vi.advanceTimersByTime(1000));
-    expect(socket.ofType('stalled')).toEqual([{ type: 'stalled', position: 42 }]);
+    expect(socket.ofType('stalled')).toHaveLength(2);
+    act(() => result.current.reportLoading(false));
+    expect(socket.ofType('loaded')).toHaveLength(1);
+  });
+
+  it('names the file of a player that opened while joining', () => {
+    const { result, socket } = join();
+    act(() => result.current.bindPlayer(createBinding()));
+    expect(socket.ofType('file')).toEqual([]);
+    socket.say({ type: 'connected', username: 'Mika_2', room: 'Room' });
+    expect(socket.ofType('file')).toEqual([{ type: 'file', fileName: 'Sample Show - S01E01', durationSec: 1440 }]);
+  });
+
+  it('gives the speed of the room to a player that opens again', () => {
+    const { result, socket } = joined(createBinding());
+    socket.say({ type: 'command', seq: 1, rate: 0.95 });
+    act(() => result.current.bindPlayer(null));
+    const next = createBinding();
+    act(() => result.current.bindPlayer(next));
+    expect(next.onCommand).toHaveBeenCalledWith({ rate: 0.95 });
+  });
+
+  it('says once that joining failed, whoever ended it', () => {
+    const cut = join();
+    act(() => cut.socket.onclose?.());
+    expect(cut.notify).toHaveBeenCalledTimes(1);
+    expect(cut.notify).toHaveBeenCalledWith('Could Not Join Room', 'Yotsuba does not answer', 'warning');
+    expect(cut.result.current.connecting).toBe(false);
+    cut.unmount();
+
+    sockets = [];
+    const refused = join();
+    refused.socket.say({ type: 'error', message: 'Wrong password' });
+    act(() => refused.socket.onclose?.());
+    expect(refused.notify).toHaveBeenCalledTimes(1);
+    expect(refused.notify).toHaveBeenCalledWith('Could Not Join Room', 'Wrong password', 'warning');
   });
 
   it('goes back into a lost room by itself and keeps the chat', () => {

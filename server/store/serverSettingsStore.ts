@@ -115,8 +115,9 @@ export class ServerSettingsStore {
       if (!check(patch[key])) throw new Error(error);
       Object.assign(next, { [key]: patch[key] });
     }
+    // Saved first, so that a full disk does not leave a change that is gone after a restart
+    writeJsonFile(this.filePath, next);
     this.settings = next;
-    writeJsonFile(this.filePath, this.settings);
     return this.get();
   }
 }

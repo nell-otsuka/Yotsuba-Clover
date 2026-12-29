@@ -12,7 +12,7 @@ import type {
   SyncplaySetters,
   WatchPick,
 } from './syncplayTypes';
-import { PENDING_SEEK_GRACE_MS, STALL_NOTICE_MS } from './syncplayTypes';
+import { fileKeyOf, PENDING_SEEK_GRACE_MS, STALL_NOTICE_MS } from './syncplayTypes';
 
 interface ReturnPersistenceOptions {
   currentUser: UserAccount | null;
@@ -112,8 +112,9 @@ function applyPlayerBinding(
   }
   refs.returnPositionRef.current = 0;
   setters.setCurrentFileName(binding.fileName || '');
+  if (refs.roomRateRef.current !== 1) binding.onCommand({ rate: refs.roomRateRef.current });
   if (!refs.connectedRef.current) return;
-  const fileKey = `${binding.fileName}|${Math.round(binding.durationSec)}`;
+  const fileKey = fileKeyOf(binding);
   if (binding.fileName && refs.lastAnnouncedFileRef.current !== fileKey) {
     refs.lastAnnouncedFileRef.current = fileKey;
     sendWs({ type: 'file', fileName: binding.fileName, durationSec: binding.durationSec });
@@ -149,11 +150,12 @@ function updateStallState(
     return;
   }
   const snap = refs.bindingRef.current?.getPlayer();
-  if (!connected || refs.stallReportedRef.current || !snap || snap.paused) return;
+  if (!connected || !snap || snap.paused) return;
   refs.stallTimerRef.current = window.setTimeout(() => {
     refs.stallTimerRef.current = null;
     const latest = refs.bindingRef.current?.getPlayer();
-    if (!latest || latest.paused) return;
+    if (!latest) return;
+    // Also when paused by now: the room may be waiting for someone else, and only the server knows that
     refs.stallReportedRef.current = true;
     sendWs({ type: 'stalled', position: latest.position });
   }, STALL_NOTICE_MS);

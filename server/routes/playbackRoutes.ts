@@ -186,6 +186,9 @@ function registerPlaybackProgressRoute(
     }
 
     const positionTicks = Math.max(0, Math.floor((Number(positionSec) || 0) * TICKS_PER_SEC));
+    const stopConversion = stopped
+      ? tracker.prepareStop(playSessionKey(session.sessionId), session.jellyfinToken, itemId)
+      : undefined;
     // Leaving the page is what sends a stop, so nobody waits for its answer and it still counts
     const progressAbort = stopped
       ? { signal: AbortSignal.timeout(PROGRESS_SAVE_TIMEOUT_MS), cleanup: () => undefined }
@@ -196,11 +199,7 @@ function registerPlaybackProgressRoute(
         session.jellyfinToken,
         { itemId, mediaSourceId, positionTicks, isPaused: Boolean(isPaused), stopped: Boolean(stopped) },
         progressAbort.signal
-      ).finally(() =>
-        stopped
-          ? tracker.stopForItem(playSessionKey(session.sessionId), session.jellyfinToken, itemId)
-          : undefined
-      );
+      ).finally(() => stopConversion?.());
       if (!upstream.ok) {
         res.status(502).json({ error: `Jellyfin did not save the position (${upstream.status})` });
         return;

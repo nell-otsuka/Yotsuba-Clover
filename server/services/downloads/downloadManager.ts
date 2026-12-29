@@ -60,6 +60,7 @@ export class DownloadManager {
       live: new Map(),
       tasks: new Map(),
       cancellingIds: new Set(),
+      replacingIds: new Set(),
       opening: new KeyedQueue(),
       importing: new KeyedQueue(),
       contents: new Map(),

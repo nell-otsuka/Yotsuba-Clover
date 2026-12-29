@@ -13,6 +13,7 @@ describe('ServiceSetup', () => {
   let dir: string;
   let server: http.Server;
   let address: string;
+  let sentKeys: string[] = [];
   const onChanged = vi.fn();
 
   /** Starts like the server does, with what `.env` says. */
@@ -37,6 +38,7 @@ describe('ServiceSetup', () => {
   beforeEach(async () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-services-'));
     onChanged.mockClear();
+    sentKeys = [];
     server = http.createServer((req, res) => {
       const send = (status: number, body: unknown) => {
         res.writeHead(status, { 'content-type': 'application/json' });
@@ -47,6 +49,7 @@ describe('ServiceSetup', () => {
         return send(200, { appName: 'Sonarr' });
       }
       if (req.url === '/') return void res.end('<title>Sonarr</title>');
+      if (req.headers.authorization) sentKeys.push(String(req.headers.authorization));
       if (req.url === '/System/Info/Public') return send(200, { ProductName: 'Jellyfin Server' });
       if (req.url?.endsWith('/u1')) {
         return send(String(req.headers.authorization).includes('Token="mine"') ? 200 : 401, {});
@@ -165,6 +168,20 @@ describe('ServiceSetup', () => {
     await move('mine');
     expect(config.jellyfinUrl).toBe(address);
     expect(() => setup.remove('jellyfin')).toThrow('needs Jellyfin');
+  });
+
+  it('does not send the saved Jellyfin key to an address typed before anyone signed in', async () => {
+    const { config, setup } = start({ JELLYFIN_URL: 'http://192.0.2.10:8096', JELLYFIN_API_KEY: 'secret' });
+    await setup.save('jellyfin', { address });
+    expect(config.jellyfinUrl).toBe(address);
+    expect(sentKeys.join()).not.toContain('secret');
+  });
+
+  it('keeps the old setting when the new one cannot be written', async () => {
+    const { setup } = start({ JELLYFIN_URL: 'http://192.0.2.10:8096' });
+    vi.spyOn(fs, 'writeFileSync').mockImplementation(() => { throw new Error('disk full'); });
+    await expect(setup.save('jellyfin', { address })).rejects.toThrow('disk full');
+    expect((await stateOf(setup, 'jellyfin'))?.fields.address).toBe('http://192.0.2.10:8096');
   });
 
   it('only offers what is not in use yet', async () => {

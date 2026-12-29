@@ -47,7 +47,7 @@ const mark = (value = '') => createHash('sha256').update(value).digest('hex').sl
  */
 export class ServiceSettingsStore {
   private readonly filePath: string;
-  private readonly saved = new Map<string, SavedValue>();
+  private saved = new Map<string, SavedValue>();
 
   constructor(
     dataDir: string,
@@ -70,10 +70,12 @@ export class ServiceSettingsStore {
   read = (name: string): string | undefined => this.saved.get(name)?.value ?? this.env[name];
 
   save(values: ServiceValues): void {
+    const next = new Map(this.saved);
     for (const [name, value] of Object.entries(values)) {
-      if (!value && !this.env[name]) this.saved.delete(name);
-      else this.saved.set(name, { value, envMark: mark(this.env[name]) });
+      if (!value && !this.env[name]) next.delete(name);
+      else next.set(name, { value, envMark: mark(this.env[name]) });
     }
-    writeJsonFile(this.filePath, Object.fromEntries(this.saved));
+    writeJsonFile(this.filePath, Object.fromEntries(next));
+    this.saved = next;
   }
 }

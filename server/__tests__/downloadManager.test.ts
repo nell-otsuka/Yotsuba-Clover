@@ -491,6 +491,57 @@ describe('DownloadManager', () => {
     expect([...torrents.keys()]).toEqual(['good']);
   });
 
+  it('downloads again when a finished torrent was removed before it was added to the library', async () => {
+    importFiles.mockRejectedValueOnce(new Error('Sonarr does not answer'));
+    await manager.start(target, 1, pick('good'));
+    await reach('waiting');
+    await finish('good');
+    await reach('failed');
+    await manager.retry(record().id);
+    torrents.clear();
+    await look();
+    expect(record().step).toBe('failed');
+    await manager.retry(record().id);
+    await reach('waiting');
+    expect([...torrents.keys()]).toEqual(['good']);
+  });
+
+  it('adds a movie to Radarr on retry when that failed the first time', async () => {
+    const movie = { tmdbId: 555, format: 'movie', title: 'Film' };
+    info = createInfo({ source: 'radarr', title: 'Film', year: 2024, names: [{ title: 'Film', season: null }], episodes: [], arrId: undefined });
+    releases = [createRelease({ id: 'film', title: 'Film 2024 1080p', seasons: [], episodes: null })];
+    contents = { film: ['R/Film.2024.1080p.mkv'] };
+    parse.mockResolvedValue({ parsedMovieInfo: { movieTitles: ['Film'], year: 2024 } });
+    addMovie.mockRejectedValueOnce(new Error('Radarr does not answer'));
+    await manager.start(movie, null, pick('film'));
+    await vi.waitFor(() => expect(manager.list()[0].step).toBe('failed'));
+    expect(manager.list()[0].reason).toContain('Radarr');
+    expect(startImpl).not.toHaveBeenCalled();
+    await manager.retry(manager.list()[0].id);
+    await vi.waitFor(() => expect(manager.list()[0].step).toBe('waiting'));
+    expect(addMovie).toHaveBeenCalledTimes(2);
+    expect(manager.list()[0].arrId).toBe(99);
+    parse.mockResolvedValue({});
+  });
+
+  it('refuses to retry a download that another one is replacing right now', async () => {
+    await manager.start(target, 1, pick('good'));
+    await reach('waiting');
+    torrents.get('good')!.state = 'error';
+    await look();
+    const old = record().id;
+    let release = () => {};
+    deleteTorrentsImpl.mockReturnValueOnce(new Promise<void>((resolve) => (release = resolve)));
+    releases = [createRelease({ id: 'second' })];
+    await manager.start(target, 1, pick('second'), { replace: true });
+    await vi.waitFor(() => expect(deleteTorrentsImpl).toHaveBeenCalled());
+    await expect(manager.retry(old)).rejects.toThrow('replacing it right now');
+    release();
+    await reach('waiting');
+    expect(manager.list()).toHaveLength(1);
+    expect([...torrents.keys()]).toEqual(['second']);
+  });
+
   it('does not start the same season twice', async () => {
     await manager.start(target, 1, pick('good'));
     await expect(manager.start(target, 1, pick('good'))).rejects.toThrow(AlreadyRunningError);

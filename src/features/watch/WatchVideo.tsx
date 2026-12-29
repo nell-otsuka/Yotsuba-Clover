@@ -68,6 +68,7 @@ export function WatchVideo() {
           if (acceptsEvent(id)) stream.setBufferedPct(pct);
         },
         onPlayingStateChange: player.setIsPlaying,
+        onViewerPause: (paused, position) => sync.sendAction(position, paused, false),
         onLoadingChange: sync.reportLoading,
         onSpinnerChange: controls.setSpinnerShown,
         onFailedChange: controls.setVideoFailed,

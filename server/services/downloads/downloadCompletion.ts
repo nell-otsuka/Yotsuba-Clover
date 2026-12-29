@@ -24,6 +24,8 @@ async function refreshOpenParts(
   for (const { hash } of open) {
     const torrent = ctx.torrents.find((t) => t.hash.toLowerCase() === hash);
     if (!torrent) {
+      // Try Again must not take it for finished
+      ctx.live.delete(hash);
       ctx.setStep(record, 'failed', 'The torrent was removed in qBittorrent');
       return false;
     }

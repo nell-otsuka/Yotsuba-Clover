@@ -98,7 +98,7 @@ describe('EditorSheetModal', () => {
     trigger.remove();
   });
 
-  it('keeps focus in the confirm dialog if the lower sheet closes while confirm stays open', () => {
+  it('gives the focus back to the page when the sheet closes behind its question', () => {
     const trigger = document.body.appendChild(document.createElement('button'));
     trigger.focus();
 

@@ -84,6 +84,7 @@ interface OptionKeyHandlerArgs<T extends string> {
   safeActiveIndex: number;
   moveTo: (index: number) => void;
   onSelect: (value: T) => void;
+  onLeave: () => void;
 }
 
 function handleOptionListKey<T extends string>({
@@ -93,7 +94,9 @@ function handleOptionListKey<T extends string>({
   safeActiveIndex,
   moveTo,
   onSelect,
+  onLeave,
 }: OptionKeyHandlerArgs<T>) {
+  if (e.key === 'Tab') return onLeave();
   if (!isSearch && visibleOptions.length === 0) return;
   const next = resolveNavTarget(e.key, visibleOptions.length, safeActiveIndex, isSearch);
   if (next !== null) {
@@ -164,15 +167,19 @@ export function useSelectMenu<T extends string>({
     closeMenu(true);
   };
 
+  const listKeys = {
+    visibleOptions, safeActiveIndex, moveTo, onSelect: selectAndClose, onLeave: () => closeMenu(false),
+  };
+
   return {
     open, isClipped, setActiveIndex, safeActiveIndex, search, showSearch, visibleOptions,
     active: options.find((o) => o.value === value),
     rootRef, triggerRef, optionRefs, searchInputRef, listboxId, closeMenu, openMenu,
     handleTriggerKeyDown: (e: KeyboardEvent<HTMLButtonElement>) => handleTriggerKey(e, options.length, openMenu),
     handleSearchKeyDown: (e: KeyboardEvent<HTMLInputElement>) =>
-      handleOptionListKey({ e, isSearch: true, visibleOptions, safeActiveIndex, moveTo, onSelect: selectAndClose }),
+      handleOptionListKey({ e, isSearch: true, ...listKeys }),
     handleListboxKeyDown: (e: KeyboardEvent<HTMLDivElement>) =>
-      handleOptionListKey({ e, isSearch: false, visibleOptions, safeActiveIndex, moveTo, onSelect: selectAndClose }),
+      handleOptionListKey({ e, isSearch: false, ...listKeys }),
     handleSearchChange: (nextSearch: string) => { setSearch(nextSearch); setActiveIndex(0); },
   };
 }

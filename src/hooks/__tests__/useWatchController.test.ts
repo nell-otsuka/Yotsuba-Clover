@@ -202,4 +202,46 @@ describe('useWatchController', () => {
     expect(view.result.current.stream.chosenInfo?.resumeSec).toBe(600);
     expect(view.result.current.skipProgress.seekRequest).toMatchObject({ sec: 0, save: false });
   });
+
+  it('pauses the room when the last episode ends, so it does not start again', async () => {
+    const sync = createSync({ connected: true });
+    const view = await open(createInput({ sync, episode: 3 }));
+    act(() => view.result.current.skipProgress.handleEnded());
+    expect(sync.sendAction).toHaveBeenCalledWith(1440, true, false);
+  });
+
+  it('leaves the room alone when the episode that plays is chosen again', async () => {
+    const sync = createSync({ connected: true });
+    const view = await open(createInput({ sync }));
+    act(() => view.result.current.selectEpisode(1));
+    expect(sync.pick).not.toHaveBeenCalled();
+    expect(sync.sendAction).not.toHaveBeenCalled();
+  });
+
+  it('opens where the room is when loading works only on Try Again', async () => {
+    const sync = createSync({ connected: true });
+    const view = await open(createInput({ sync }));
+    vi.mocked(playbackApi.getInfo).mockRejectedValueOnce(new Error('offline'));
+    act(() => view.result.current.selectEpisode(2));
+    await waitFor(() => expect(view.result.current.stream.streamError).not.toBeNull());
+    vi.mocked(playbackApi.getInfo).mockImplementation((itemId) =>
+      Promise.resolve(createPlaybackInfo({ itemId, resumeSec: 600 }))
+    );
+    act(() => view.result.current.stream.retryStream());
+    await waitFor(() => expect(view.result.current.stream.chosenInfo?.itemId).toBe('ep-2'));
+    expect(view.result.current.skipProgress.seekRequest).toMatchObject({ sec: 0, save: false });
+  });
+
+  it('keeps the saved position of an episode opened after leaving the room', async () => {
+    const item = createItem({
+      ...show, episodes: [createEpisode(1), { ...createEpisode(2), jellyfinEpisodeId: 'ep-1' }, createEpisode(3)],
+    });
+    const input = createInput({ item, sync: createSync({ connected: true }) });
+    const view = await open(input);
+    act(() => view.result.current.selectEpisode(2));
+    view.rerender({ ...input, sync: createSync() });
+    act(() => view.result.current.selectEpisode(3));
+    await waitFor(() => expect(view.result.current.stream.chosenInfo?.itemId).toBe('ep-3'));
+    expect(view.result.current.skipProgress.seekRequest).toBeNull();
+  });
 });

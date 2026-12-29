@@ -129,6 +129,20 @@ export function isLastEpisodeDone(rewatch: Rewatch, items: JellyfinItemDto[]): b
   return !last || Boolean(rewatch.episodes[keyOf(last.season, last.number)]?.isDone);
 }
 
+/** The AniList entries of these seasons. */
+export function findEntriesOf(
+  matches: Parameters<typeof findSavedPart>[0],
+  title: LibraryTitle,
+  seasons: number[]
+): string[] {
+  return title.episodes
+    .filter((ep) => seasons.includes(ep.season))
+    .flatMap(({ season, number }) => {
+      const part = findSavedPart(matches, `${title.key}:${season}`, `${title.id}:${season}`, number);
+      return part?.match.mediaId ? [String(part.match.mediaId)] : [];
+    });
+}
+
 export interface BeginRewatchOptions {
   store: RewatchStore;
   userId: string;
@@ -136,10 +150,13 @@ export interface BeginRewatchOptions {
   items: JellyfinItemDto[];
   seasons: number[];
   sortedAt: string;
+  /** Seasons that are already watched again and go on, with their AniList entries. */
+  kept?: number[];
+  keptEntries?: string[];
 }
 
 export function beginRewatchInStore(opts: BeginRewatchOptions): void {
-  const { store, userId, title, items, seasons, sortedAt } = opts;
+  const { store, userId, title, items, seasons, sortedAt, kept = [], keptEntries = [] } = opts;
   const before = Object.fromEntries(
     items
       .map(placeOf)
@@ -152,7 +169,7 @@ export function beginRewatchInStore(opts: BeginRewatchOptions): void {
   store.update(userId, (all) => {
     const old = all.running[title.key];
     for (const [id, entry] of Object.entries(all.entries)) {
-      if (entry.title !== title.key) continue;
+      if (entry.title !== title.key || keptEntries.includes(id)) continue;
       // What AniList already knows as Rewatching goes on, everything else starts anew
       if (entry.isStarted) all.entries[id] = { title: title.key, progress: 0, isStarted: true };
       else delete all.entries[id];
@@ -160,10 +177,12 @@ export function beginRewatchInStore(opts: BeginRewatchOptions): void {
     all.running[title.key] = {
       itemId: title.id.replace(/^jf-/, ''),
       isMovie: title.isMovie,
-      seasons,
+      seasons: [...kept, ...seasons].sort((a, b) => a - b),
       startedAt: new Date().toISOString(),
       sortedAt,
-      episodes: {},
+      episodes: Object.fromEntries(
+        Object.entries(old?.episodes ?? {}).filter(([id]) => kept.includes(parseInt(id, 10)))
+      ),
       before: { ...old?.before, ...before },
     };
   });

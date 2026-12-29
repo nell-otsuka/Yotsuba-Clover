@@ -6,6 +6,8 @@ const TOUCH = '(pointer: coarse)';
 const ONE_COLUMN = '(width < 64rem)';
 /** Too small for a list under a fixed part, the same rule as the `cramped:` styles. */
 const CRAMPED = '(max-width: 639px), (max-height: 599px)';
+/** Wide enough for the side bar, the same rule as the `sm:` styles. */
+const SIDE_BAR = '(width >= 40rem)';
 const PORTRAIT = '(orientation: portrait)';
 
 function matches(query: string): boolean {
@@ -32,4 +34,5 @@ export const isTouchDevice = () => matches(TOUCH);
 export const useTouchDevice = () => useMediaQuery(TOUCH);
 export const useOneColumn = () => useMediaQuery(ONE_COLUMN);
 export const useCramped = () => useMediaQuery(CRAMPED);
+export const useSideBar = () => useMediaQuery(SIDE_BAR);
 export const usePortrait = () => useMediaQuery(PORTRAIT);

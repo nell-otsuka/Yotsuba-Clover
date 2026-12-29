@@ -94,6 +94,11 @@ async function beginRecordDownload(
   record: DownloadRecord,
   signal: AbortSignal
 ): Promise<void> {
+  if (record.season === null && !record.arrId) {
+    record.arrId = await ctx.deps.titles.addMovie(record.target);
+    ctx.deps.store.save();
+    signal.throwIfAborted();
+  }
   await makeRoomForRecord(ctx, record, signal);
   for (const part of record.parts) {
     if (part.imported) continue;
@@ -115,11 +120,6 @@ export async function resumeCheckingRecord(
   signal: AbortSignal
 ): Promise<void> {
   signal.throwIfAborted();
-  if (record.season === null && !record.arrId) {
-    record.arrId = await ctx.deps.titles.addMovie(record.target);
-    ctx.deps.store.save();
-    signal.throwIfAborted();
-  }
   await beginRecordDownload(ctx, record, signal);
 }
 
@@ -139,7 +139,9 @@ function takePickedRelease(
         try {
           signal.throwIfAborted();
           if (record.alsoSeasons) splitSeasonParts(ctx, record, others, info);
-          await addPartToRecord(ctx, record, own, signal);
+          // Kept right away, so that a cancel from here on also finds the torrent
+          record.parts.push(own);
+          ctx.deps.store.save();
         } catch (err) {
           if (signal.aborted) {
             await releaseTorrentPart(ctx, own.hash, partIndexes(own), record).catch(
@@ -182,27 +184,11 @@ function splitSeasonParts(
   });
 }
 
-async function addPartToRecord(
-  ctx: DownloadContext,
-  record: DownloadRecord,
-  part: DownloadPart,
-  signal: AbortSignal
-): Promise<void> {
-  signal.throwIfAborted();
-  // Kept right away, so that a cancel from here on also finds the torrent
-  record.parts.push(part);
-  ctx.deps.store.save();
-  if (record.season === null) {
-    record.arrId ??= await ctx.deps.titles.addMovie(record.target);
-    ctx.deps.store.save();
-    signal.throwIfAborted();
-  }
-}
-
 function checkCanRetry(ctx: DownloadContext, record: DownloadRecord): void {
   if (ctx.deps.store.records.get(record.id) !== record || ctx.cancellingIds.has(record.id)) {
     throw new DownloadNotFoundError('This download no longer exists');
   }
+  if (ctx.replacingIds.has(record.id)) throw new Error('Another download is replacing it right now');
   if (record.step === 'importing') throw new Error('It is being added to the library right now');
 }
 
@@ -285,6 +271,10 @@ export async function forgetMatchingRecords(
       if (record.step === 'importing') await ctx.tasks.get(record.id)?.done;
       await dropRecordTorrents(ctx, record);
       ctx.drop(record);
+    } catch (err) {
+      // Its task is over, so it must not look as if it still runs
+      if (record.step === 'checking') ctx.setStep(record, 'failed', 'This was not removed completely');
+      throw err;
     } finally {
       ctx.cancellingIds.delete(record.id);
     }

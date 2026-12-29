@@ -1,5 +1,6 @@
 import { ReactNode, useRef } from 'react';
 import { useScrollEdges } from '../../hooks/useScrollEdges';
+import { moveBetweenTabs } from '../../utils/listKeys';
 
 interface TabStripProps {
   children: ReactNode;
@@ -20,6 +21,7 @@ export function TabStrip({ children, label, wraps = false }: TabStripProps) {
         role="tablist"
         aria-label={label}
         onScroll={update}
+        onKeyDown={moveBetweenTabs}
         style={fadeStyle}
         className={`edge-fade no-scrollbar grid auto-cols-[minmax(max-content,1fr)] grid-flow-col overflow-x-auto sm:flex sm:items-center ${wraps ? 'sm:flex-wrap' : ''} ${isDragging ? 'cursor-grabbing select-none' : ''}`}
       >

@@ -148,6 +148,7 @@ interface HandlerParams {
   setBuffering: (val: boolean) => void;
   noteReported: (sec: number) => void;
   onPlayingStateChange: (playing: boolean) => void;
+  onViewerPause?: (paused: boolean, position: number) => void;
   onLoadingChange?: (loading: boolean) => void;
   onTimeUpdate: (sec: number, itemId?: string) => void;
   onDurationChange: (sec: number, itemId?: string) => void;
@@ -157,6 +158,10 @@ interface HandlerParams {
 
 function createVideoHandlers(p: HandlerParams) {
   const { playbackInfo, refs, setBuffering, noteReported, onLoadingChange, onPlayingStateChange } = p;
+  const savePaused = ({ itemId, mediaSourceId }: PlaybackInfo, positionSec: number, stopped: boolean) =>
+    void refs.saveProgressRef
+      .current({ itemId, mediaSourceId, positionSec, isPaused: true, stopped })
+      .catch(() => {});
   return {
     onWaiting: () => {
       setBuffering(true);
@@ -184,24 +189,21 @@ function createVideoHandlers(p: HandlerParams) {
       refs.failuresRef.current = 0;
       setBuffering(false);
       onLoadingChange?.(false);
+      if (!refs.isPlayingRef.current && !e.currentTarget.paused) p.onViewerPause?.(false, e.currentTarget.currentTime);
       onPlayingStateChange(true);
     },
     onPause: (e: SyntheticEvent<HTMLVideoElement>) => {
       // Taking the source away also pauses, which is not the viewer
       if (e.currentTarget.readyState < 1) return;
-      onPlayingStateChange(false);
+      // The page itself first says that it is paused, and only then stops the video
+      const isByViewer = refs.isPlayingRef.current && e.currentTarget.paused && !e.currentTarget.ended;
+      if (isByViewer) p.onViewerPause?.(true, e.currentTarget.currentTime);
+      // The end also pauses. What comes next is up to onEnded, and a room goes on playing
+      if (!playbackInfo || !e.currentTarget.ended) onPlayingStateChange(false);
       if (!playbackInfo || e.currentTarget.ended || !canFlushNow(refs, e.currentTarget.currentTime)) return;
       refs.lastTimeRef.current = e.currentTarget.currentTime;
       noteReported(refs.lastTimeRef.current);
-      void refs.saveProgressRef
-        .current({
-          itemId: playbackInfo.itemId,
-          mediaSourceId: playbackInfo.mediaSourceId,
-          positionSec: e.currentTarget.currentTime,
-          isPaused: true,
-          stopped: false,
-        })
-        .catch(() => {});
+      savePaused(playbackInfo, e.currentTarget.currentTime, false);
     },
     onLoadedMetadata: (e: SyntheticEvent<HTMLVideoElement>) => {
       const d = e.currentTarget.duration;
@@ -226,10 +228,7 @@ function createVideoHandlers(p: HandlerParams) {
       refs.lastTimeRef.current = endPos;
       if (!refs.stoppedReportedRef.current) {
         refs.stoppedReportedRef.current = true;
-        void refs.saveProgressRef.current({
-          itemId: playbackInfo.itemId, mediaSourceId: playbackInfo.mediaSourceId,
-          positionSec: endPos, isPaused: true, stopped: true,
-        }).catch(() => {});
+        savePaused(playbackInfo, endPos, true);
       }
       p.onEnded(playbackInfo.itemId);
     },
@@ -244,6 +243,8 @@ export interface UseVideoProgressOptions {
   seekRequest: { sec: number; nonce: number; save?: boolean } | null;
   saveProgress: SaveProgress;
   onPlayingStateChange: (playing: boolean) => void;
+  /** Paused or started from outside the page: media keys, a headset or Picture-in-Picture. */
+  onViewerPause?: (paused: boolean, position: number) => void;
   onLoadingChange?: (loading: boolean) => void;
   onTimeUpdate: (sec: number, itemId?: string) => void;
   onDurationChange: (sec: number, itemId?: string) => void;
@@ -278,7 +279,7 @@ export function useVideoProgress(options: UseVideoProgressOptions) {
 
   const handlers = createVideoHandlers({
     playbackInfo: options.playbackInfo, playLock: options.playLock, refs, setBuffering, noteReported,
-    onPlayingStateChange: options.onPlayingStateChange, onLoadingChange: options.onLoadingChange,
+    onPlayingStateChange: options.onPlayingStateChange, onViewerPause: options.onViewerPause, onLoadingChange: options.onLoadingChange,
     onTimeUpdate: options.onTimeUpdate, onDurationChange: options.onDurationChange,
     onBufferedChange: options.onBufferedChange, onEnded: options.onEnded,
   });

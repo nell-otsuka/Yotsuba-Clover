@@ -65,6 +65,11 @@ export const RETURN_FOR_MS = 2 * 60_000;
 export const RETURN_TRY_MS = 15_000;
 export const RETURN_DELAYS_MS = [500, 1000, 2000, 4000, 8000, 15_000];
 
+/** Tells one file from another, so the room only hears about a change. */
+export function fileKeyOf(file: Pick<SyncplayPlayerBinding, 'fileName' | 'durationSec'>): string {
+  return `${file.fileName}|${Math.round(file.durationSec)}`;
+}
+
 export function shouldDisconnectSyncplay(
   user: Pick<UserAccount, 'syncplayEnabled'> | null | undefined
 ): boolean {
@@ -107,6 +112,8 @@ export interface SyncplayRefs {
   pendingPickRef: MutableRefObject<RoomPick | null>;
   nextMessageIdRef: MutableRefObject<number>;
   commandSeqRef: MutableRefObject<number>;
+  /** The speed the room asked for last, also for a player that opens later. */
+  roomRateRef: MutableRefObject<number>;
   pendingSeekRef: MutableRefObject<{ target: number; until: number } | null>;
   stallTimerRef: MutableRefObject<number | null>;
   stallReportedRef: MutableRefObject<boolean>;

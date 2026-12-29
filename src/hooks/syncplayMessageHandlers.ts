@@ -8,7 +8,7 @@ import type {
   SyncplayRefs,
   SyncplaySetters,
 } from './syncplayTypes';
-import { resolveSelfPeerReady } from './syncplayTypes';
+import { fileKeyOf, resolveSelfPeerReady } from './syncplayTypes';
 import type { NotifyFn } from './useToasts';
 
 interface SyncplayServerMessage {
@@ -67,7 +67,11 @@ function handleConnectedMessage(msg: SyncplayServerMessage, ctx: SyncplayMessage
   }
   const active = refs.bindingRef.current;
   if (active) {
-    refs.lastAnnouncedFileRef.current = `${active.fileName}|${Math.round(active.durationSec)}`;
+    // The player may have opened or changed since we asked to join
+    if (active.fileName && refs.lastAnnouncedFileRef.current !== fileKeyOf(active)) {
+      refs.lastAnnouncedFileRef.current = fileKeyOf(active);
+      ws.send(JSON.stringify({ type: 'file', fileName: active.fileName, durationSec: active.durationSec }));
+    }
     refs.lastAnnouncedPickRef.current = `${active.watching.itemId}|${active.watching.season ?? ''}|${active.watching.episode ?? ''}`;
     ws.send(JSON.stringify({ type: 'pick', ...active.watching, chosen: false }));
   }
@@ -108,6 +112,7 @@ function handleCommandMessage(msg: SyncplayServerMessage, ctx: SyncplayMessageCo
   if (typeof msg.seq !== 'number') return;
   ctx.refs.commandSeqRef.current = msg.seq;
   if (typeof msg.seek === 'number') ctx.refs.pendingSeekRef.current = null;
+  if (typeof msg.rate === 'number') ctx.refs.roomRateRef.current = msg.rate;
   const cmd: SyncCommand = { seek: msg.seek, paused: msg.paused, rate: msg.rate };
   if (ctx.refs.bindingRef.current) {
     ctx.refs.bindingRef.current.onCommand(cmd);
@@ -170,6 +175,7 @@ export function dispatchSyncplayMessage(rawData: unknown, ctx: SyncplayMessageCo
   } else if (ctx.refs.hadConnectedRef.current && (msg.type === 'error' || msg.type === 'disconnected')) {
     ctx.loseRoom();
   } else if (msg.type === 'error') {
+    ctx.refs.intentionalCloseRef.current = true;
     ctx.setters.setConnecting(false);
     ctx.setters.setConnected(false);
     ctx.notify('Could Not Join Room', msg.message || 'Try again in a moment', 'warning');

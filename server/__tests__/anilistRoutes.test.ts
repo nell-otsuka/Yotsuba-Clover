@@ -345,6 +345,16 @@ describe('AniList routes', () => {
     expect(profiles.getPrefs('u1').anilistToken).toBeUndefined();
   });
 
+  it('keeps a connection that was made while the old one was refused', async () => {
+    anilist.searchAnime.mockImplementationOnce(async () => {
+      profiles.updatePrefs('u1', { anilistToken: 'newer' });
+      throw new AniListApiError('Invalid token', 401);
+    });
+    const res = await post('/api/anilist/match', query);
+    expect(res.status).toBe(409);
+    expect(profiles.getPrefs('u1')).toMatchObject({ anilistConnected: true, anilistToken: 'newer' });
+  });
+
   describe('specials', () => {
     const ova: AniListMedia = {
       id: 77,

@@ -17,6 +17,14 @@ describe('ChatColorSwatches', () => {
     expect(onChange).toHaveBeenCalledExactlyOnceWith(second.hex);
   });
 
+  it('takes the focus when it opens, but not when a color is picked later', () => {
+    const view = render(<ChatColorSwatches value={first.hex} onChange={vi.fn()} autoFocusSelected />);
+    expect(swatch(first.label)).toHaveFocus();
+    swatch(last.label).focus();
+    view.rerender(<ChatColorSwatches value={second.hex} onChange={vi.fn()} autoFocusSelected />);
+    expect(swatch(last.label)).toHaveFocus();
+  });
+
   it('supports arrow, Home, and End keyboard navigation across swatches', async () => {
     const user = userEvent.setup();
     render(<ChatColorSwatches value={first.hex} onChange={vi.fn()} />);

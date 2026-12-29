@@ -7,6 +7,7 @@ function setUp(hits: object[], extra: object[] = []) {
   const remoteSearch = vi.fn().mockResolvedValue(hits);
   const external = vi.fn().mockResolvedValue(extra);
   const seerr = {
+    isOn: true,
     getArtworkDetail: vi.fn().mockResolvedValue({
       originalTitle: '原題',
       year: 2009,
@@ -44,6 +45,28 @@ describe('Artwork of a title with a common name', () => {
     );
     const images = await findTitleArtwork(deps, 'token', title, 'Primary');
     expect(images.map((image) => image.url)).toEqual([cover('9')]);
+  });
+});
+
+describe('When the main sources do not answer', () => {
+  const down = () => {
+    const setup = setUp([]);
+    setup.remoteSearch.mockRejectedValue(new Error('Jellyfin does not answer'));
+    return setup;
+  };
+
+  it('says so instead of finding nothing', async () => {
+    await expect(searchArtwork(down().deps, 'token', 'Found', 'Primary')).rejects.toThrow('does not answer');
+  });
+
+  it('still shows what the others found', async () => {
+    const { deps, external } = down();
+    external.mockResolvedValue([{ url: cover('extra'), provider: 'AniList' }]);
+    expect(await searchArtwork(deps, 'token', 'Found', 'Primary')).toHaveLength(1);
+  });
+
+  it('finds nothing when one of them answered with nothing', async () => {
+    expect(await findTitleArtwork(down().deps, 'token', title, 'Primary')).toEqual([]);
   });
 });
 

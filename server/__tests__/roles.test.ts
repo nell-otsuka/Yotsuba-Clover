@@ -381,6 +381,16 @@ describe('role permissions', () => {
     expect(listUsers).toHaveBeenNthCalledWith(2, 'server-jf-key');
   });
 
+  it('shows saved watch party rooms only to the person who saved them', async () => {
+    const savedSyncplayRooms = [{ server: 'sync.example.com:8999', name: 'Room', password: 'made-up' }];
+    for (const id of ['admin', 'mod']) profiles.updatePrefs(id, { savedSyncplayRooms, lastSyncplayRoom: 'Room' });
+    listUsers.mockResolvedValueOnce(Object.values(users));
+    const { users: list } = (await (await call('mod', 'GET', '/api/users')).json()) as { users: Record<string, unknown>[] };
+    expect(list.find((u) => u.id === 'admin')).not.toHaveProperty('savedSyncplayRooms');
+    expect(list.find((u) => u.id === 'admin')).not.toHaveProperty('lastSyncplayRoom');
+    expect(list.find((u) => u.id === 'mod')).toMatchObject({ savedSyncplayRooms });
+  });
+
   it('applies role changes to live sessions immediately', async () => {
     const setRole = (role: string) => call('admin', 'PATCH', '/api/users/watcher/role', { role });
 

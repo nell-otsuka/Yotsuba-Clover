@@ -225,11 +225,29 @@ export async function listJellyfinRemoteImages(
   userId?: string,
   external: ExternalArtworkFetcher = fetchExternalArtwork
 ) {
-  const [data, item] = await Promise.all([
-    jellyfin.getRemoteImages(token, jellyfinId, type),
-    userId ? jellyfin.getItem(userId, token, jellyfinId).catch(() => null) : Promise.resolve(null),
+  const findExtra = async (): Promise<ArtworkOption[]> => {
+    const item = userId ? await jellyfin.getItem(userId, token, jellyfinId) : null;
+    if (!item?.Name) return [];
+    return external(
+      {
+        name: item.Name,
+        originalName: item.OriginalTitle,
+        mediaType: item.Type === 'Movie' ? 'movie' : 'tv',
+        year: item.ProductionYear,
+        ids: item.ProviderIds,
+        exact: true,
+      },
+      type
+    );
+  };
+  const [listed, extra] = await Promise.all([
+    Promise.allSettled([jellyfin.getRemoteImages(token, jellyfinId, type)]),
+    findExtra().catch(() => []),
   ]);
-  const images: ArtworkOption[] = (data.Images || [])
+  const [answer] = listed;
+  if (answer.status === 'rejected' && extra.length === 0) throw answer.reason;
+  const found = answer.status === 'fulfilled' ? (answer.value.Images ?? []) : [];
+  const images: ArtworkOption[] = found
     .filter((img) => Boolean(img.Url && img.ProviderName))
     .map((img) => ({
       url: img.Url!,
@@ -240,20 +258,6 @@ export async function listJellyfinRemoteImages(
       language: img.Language?.trim().toLowerCase(),
       rating: typeof img.CommunityRating === 'number' ? Number(img.CommunityRating.toFixed(1)) : 0,
     }));
-
-  const extra = item?.Name
-    ? await external(
-        {
-          name: item.Name,
-          originalName: item.OriginalTitle,
-          mediaType: item.Type === 'Movie' ? 'movie' : 'tv',
-          year: item.ProductionYear,
-          ids: item.ProviderIds,
-          exact: true,
-        },
-        type
-      ).catch(() => [])
-    : [];
 
   return withProviders(uniqueImages([...images, ...extra]));
 }

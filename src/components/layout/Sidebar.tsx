@@ -1,10 +1,11 @@
 import type { RefObject } from 'react';
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { Activity, Calendar, Compass, Download, X } from 'lucide-react';
 import { useBackToClose } from '../../hooks/useBackToClose';
 import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useFeatures } from '../../hooks/useFeatures';
+import { useSideBar } from '../../hooks/useMediaQuery';
 import { usePresence } from '../../hooks/usePresence';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { useSwipeToClose } from '../../hooks/useSwipeToClose';
@@ -204,6 +205,11 @@ export function Sidebar({
     () => onOpenMobile?.(),
     () => onCloseMobile?.()
   );
+  const hasSideBar = useSideBar();
+  useEffect(() => {
+    // A phone that is turned shows the side bar instead, and must not stay locked behind the menu
+    if (mobileOpen && hasSideBar) onCloseMobile?.();
+  }, [mobileOpen, hasSideBar, onCloseMobile]);
   const drawer = usePresence(mobileOpen, 200);
   useScrollLock(drawer.mounted);
 

@@ -35,6 +35,7 @@ function fitSubtitle(subtitle: string, item: MediaItem): string {
 export function splitSubtitle(subtitle: string, isTight = false): { code: string; name: string } {
   const [, season = '', number, name = subtitle] =
     /^(S\d+ )?E(\d+) ?(.*)$/.exec(subtitle) ?? [];
+  if (season === 'S0 ') return { code: `Special ${number}`, name };
   const code = number ? `${season}${isTight ? 'Ep' : 'Episode'} ${number}` : '';
   return { code, name };
 }
