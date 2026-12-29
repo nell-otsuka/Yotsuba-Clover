@@ -61,6 +61,7 @@ function readTarget(values: Record<string, unknown>): DownloadTarget {
     title: String(values.title || ''),
     poster: values.poster ? String(values.poster) : undefined,
     folder: values.folder ? String(values.folder) : undefined,
+    entryId: Number.isInteger(values.entryId) ? Number(values.entryId) : undefined,
   };
 }
 
@@ -128,6 +129,10 @@ function parseFreeSeason(target: DownloadTarget, raw: unknown): number | undefin
 /** The episodes to delete, by season. Undefined for the whole title. */
 function readChosenEpisodes(target: DownloadTarget, body: Record<string, unknown>): SeasonEpisodes[] | undefined {
   if (body.episodes === undefined) {
+    if (target.entryId && !isMovieFormat(target.format)) {
+      // The rest of the series is on other cards
+      throw new BadRequestError('Choose the episodes first');
+    }
     const season = parseFreeSeason(target, body.season);
     return season === undefined ? undefined : [{ season, numbers: null }];
   }

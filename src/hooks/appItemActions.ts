@@ -1,5 +1,6 @@
 import type { MarkChoice } from '../api/libraryApi';
 import type { Download, EpisodeItem, MediaItem, SeasonChoice, UserAccount, UserRole } from '../types';
+import { findOwner } from '../utils/cards';
 import { findSaveFolder } from '../utils/collections';
 import {
   cancelDownloadRequest,
@@ -19,6 +20,7 @@ import {
   listSeasonDownloads,
 } from '../utils/downloads';
 import { isMovieFormat } from '../utils/format';
+import { isCounted } from '../utils/seasons';
 import type { ReleasePick } from '../utils/releaseChoices';
 import type { AppDataState } from './useAppData';
 import type { AppModalsState } from './useAppModals';
@@ -41,7 +43,7 @@ function buildConfirmActions(data: AppDataState, modals: AppModalsState) {
   const askToMark = (item: MediaItem, choice: MarkChoice) => {
     const isMarked = (e: EpisodeItem) => {
       const season = e.season ?? 1;
-      const isChosen = choice.season === undefined ? season > 0 : season === choice.season;
+      const isChosen = choice.season === undefined ? isCounted(e) : season === choice.season;
       return isChosen && e.downloaded && Boolean(e.watched || e.progressPct);
     };
     const count =
@@ -92,7 +94,7 @@ function buildReleaseActions(
 ) {
   const { setConfirmRequest, setReleaseRequest } = modals;
   const findItem = (download: Download) =>
-    data.items.find((i) => isSameTitle(i, download)) ?? itemFromDownload(download);
+    findOwner(data.items, download) ?? itemFromDownload(download);
 
   const openReleases = async (
     item: MediaItem,
@@ -107,8 +109,13 @@ function buildReleaseActions(
   };
 
   const handlePickRelease = (item: MediaItem, season: SeasonChoice, picks: ReleasePick[]) => {
-    const all = picks.some((p) => !p.episodes);
-    const episodes = all ? null : picks.flatMap((p) => p.episodes ?? []);
+    // Others can have the rest of the season, so a card always says which episodes
+    const own = item.entryId
+      ? item.episodes?.filter((e) => (e.season ?? 1) === season).map((e) => e.number)
+      : undefined;
+    const whole = own?.length ? own : null;
+    const all = !whole && picks.some((p) => !p.episodes);
+    const episodes = all ? null : picks.flatMap((p) => p.episodes ?? whole ?? []);
     const running = listSeasonDownloads(
       data.downloads.downloads.filter((d) => isSameTitle(d, item)),
       season
@@ -118,7 +125,7 @@ function buildReleaseActions(
       void data.downloads.start(item, season, {
         picks: picks.map(({ release, episodes: pickEpisodes }) => ({
           releaseId: release.id,
-          episodes: pickEpisodes,
+          episodes: pickEpisodes ?? whole,
         })),
         replacing: isReplacingRelease(item, season, episodes),
         replace: running.length > 0,

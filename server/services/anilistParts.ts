@@ -1,4 +1,5 @@
 import type { SavedAniListMatch } from '../types.js';
+import { matchOfCard, readCardKey } from './anilistCards.js';
 import type { AniListMedia } from './anilistMatcher.js';
 
 /**
@@ -26,6 +27,8 @@ export function listSavedParts(
   key: string,
   legacyKey: string | undefined
 ): SavedPart[] {
+  const card = readCardKey(key);
+  if (card) return [{ key, startsAt: 1, match: matchOfCard(matches, card) }];
   const firstKey = matches[key] || !legacyKey ? key : legacyKey;
   return Object.entries(matches)
     .filter(([k]) => k === firstKey || k.startsWith(`${key}@`))

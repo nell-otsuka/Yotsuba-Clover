@@ -4,7 +4,7 @@ import { downloadsApi } from '../api/downloadsApi';
 import { libraryApi } from '../api/libraryApi';
 import type { MediaItem } from '../types';
 import { nameSeason } from '../utils/downloads';
-import { mediaTypeOf } from '../utils/format';
+import { isMovieFormat, mediaTypeOf } from '../utils/format';
 import { areAllSeen, NO_RESUME_POINT } from '../utils/watchProgress';
 import type { NotifyFn } from './useToasts';
 
@@ -50,7 +50,7 @@ export function buildRemovedCatalogPatch(item: MediaItem): {
 }
 
 type ItemMutatedFn = (
-  target: { id: string; tmdbId: number; mediaType: 'movie' | 'tv' },
+  target: Pick<MediaItem, 'id' | 'entryId' | 'tmdbId' | 'format'>,
   patch: Partial<MediaItem>
 ) => void;
 
@@ -79,7 +79,6 @@ interface CatalogToggleOptions
 
 async function addItemToCatalog(
   item: MediaItem,
-  mediaType: 'movie' | 'tv',
   { setItems, onItemMutatedRef, isSameSession }: CatalogToggleOptions
 ) {
   const { item: saved } = await libraryApi.addToCatalog(item);
@@ -97,22 +96,18 @@ async function addItemToCatalog(
       ? prev.map((m) => (m.id === mergedSaved.id ? mergedSaved : m))
       : [...prev, mergedSaved]
   );
-  onItemMutatedRef.current?.(
-    { id: item.id, tmdbId: item.tmdbId, mediaType },
-    { inWatchlist: true, libraryStatus: 'saved' }
-  );
+  onItemMutatedRef.current?.(item, { inWatchlist: true, libraryStatus: 'saved' });
 }
 
 async function removeItemFromCatalog(
   item: MediaItem,
-  mediaType: 'movie' | 'tv',
   { setItems, onItemMutatedRef, loadItemDetail, isSameSession }: CatalogToggleOptions
 ) {
-  await libraryApi.removeFromCatalog(item.id, mediaType);
+  await libraryApi.removeFromCatalog(item.id, mediaTypeOf(item.format), item.tmdbId);
   if (!isSameSession()) return;
   setItems((prev) => prev.filter((m) => !(m.id === item.id && m.libraryStatus === 'saved')));
   const { patch, clearedArtwork } = buildRemovedCatalogPatch(item);
-  onItemMutatedRef.current?.({ id: item.id, tmdbId: item.tmdbId, mediaType }, patch);
+  onItemMutatedRef.current?.(item, patch);
   if (clearedArtwork) void loadItemDetail({ ...item, ...patch });
 }
 
@@ -120,15 +115,14 @@ async function performCatalogToggle(item: MediaItem, opts: CatalogToggleOptions)
   if (opts.inFlightCatalogRef.current.has(item.id)) return;
   opts.inFlightCatalogRef.current.add(item.id);
   const nextInCatalog = !item.inWatchlist;
-  const mediaType = mediaTypeOf(item.format);
   // The button answers right away, and goes back if the server says no
   const showInCatalog = (inWatchlist: boolean) => {
     opts.setItems((prev) => prev.map((m) => (m.id === item.id ? { ...m, inWatchlist } : m)));
-    opts.onItemMutatedRef.current?.({ id: item.id, tmdbId: item.tmdbId, mediaType }, { inWatchlist });
+    opts.onItemMutatedRef.current?.(item, { inWatchlist });
   };
   showInCatalog(nextInCatalog);
   try {
-    await (nextInCatalog ? addItemToCatalog : removeItemFromCatalog)(item, mediaType, opts);
+    await (nextInCatalog ? addItemToCatalog : removeItemFromCatalog)(item, opts);
     if (!opts.isSameSession()) return;
     opts.notify(nextInCatalog ? 'Added to Library' : 'Removed from Library', item.title, 'success');
   } catch (err) {
@@ -180,17 +174,23 @@ export function buildLibraryActions(opts: LibraryActionsOptions) {
       .catch((err) => isSameSession() && rollbackDelete(item, 'Could Not Delete Season', err));
   };
 
+  /** Only the episodes of a card may go, so they have to be known. */
+  const loadWhole = async (item: MediaItem): Promise<MediaItem> => {
+    if (!(item.entryId || item.isRest) || isMovieFormat(item.format) || item.episodes) return item;
+    return { ...item, ...(await opts.loadItemDetail(item)) };
+  };
+
   const deleteTitle = (item: MediaItem) => {
     if (!isAdmin) return;
     // Deleting takes a while, so the page answers right away and goes back if it fails
     patchItem(item, buildDeletedTitlePatch(item, {}));
     const isSameSession = watchSession();
-    void downloadsApi
-      .deleteFiles(item)
+    void loadWhole(item)
+      .then((whole) => downloadsApi.deleteFiles(whole))
       .then((response) => {
         if (!isSameSession()) return;
         patchItem(item, buildDeletedTitlePatch(item, response));
-        notify('Files Deleted', `${item.title} stays in your library`, 'success');
+        notify('Files Deleted', item.isRest ? item.title : `${item.title} stays in your library`, 'success');
         onRefreshSystemRef.current?.();
         for (const delay of [2500, 7000]) {
           scheduleTimer(() => {

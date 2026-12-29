@@ -1,8 +1,9 @@
 import type { AnimeFacts, AnimeFactsStore } from '../store/animeFactsStore.js';
 import { TICKS_PER_MINUTE } from '../utils/ticks.js';
-import { type CardEpisode, type DividedCard, type DividedSeries, divideSeries } from './animeDivider.js';
+import { type CardEpisode, type DividedCard, type DividedSeries, divideSeries, placeBest } from './animeDivider.js';
 import type { AnimeSeries } from './animeSeries.js';
-import type { ListEntry } from './anilistLibraryMatch.js';
+import { type CardPlace, cardTitleOf } from './anilistCards.js';
+import type { LibraryEpisode, ListEntry } from './anilistLibraryMatch.js';
 import type { JellyfinItemDto, WatchThresholds } from './jellyfinClient.js';
 import type { JoinedSeasons } from './joinedSeasons.js';
 import type { KnownEpisode, MissingEpisode } from './missingEpisodes.js';
@@ -28,7 +29,7 @@ export type CardEpisodeOf = Episode;
 type Card = DividedCard<CardFile, KnownEpisode>;
 type Episode = CardEpisode<CardFile, KnownEpisode>;
 
-export const cardIdOf = (id: number) => `al-${id}`;
+export const cardIdOf = cardTitleOf;
 
 /** The entry of a card, or null for any other title. */
 export function readCardId(itemId: string): number | null {
@@ -95,8 +96,7 @@ export function describeEntry(facts: AnimeFacts) {
 /** Counted from 1 like AniList, so that the start of the next season is not the end of this one. */
 function readWatchState(
   series: JellyfinItemDto,
-  episodes: Episode[],
-  specials: Episode[],
+  { id, episodes, specials }: Card,
   entry: ListEntry | undefined,
   options: { thresholds?: WatchThresholds; rewatch?: RewatchView }
 ): WatchState {
@@ -120,9 +120,9 @@ function readWatchState(
       seenAt: entry && ep.own <= entry.progress ? entry.seenAt : undefined,
     }));
   const seasons = new Set(episodes.map((ep) => ep.season));
-  const rewatch = options.rewatch?.seasons.some((season) => seasons.has(season))
-    ? { ...options.rewatch, seasons: [1] }
-    : undefined;
+  const again = options.rewatch;
+  const startedAt = again?.cards ? again.cards[id] : again?.seasons.some((s) => seasons.has(s)) && again.sortedAt;
+  const rewatch = startedAt ? { seasons: [1], sortedAt: startedAt } : undefined;
   const state = titleWatchState(
     { ...series, UserData: undefined }, [...items, ...extras], options.thresholds, rewatch, missing
   );
@@ -134,7 +134,7 @@ function readWatchState(
     ...state,
     ...(resumed ? { resumeSeason: resumed.season, resumeEpisode: resumed.number } : {}),
     ...(next ? { nextMissing: { season: next.season, episode: next.number } } : {}),
-    ...(rewatch ? { rewatch: { seasons: options.rewatch!.seasons.filter((s) => seasons.has(s)) } } : {}),
+    ...(rewatch ? { rewatch: { seasons: [...seasons] } } : {}),
   };
 }
 
@@ -199,7 +199,7 @@ function describeCard(input: SeriesInput, card: Card, facts: AnimeFacts, state: 
 function toParts(input: SeriesInput, card: Card, facts: AnimeFacts): CardParts {
   const { series, thresholds, rewatch, getEntry } = input;
   const entry = getEntry?.(card.id);
-  const state = readWatchState(series, card.episodes, card.specials, entry, { thresholds, rewatch });
+  const state = readWatchState(series, card, entry, { thresholds, rewatch });
   return {
     ...card,
     facts,
@@ -242,6 +242,12 @@ export class AnimeCards {
   private divide({ series, files, known }: SeriesInput): DividedSeries<CardFile, KnownEpisode> {
     const { series: places, facts } = this.deps;
     return divideSeries({ series: places, getFacts: (id) => facts.get(id) }, idsOf(series), toFiles(files), known);
+  }
+
+  /** Which episode of which entry each of these is. */
+  place(series: JellyfinItemDto, episodes: LibraryEpisode[]): CardPlace[] {
+    const { owners } = placeBest(this.deps.series, idsOf(series), episodes).placed;
+    return [...owners].map(([episode, { id, last }]) => ({ entryId: id, own: last, episode }));
   }
 
   /** The entries a series has files of, to load what AniList says about them. */

@@ -58,6 +58,46 @@ describe('the cards of a series', () => {
     expect(cards[1].rewatch).toBeUndefined();
   });
 
+  it('starts over with one of two cards that share a season', async () => {
+    const files = [1, 2, 3, 4, 5].map((number) => file(1, number, number < 4 ? seen('2026-02-01T00:00:00Z') : {}));
+    const rewatch = { seasons: [1], sortedAt: '2026-09-01T00:00:00Z', cards: { 2: '2026-09-01T00:00:00Z' } };
+    const cards = await split(create(HALVES, [facts(1), facts(2, { startDate: '2026-07-05' })]), [item()], input(files, { rewatch }));
+    expect(cards[0].watched).toBe(true);
+    expect(cards[0].rewatch).toBeUndefined();
+    expect(cards[1]).toMatchObject({ rewatch: { seasons: [1] }, resumeSeason: 1, resumeEpisode: 4 });
+  });
+
+  it('leaves Continue Watching for one card only', async () => {
+    const paused = { id: 1, progress: 1, status: 'PAUSED' as const, seenAt: '', shelvedAt: '2026-05-01T00:00:00Z' };
+    const second = facts(2, { startDate: '2026-07-05' });
+    const files = [file(1, 1, seen('2026-02-01T00:00:00Z')), file(1, 2), file(1, 4, seen('2026-08-01T00:00:00Z')), file(1, 5)];
+    const shelved = async (library: AnimeLibrary) =>
+      (await split(library, [item()], input(files))).map((card) => Boolean(card.shelved));
+    expect(await shelved(create(HALVES, [facts(1), second], [paused]))).toEqual([true, false]);
+    const left = { getLeftTitles: () => ({ 'al-2': '2026-08-02T00:00:00Z' }) };
+    expect(await shelved(create(HALVES, [facts(1), second], [], 'anilist', left))).toEqual([false, true]);
+    // Taken out before there were cards, and one of them was played since
+    const whole = { getLeftTitles: () => ({ s: '2026-06-01T00:00:00Z' }) };
+    expect(await shelved(create(HALVES, [facts(1), second], [], 'anilist', whole))).toEqual([true, false]);
+  });
+
+  it('shows the pictures that were chosen for a card', async () => {
+    const getArtwork = (id: number) => (id === 2 ? { poster: 'own', artworkBytes: 5 } : { artworkBytes: 0 });
+    const library = create(HALVES, [facts(1), facts(2, { startDate: '2026-07-05' })], [], 'anilist', { getArtwork });
+    const cards = await split(library, [item()], input([file(1, 1), file(1, 4)]));
+    expect(cards.map(({ poster, backdrop, artworkBytes }) => [poster, backdrop, artworkBytes])).toEqual([
+      ['p1', 'b1', undefined], ['own', 'b2', 5],
+    ]);
+  });
+
+  it('says which card an episode is on, and nothing for titles without cards', () => {
+    const own = { itemId: 'e', season: 1, number: 5, lastNumber: 5 };
+    const { series } = input([]);
+    expect(create(HALVES, []).place(series, [own])).toEqual([{ entryId: 2, own: 2, episode: own }]);
+    expect(create(HALVES, [], [], 'tmdb').place(series, [own])).toBeNull();
+    expect(create(HALVES, []).place({ Id: 'm', Name: 'M', Type: 'Movie', ProviderIds: { Tmdb: '7' } }, [own])).toBeNull();
+  });
+
   it('counts an entry that is only made of specials like any other', async () => {
     const raw = { ...HALVES, 'anilist:3': { 'tvdb_show:5:s0': { '1-2': '3-4' } } };
     const library = create(raw, [facts(1), facts(3, { format: 'OVA', startDate: '2027-01-01' })]);

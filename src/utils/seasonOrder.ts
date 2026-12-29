@@ -12,7 +12,14 @@ export interface SeasonGroup {
   partial: boolean;
 }
 
-const effectiveSeason = (ep: EpisodeItem) => ep.displaySeason ?? ep.season ?? 1;
+/** Part of what is counted, unlike specials and recaps on the side. */
+export function isCounted(ep: EpisodeItem): boolean {
+  return ep.place !== undefined ? ep.displaySeason === undefined : (ep.season ?? 1) > 0;
+}
+
+/** 0 for what stands apart from the episodes. */
+const effectiveSeason = (ep: EpisodeItem) =>
+  ep.place !== undefined ? 1 : (ep.displaySeason ?? ep.season ?? 1);
 
 /** An uninstalled recap placed inside a regular season should never block or mark it incomplete. */
 export function isOptionalRecap(episode: EpisodeItem): boolean {
@@ -23,6 +30,7 @@ function episodeSortKey(
   ep: EpisodeItem,
   joined?: MediaItem['joined']
 ): [number, number, number, number] {
+  if (ep.place !== undefined) return [1, ep.place, 0, ep.number];
   if (ep.displaySeason !== undefined) {
     const targetSeason = ep.displaySeason;
     const after = ep.afterEpisode ?? 0;
@@ -133,7 +141,7 @@ export function getAdjacentEpisodes(
   const isRegular = current ? effectiveSeason(current) > 0 : season > 0;
   const ordered = byRelease
     ? // Nobody waits for a special or optional recap that is not installed
-      orderByRelease(all).filter((e) => (e.season !== 0 && !isOptionalRecap(e)) || e.downloaded)
+      orderByRelease(all).filter((e) => ((isCounted(e) || e.season !== 0) && !isOptionalRecap(e)) || e.downloaded)
     : all
         .filter((e) => (effectiveSeason(e) > 0) === isRegular)
         .sort((a, b) => compareEpisodes(a, b));
@@ -168,7 +176,7 @@ export function getAdjacentEpisodes(
 }
 
 /** Specials and recaps are watched on the side, so they never decide where a series goes on. */
-const isRegular = (e: EpisodeItem) => (e.season ?? 1) > 0 && !e.unnumbered;
+const isRegular = (e: EpisodeItem) => isCounted(e) && !e.unnumbered;
 
 /** The first unwatched episode after this one, unless something is missing between. */
 export function findNextUp(
@@ -186,7 +194,7 @@ export function findNextUp(
 export function listRegular(episodes: EpisodeItem[]): EpisodeItem[] {
   return episodes
     .filter((e) => e.downloaded && isRegular(e))
-    .sort((a, b) => (a.season ?? 1) - (b.season ?? 1) || a.number - b.number);
+    .sort((a, b) => compareEpisodes(a, b));
 }
 
 const listOf = (seasons: number[], episodes: EpisodeItem[]) =>
@@ -210,7 +218,9 @@ export function findNextAfter(
   const others = episodes.filter((e) => !again.includes(e.season ?? 1));
   // A special was on the side, so the series goes on where it was
   const last = listRegular(others).filter((e) => e.watched).at(-1);
-  const from = season > 0 ? { season, number: epNumber } : again.length === 0 ? last : undefined;
+  const played = episodes.find((e) => (e.season ?? 1) === season && e.number === epNumber);
+  const isOnTheSide = played ? !isCounted(played) : season === 0;
+  const from = isOnTheSide ? (again.length === 0 ? last : undefined) : { season, number: epNumber };
   const next = from && findNextUp(others, from.season ?? 1, from.number);
   if (next) return next;
   const own = listOf(again, episodes);

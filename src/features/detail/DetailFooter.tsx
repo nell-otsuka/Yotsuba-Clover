@@ -1,5 +1,5 @@
 import { AniListMatchDialog } from '../../components/anilist/AniListMatchDialog';
-import { MoreLikeThis } from '../../components/media/MoreLikeThis';
+import { MoreLikeThis, RelatedRow } from '../../components/media/MoreLikeThis';
 import type { ConfirmRequest } from '../../components/modals/ConfirmDialog';
 import { ConfirmDialog } from '../../components/modals/ConfirmDialog';
 import type { NotifyFn } from '../../hooks/useToasts';
@@ -47,12 +47,14 @@ export function DetailFooter({
       ? aniListState.buildQuery(aniListState.aniListOpen.season)
       : null;
 
+  const rowProps = { item, allItems, onOpenItem, onWatchItem, onDownload, onToggleInCatalog };
+
   return (
     <>
       <AniListMatchDialog
         query={dialogQuery}
         editing={{
-          itemId: item.id,
+          itemId: item.jellyfinId ? `jf-${item.jellyfinId}` : item.id,
           isWhole: Boolean(item.joined),
           isUnsure: matchState === 'unsure' || matchState === 'none',
           onEntryShown: aniListState.aniList.showEntry,
@@ -68,14 +70,8 @@ export function DetailFooter({
       <ConfirmDialog request={stopRequest} onClose={onCloseStop} />
       <div className={isReady ? 'contents' : 'hidden'}>
         <CastStrip cast={item.cast} />
-        <MoreLikeThis
-          item={item}
-          allItems={allItems}
-          onOpenItem={onOpenItem}
-          onWatchItem={onWatchItem}
-          onDownload={onDownload}
-          onToggleInCatalog={onToggleInCatalog}
-        />
+        <RelatedRow {...rowProps} />
+        <MoreLikeThis {...rowProps} />
       </div>
     </>
   );

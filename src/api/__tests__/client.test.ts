@@ -63,7 +63,7 @@ describe('what is sent', () => {
 
   it('says whether a movie or a series leaves the list', async () => {
     const send = watchFetch();
-    await libraryApi.removeFromCatalog('tmdb-tv-5', 'tv');
-    expect(send.mock.calls[0][0]).toBe('/api/library/catalog/tmdb-tv-5?mediaType=tv');
+    await libraryApi.removeFromCatalog('tmdb-tv-5', 'tv', 5);
+    expect(send.mock.calls[0][0]).toBe('/api/library/catalog/tmdb-tv-5?mediaType=tv&tmdbId=5');
   });
 });

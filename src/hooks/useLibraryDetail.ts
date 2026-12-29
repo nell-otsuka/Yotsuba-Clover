@@ -1,10 +1,10 @@
 import type { MutableRefObject } from 'react';
 import { useCallback, useRef } from 'react';
-import type { ItemDetailResponse, TmdbDetailResponse } from '../api/libraryApi';
+import type { AnimeCardResponse, ItemDetailResponse, TmdbDetailResponse } from '../api/libraryApi';
 import { libraryApi } from '../api/libraryApi';
 import type { EpisodeItem, MediaItem } from '../types';
 import { mediaTypeOf } from '../utils/format';
-import { keepEpisodeProgress, pickWatchFields } from '../utils/watchProgress';
+import { keepEpisodeProgress, NO_WATCH_FIELDS, pickWatchFields } from '../utils/watchProgress';
 import type { WatchSaveGuard } from '../utils/watchSaveGuard';
 import { isNoAnswer, LIBRARY_RETRY_MS } from './useLibraryLoader';
 
@@ -106,6 +106,24 @@ function buildCombinedDetailPatch(
   };
 }
 
+function buildCardPatch(
+  item: MediaItem,
+  current: MediaItem,
+  card: AnimeCardResponse,
+  keepsLocal: boolean
+): Partial<MediaItem> {
+  return {
+    ...card,
+    // Pictures can be chosen by hand, and the title is known once it was found
+    poster: firstText(item.poster, card.poster),
+    backdrop: firstText(item.backdrop, card.backdrop),
+    tmdbId: card.tmdbId || item.tmdbId,
+    isDetailLoaded: true,
+    ...pickWatchFields(keepsLocal ? current : { ...item, ...NO_WATCH_FIELDS, ...card }),
+    episodes: keepsLocal ? keepEpisodeProgress(card.episodes, current.episodes) : card.episodes,
+  };
+}
+
 interface ItemDetailOptions {
   itemsRef: MutableRefObject<MediaItem[]>;
   watchGuardRef: MutableRefObject<WatchSaveGuard>;
@@ -117,6 +135,13 @@ interface ItemDetailOptions {
 
 async function fetchItemDetails(item: MediaItem) {
   let noAnswer = false;
+  if (item.entryId) {
+    const card = await libraryApi.getAnimeCard(item.entryId, item.jellyfinId).catch((err: unknown) => {
+      noAnswer = isNoAnswer(err);
+      return null;
+    });
+    return { card, jfDetail: null, tmdbDetail: null, noAnswer };
+  }
   const [jfDetail, tmdbDetail] = await Promise.all([
     item.jellyfinId
       ? libraryApi.getItemDetail(item.jellyfinId).catch((err: unknown) => {
@@ -124,9 +149,10 @@ async function fetchItemDetails(item: MediaItem) {
           return null;
         })
       : null,
-    item.tmdbId > 0 ? libraryApi.getTmdbDetail(mediaTypeOf(item.format), item.tmdbId).catch(() => null) : null,
+    // The rest of a series is only what is installed of it
+    item.tmdbId > 0 && !item.isRest ? libraryApi.getTmdbDetail(mediaTypeOf(item.format), item.tmdbId).catch(() => null) : null,
   ]);
-  return { jfDetail, tmdbDetail, noAnswer };
+  return { card: null, jfDetail, tmdbDetail, noAnswer };
 }
 
 export function useLibraryItemDetail({
@@ -145,7 +171,7 @@ export function useLibraryItemDetail({
       const reqSeq = (detailSeqRef.current.get(item.id) ?? 0) + 1;
       detailSeqRef.current.set(item.id, reqSeq);
       try {
-        const { jfDetail, tmdbDetail, noAnswer } = await fetchItemDetails(item);
+        const { card, jfDetail, tmdbDetail, noAnswer } = await fetchItemDetails(item);
         if (sessionSeqRef.current !== sessionSeq || detailSeqRef.current.get(item.id) !== reqSeq) {
           return null;
         }
@@ -155,13 +181,15 @@ export function useLibraryItemDetail({
             void loadItemDetailRef.current(itemsRef.current.find((m) => m.id === item.id) || item);
           }, LIBRARY_RETRY_MS);
         }
-        if (!jfDetail && !tmdbDetail) {
+        if (!card && !jfDetail && !tmdbDetail) {
           if (!noAnswer) patchItem(item, { isDetailLoaded: true });
           return null;
         }
         const current = itemsRef.current.find((m) => m.id === item.id) || item;
         const keepsLocal = watchGuardRef.current.keepsLocal(item.id, reloadStart);
-        const patch = buildCombinedDetailPatch(item, current, jfDetail, tmdbDetail, noAnswer, keepsLocal);
+        const patch = card
+          ? buildCardPatch(item, current, card, keepsLocal)
+          : buildCombinedDetailPatch(item, current, jfDetail, tmdbDetail, noAnswer, keepsLocal);
         patchItem(item, patch);
         return patch;
       } catch {

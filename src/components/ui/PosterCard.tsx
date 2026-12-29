@@ -13,6 +13,8 @@ import { CardWatchButton } from './WatchButton';
 
 interface PosterCardProps {
   item: MediaItem;
+  /** In place of the year, like how it belongs to another title. */
+  note?: string;
   /** Where titles of the library stand between others. Among themselves, installed is normal. */
   marksInstalled?: boolean;
   onOpen: (item: MediaItem) => void;
@@ -117,6 +119,7 @@ function PosterCardStatusBadge({
 
 export function PosterCard({
   item,
+  note,
   marksInstalled = false,
   onOpen,
   onWatch,
@@ -175,7 +178,9 @@ export function PosterCard({
             {isMovie ? <Film className="h-2.5 w-2.5" /> : <Tv2 className="h-2.5 w-2.5" />}
             {formatTag}
           </span>
-          <span className="min-w-0 flex-1 truncate leading-4">{dateLabel}</span>
+          <span className="min-w-0 flex-1 truncate leading-4">
+            {note ?? dateLabel}
+          </span>
           {item.rating > 0 && (
             <RatingLabel rating={item.rating} votes={item.ratingVotes} className="text-zinc-300" />
           )}

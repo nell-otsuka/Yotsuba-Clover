@@ -1,19 +1,21 @@
 import type { Rewatch, RewatchEntry, RewatchStore } from '../store/rewatchStore.js';
 import type { UserProfileStore } from '../store/userProfileStore.js';
+import { cardTitleOf } from './anilistCards.js';
 import type { AniListClient, AniListScrobbleResult } from './anilistClient.js';
 import { AniListHistory, MatchedTitle, toTitle } from './anilistHistory.js';
 import type { AniListStatus } from './anilistProgress.js';
 import type { JellyfinClient, JellyfinItemDto, WatchThresholds } from './jellyfinClient.js';
 import type { LoadedLibrary } from './libraryLoader.js';
+import { beginRewatch, type RewatchChoice } from './rewatchBegin.js';
+import { followListMatches } from './rewatchFollow.js';
 import {
-  beginRewatchInStore,
   clearChangedEntries,
-  findEntriesOf,
+  covers,
   findFinishedEpisodes,
   findLostMarks,
-  followListMatches,
   isLastEpisodeDone,
   keyOf,
+  listRewatchesOf,
   noteEntryProgress,
   placeOf,
   RewatchUser,
@@ -41,28 +43,36 @@ export class Rewatches {
       jellyfin: Pick<JellyfinClient, 'getItem' | 'getSeriesEpisodes' | 'setPlayed'>;
       anilist: Pick<AniListClient, 'saveRewatch'>;
       profiles: UserProfileStore;
-      history: Pick<AniListHistory, 'noteSaved' | 'match'>;
+      history: Pick<AniListHistory, 'noteSaved' | 'match' | 'findCards'>;
       store: RewatchStore;
     }
   ) {}
 
-  private find(userId: string, itemId: string): [string, Rewatch] | undefined {
-    const { running } = this.deps.store.get(userId);
-    return Object.entries(running).find(([, rewatch]) => rewatch.itemId === itemId);
+  private list(userId: string, itemId: string): [string, Rewatch][] {
+    return listRewatchesOf(this.deps.store.get(userId).running, itemId);
   }
 
-  /** Whether an episode belongs to a rewatch, by the key of its season (`tmdb-tv-9:2`). */
-  isRunning(userId: string, seasonKey: string): boolean {
+  /**
+   * The rewatch an episode belongs to, by the key of its season (`tmdb-tv-9:2`) or of its card. It
+   * goes on when the title is shown the other way by now, so its entry tells it as well.
+   */
+  private findRunning(userId: string, seasonKey: string, mediaId = 0): string | undefined {
     const [title, season] = seasonKey.split(':');
-    return Boolean(
-      this.deps.store.get(userId).running[title]?.seasons.includes(parseInt(season, 10))
-    );
+    const { running, entries } = this.deps.store.get(userId);
+    const own = running[title];
+    if (own?.only || own?.seasons.includes(parseInt(season, 10))) return title;
+    const known = entries[mediaId]?.title;
+    return known !== title && running[known] ? known : undefined;
+  }
+
+  isRunning(userId: string, seasonKey: string): boolean {
+    return Boolean(this.findRunning(userId, seasonKey));
   }
 
   /** Whether AniList still says that the entry was only seen before. */
   isNews(userId: string, seasonKey: string, mediaId: number): boolean {
     const entry = this.deps.store.get(userId).entries[mediaId];
-    return this.isRunning(userId, seasonKey) && !entry?.isStarted && !entry?.isFinished;
+    return Boolean(this.findRunning(userId, seasonKey, mediaId)) && !entry?.isStarted && !entry?.isFinished;
   }
 
   private isSyncing(userId: string): boolean {
@@ -76,8 +86,8 @@ export class Rewatches {
     itemId: string,
     items: JellyfinItemDto[]
   ): { items: JellyfinItemDto[]; rewatch?: RewatchView } {
-    const rewatch = this.find(userId, itemId)?.[1];
-    return rewatch ? viewRewatchItems(rewatch, items) : { items };
+    const found = this.list(userId, itemId);
+    return found.length > 0 ? viewRewatchItems(found, items) : { items };
   }
 
   /**
@@ -114,21 +124,23 @@ export class Rewatches {
   private followFiles(user: RewatchUser, item: JellyfinItemDto, episodes: JellyfinItemDto[]): void {
     const { running } = this.deps.store.get(user.userId);
     if (Object.keys(running).length === 0) return;
-    const { key } = toTitle(item, episodes);
-    const rewatch = running[key];
-    if (!rewatch || episodes.length === 0) return;
-    if (rewatch.itemId !== item.Id) {
-      this.deps.store.update(user.userId, (all) => {
-        all.running[key].itemId = item.Id;
-      });
+    if (episodes.length === 0) return;
+    const { key: titleKey } = toTitle(item, episodes);
+    for (const [key, rewatch] of Object.entries(running)) {
+      if (key !== titleKey && rewatch.series !== titleKey) continue;
+      if (rewatch.itemId !== item.Id) {
+        this.deps.store.update(user.userId, (all) => {
+          all.running[key].itemId = item.Id;
+        });
+      }
+      const finished = findFinishedEpisodes(rewatch, episodes);
+      for (const ep of finished) this.finishEpisode(user, key, ep, ep.UserData!.LastPlayedDate!);
+      void this.endWhenDone(user, key, episodes);
     }
-    const finished = findFinishedEpisodes(rewatch, episodes);
-    for (const ep of finished) this.finishEpisode(user, key, ep, ep.UserData!.LastPlayedDate!);
-    void this.endWhenDone(user, key, episodes);
   }
 
-  /** Starts over with the given seasons, or with everything that is installed. */
-  async start(user: RewatchUser, itemId: string, wanted?: number[]): Promise<boolean> {
+  /** Starts over with the given seasons, with one card, or with everything that is installed. */
+  async start(user: RewatchUser, itemId: string, choice: RewatchChoice = {}): Promise<boolean> {
     const { userId, jellyfinToken } = user;
     const { jellyfin, store } = this.deps;
     const item = await jellyfin.getItem(userId, jellyfinToken, itemId);
@@ -136,27 +148,21 @@ export class Rewatches {
       item.Type === 'Movie'
         ? [item]
         : await jellyfin.getSeriesEpisodes(userId, jellyfinToken, itemId);
-    const title = toTitle(item, episodes);
-    const installed = [...new Set(title.episodes.map((ep) => ep.season))];
-    const seasons = installed.filter((season) => !wanted || wanted.includes(season));
-    if (seasons.length === 0) return false;
-
-    const now = new Date().toISOString();
-    // Another season that is already watched again goes on
-    const kept = (store.get(userId).running[title.key]?.seasons ?? []).filter((s) => !seasons.includes(s));
-    const keptEntries = findEntriesOf(this.deps.profiles.getAniListMatches(userId), title, kept);
-    beginRewatchInStore({ store, userId, title, items: episodes, seasons, sortedAt: now, kept, keptEntries });
+    const begun = beginRewatch(this.deps, userId, item, episodes, choice);
+    if (!begun) return false;
     this.forgetPlaying(userId);
-    const first = title.episodes.find((ep) => ep.season === seasons[0])!;
-    this.note(userId, title.key, title.id, first.season, first.number, 0);
+    this.note(userId, begun.key, `jf-${item.Id}`, begun.season, begun.number, 0);
     await this.saveSoon(userId);
-    return Boolean(store.get(userId).running[title.key]);
+    return Boolean(store.get(userId).running[begun.key]);
   }
 
-  /** Stops a rewatch, which brings back what was seen before. */
-  async stop(user: RewatchUser, itemId: string): Promise<void> {
+  /** Stops the rewatch of a title or of one card, which brings back what was seen before. */
+  async stop(user: RewatchUser, itemId: string, entryId?: number): Promise<void> {
     const { userId, jellyfinToken } = user;
-    const found = this.find(userId, itemId);
+    const all = this.list(userId, itemId);
+    // Whole seasons that were started before there were cards are stopped from any of them
+    const found =
+      all.find(([key]) => entryId && key === cardTitleOf(entryId)) ?? all.find(([, { only }]) => !only || !entryId);
     if (!found) return;
     const [key, rewatch] = found;
     const items = rewatch.isMovie
@@ -188,7 +194,7 @@ export class Rewatches {
       for (const [id, entry] of Object.entries(all.entries)) {
         if (entry.title !== key) continue;
         const rest = settle(entry);
-        if (rest) all.entries[id] = { ...rest, isOver: true };
+        if (rest) all.entries[id] = { ...rest, isOver: true, ...(rewatch.isMovie ? { isMovie: true } : {}) };
         else delete all.entries[id];
       }
     });
@@ -231,9 +237,9 @@ export class Rewatches {
     const item = this.playing.get(playingKey) ?? (await jellyfin.getItem(userId, jellyfinToken, itemId));
     if (this.playing.size > 100) this.playing.clear();
     this.playing.set(playingKey, item);
-    const found = this.find(userId, item.SeriesId ?? item.Id);
     const place = placeOf(item);
-    if (!found || !found[1].seasons.includes(place.season)) return;
+    const found = this.list(userId, item.SeriesId ?? item.Id).find(([, own]) => covers(own, place));
+    if (!found) return;
     const [key, rewatch] = found;
     if (rewatch.episodes[keyOf(place.season, place.number)]?.isDone) return;
     const at = new Date().toISOString();
@@ -259,21 +265,22 @@ export class Rewatches {
     watched: boolean,
     at: string
   ): Promise<Set<string>> {
-    const found = this.find(user.userId, itemId);
-    if (!found) return new Set();
-    const [key, { seasons }] = found;
-    const own = chosen.filter((item) => seasons.includes(placeOf(item).season));
-    for (const item of own) {
-      const { season, number } = placeOf(item);
-      if (watched) this.finishEpisode(user, key, item, at);
-      else {
-        this.deps.store.update(user.userId, (saved) => {
-          saved.running[key].episodes[keyOf(season, number)] = { at, ticks: 0, isUnseen: true };
-        });
+    const marked = new Set<string>();
+    for (const [key, rewatch] of this.list(user.userId, itemId)) {
+      const own = chosen.filter((item) => covers(rewatch, placeOf(item)));
+      for (const item of own) {
+        marked.add(item.Id);
+        const { season, number } = placeOf(item);
+        if (watched) this.finishEpisode(user, key, item, at);
+        else {
+          this.deps.store.update(user.userId, (saved) => {
+            saved.running[key].episodes[keyOf(season, number)] = { at, ticks: 0, isUnseen: true };
+          });
+        }
       }
+      if (watched && own.length > 0) await this.endWhenDone(user, key, all);
     }
-    if (watched && own.length > 0) await this.endWhenDone(user, key, all);
-    return new Set(own.map((item) => item.Id));
+    return marked;
   }
 
   private finishEpisode(user: RewatchUser, key: string, item: JellyfinItemDto, at: string): void {
@@ -282,7 +289,9 @@ export class Rewatches {
     this.deps.store.update(user.userId, (all) => {
       all.running[key].episodes[keyOf(season, number)] = { at, isDone: true };
     });
-    this.note(user.userId, key, `jf-${rewatch.itemId}`, season, lastNumber, lastNumber);
+    const own = rewatch.only?.[keyOf(season, number)];
+    const last = own === undefined ? lastNumber : own + lastNumber - number;
+    this.note(user.userId, key, `jf-${rewatch.itemId}`, rewatch.only ? 1 : season, last, last);
   }
 
   private note(userId: string, title: string, titleId: string, season: number, episode: number, finished: number): number | null {
@@ -298,12 +307,13 @@ export class Rewatches {
   ): Promise<AniListScrobbleResult | null> {
     const known = this.deps.store.get(userId).entries[mediaId];
     const isLast = known?.isOver && !known.isStopped && known.progress === progress;
-    if (!this.isRunning(userId, seasonKey) && !isLast) return null;
+    const running = this.findRunning(userId, seasonKey, mediaId);
+    if (!running && !isLast) return null;
     this.deps.store.update(userId, (all) => {
       const old = all.entries[mediaId];
       all.entries[mediaId] = {
         ...old,
-        title: seasonKey.split(':')[0],
+        title: running ?? seasonKey.split(':')[0],
         progress: Math.max(progress, old?.progress ?? 0),
         isWaiting: true,
       };

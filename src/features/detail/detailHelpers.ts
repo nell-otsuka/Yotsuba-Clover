@@ -7,6 +7,7 @@ import {
   groupEpisodesBySeason,
   groupForDisplay,
   hasSeasonPages,
+  isCounted,
   listDeletableSeasons,
   listSeen,
   pickDefaultSeason,
@@ -50,7 +51,8 @@ export function resolveDetailSeasonContext(
 ): DetailSeasonContext {
   const realGroups = groupEpisodesBySeason(item.episodes);
   const seasonGroups = groupForDisplay(item);
-  const isDivided = hasSeasonPages(seasonGroups);
+  // A card is one season, with its specials below
+  const isDivided = !item.entryId && hasSeasonPages(seasonGroups);
   // An address from before the seasons were joined opens their list
   const openedSeason = typeof season === 'number' ? shownSeason(item, season) : undefined;
   const seasonGroup = isDivided ? seasonGroups.find((g) => g.seasonNum === openedSeason) : undefined;
@@ -81,7 +83,7 @@ export function resolveDetailSeasonContext(
     isMovie: isMovieFormat(item.format),
     isLoading: !item.isDetailLoaded && !item.episodes,
     hasManySeasons,
-    hasCards: hasManySeasons || Boolean(item.hasSpecials),
+    hasCards: hasManySeasons || (!item.entryId && Boolean(item.hasSpecials)),
     deletableSeasons,
   };
 }
@@ -96,7 +98,7 @@ export function computeDetailMarks(
   }
   const shownEpisodes = seasonGroup
     ? seasonGroup.episodes
-    : (item.episodes ?? []).filter((e) => (e.season ?? 1) > 0);
+    : (item.episodes ?? []).filter(isCounted);
   return {
     canMark: shownEpisodes.some((e) => e.downloaded && !e.watched),
     canUnmark: shownEpisodes.some((e) => e.downloaded && (e.watched || e.progressPct)),
@@ -121,6 +123,11 @@ export function filterDetailTrailers(
   allTrailers: Trailer[] | undefined,
   pageSeason: number | undefined
 ): Trailer[] | undefined {
+  if (item.entryId) {
+    return allTrailers
+      ?.filter(({ season }) => season === undefined || item.joined?.[season])
+      .map((t) => ({ ...t, season: undefined }));
+  }
   if (item.joined) return allTrailers?.map((t) => ({ ...t, season: undefined }));
   if (pageSeason === undefined) return allTrailers;
   return allTrailers?.filter((t) => t.season === pageSeason);

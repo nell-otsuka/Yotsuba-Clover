@@ -46,7 +46,7 @@ describe('the page of an AniList entry', () => {
       [1, 5, 'Part 2-2', false, true],
       [1, 6, 'Part 2-3', false, false],
     ]);
-    expect(card!.related.map(({ entryId, relation }) => [entryId, relation])).toEqual([[1, 'PREQUEL'], [9, 'SEQUEL']]);
+    expect(card!.related.map(({ item, relation }) => [item.entryId, relation])).toEqual([[1, 'PREQUEL'], [9, 'SEQUEL']]);
   });
 
   it('opens without anything installed, also when TMDB does not know the title', async () => {

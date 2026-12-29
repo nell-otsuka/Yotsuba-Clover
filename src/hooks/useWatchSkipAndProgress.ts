@@ -30,6 +30,7 @@ export interface UseWatchSkipAndProgressOptions {
   player: Omit<ReturnType<typeof usePlayer>, 'currentTime'>;
   currentTime: number;
   watchThresholds: WatchThresholds;
+  sequel?: { title: string; onOpen: () => void };
   inWatchParty: boolean;
   touch: boolean;
   currentPosition: () => number;
@@ -209,7 +210,7 @@ export function useWatchSkipAndProgress(options: UseWatchSkipAndProgressOptions)
   const canUnskip =
     lastSkip !== null && !activeSegment && currentTime >= lastSkip.toSec - 2 && currentTime < lastSkip.toSec + UNSKIP_SEC;
   const skipAction = useResolvedSkipAction({
-    item, hasEnded, nextEpObj: epState.nextEpObj, continueEp: epState.continueEp,
+    item, hasEnded, nextEpObj: epState.nextEpObj, continueEp: epState.continueEp, sequel: options.sequel,
     endsRewatch: epState.endsRewatch, activeSegment, skipRanges, outroEndsVideo: auto.outroEndsVideo,
     canUnskip, lastSkip, onSelectEpisode: options.onSelectEpisode,
     onSkipSegment: auto.skipSegment, onUnskip: auto.unskip,

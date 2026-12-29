@@ -9,6 +9,8 @@ export interface WaitingSave {
   isMovie: boolean;
   /** The AniList account it is for. */
   username?: string;
+  /** The entry whose card it was watched on. */
+  card?: number;
 }
 
 /** By user, then by AniList id. */

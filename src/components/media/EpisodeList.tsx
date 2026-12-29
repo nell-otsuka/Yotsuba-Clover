@@ -25,6 +25,8 @@ import {
 
 interface EpisodeListProps {
   item: MediaItem;
+  /** Episodes, unless it says so. */
+  heading?: string;
   seasonGroups: SeasonGroup[];
   /** Or everything in the order it came out. */
   activeSeason: number | 'all';
@@ -35,10 +37,8 @@ interface EpisodeListProps {
   onSelectEpisode: (ep: EpisodeItem, seasonNum: number) => void;
   /** Opens Pick Release for an episode that is out but not installed. Missing for viewers. */
   onPickRelease?: (seasonNum: number, epNumber: number) => void;
-  playingSeason?: number;
-  playingEpisode?: number;
-  /** How far the video is right now, so the bar moves with it. */
-  playingPct?: number;
+  /** What is in the player, and how far it is right now, so the bar moves with it. */
+  playing?: { season: number; episode?: number; pct?: number };
   /** Marks by hand what was seen. */
   onMark?: (choice: MarkChoice) => void;
   todayIso?: string;
@@ -98,6 +98,7 @@ function scrollEpisodeIntoView(startEl: HTMLDivElement | null, isCards: boolean)
 }
 
 function EpisodeCardsSection({
+  heading,
   hasMenu,
   isAll,
   group,
@@ -106,6 +107,7 @@ function EpisodeCardsSection({
   list,
   empty,
 }: {
+  heading: string;
   hasMenu: boolean;
   isAll: boolean;
   group: SeasonGroup;
@@ -118,7 +120,7 @@ function EpisodeCardsSection({
     <section className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
         <h2 className="font-display text-base font-bold tracking-tight text-white sm:text-lg">
-          Episodes
+          {heading}
           {!hasMenu && !isAll && (
             <span className="ml-2 font-sans text-xs font-medium tracking-normal tabular-nums text-zinc-500">
               {group.partial ? `${group.downloadedCount} / ${group.total} Installed` : group.total}
@@ -136,7 +138,7 @@ function EpisodeCardsSection({
       {list.length > 0 ? (
         <ScrollRow
           key={shownSeason}
-          label="Episodes"
+          label={heading}
           className="gap-3 sm:gap-4"
           arrowOffsetClass="top-[84px]"
         >
@@ -151,15 +153,14 @@ function EpisodeCardsSection({
 
 export function EpisodeList({
   item,
+  heading = 'Episodes',
   seasonGroups,
   activeSeason,
   layout,
   onSelectSeason,
   onSelectEpisode,
   onPickRelease,
-  playingSeason,
-  playingEpisode,
-  playingPct,
+  playing,
   onMark,
   todayIso,
 }: EpisodeListProps) {
@@ -172,6 +173,8 @@ export function EpisodeList({
   const rawQuery = filterState.titleKey === titleKey ? filterState.query : '';
   const query = rawQuery.trim().toLowerCase();
   const startRef = useRef<HTMLDivElement>(null);
+
+  const { season: playingSeason, episode: playingEpisode, pct: playingPct } = playing ?? {};
 
   const isCards = layout === 'cards';
   const isMultiSeason = seasonGroups.length > 1;
@@ -268,6 +271,7 @@ export function EpisodeList({
 
   return (
     <EpisodeCardsSection
+      heading={heading}
       hasMenu={hasMenu}
       isAll={isAll}
       group={group}

@@ -211,6 +211,40 @@ const items = T.map(([title, category, format], i) => {
     })),
   };
 });
+/** One series that is two AniList entries: a season with specials, and the second half of the next. */
+const ENTRIES = [
+  { id: 1, title: 'Lanterns of the Tide', joined: { 1: { from: 1, to: 12 } } },
+  { id: 2, title: 'Lanterns of the Tide: The Long Way Home Part 2', joined: { 2: { from: -5, to: 6 } } },
+];
+const cards = ENTRIES.map(({ id, title, joined }) => ({
+  ...items[0],
+  id: `al-${id}`,
+  entryId: id,
+  jellyfinId: 'j0',
+  title,
+  originalTitle: title,
+  joined,
+  poster: `/art/${id + 60}/p`,
+  ratingVotes: undefined,
+  seasonsCount: 1,
+  newSeason: undefined,
+  hasSpecials: id === 1,
+  episodesCount: id === 1 ? 12 : 6,
+  installedEpisodes: id === 1 ? 14 : 6,
+  listStatuses: [id === 1 ? 'CURRENT' : 'PLANNING'],
+  ...(id === 1 ? {} : { resumeSeason: undefined, resumeEpisode: undefined, resumeMinutes: undefined, lastPlayedAt: undefined }),
+}));
+const listCardEpisodes = (id) =>
+  id === 1
+    ? [...listSpecials(0).slice(0, 2), ...eps(0).filter((e) => e.season === 1)]
+    : eps(0).filter((e) => e.season === 2 && e.number > 6);
+const listLinks = (id) => {
+  const other = (i, relation) => ({
+    relation,
+    item: { ...items[i], id: `al-${70 + i}`, entryId: 70 + i, jellyfinId: undefined, title: `Not Here ${i}`, ...FROM_DISCOVER },
+  });
+  return [{ relation: id === 1 ? 'SEQUEL' : 'PREQUEL', item: cards[2 - id] }, other(1, 'SIDE_STORY'), other(8, 'ALTERNATIVE')];
+};
 const user = (id, username, role, extra = {}) => ({
   id,
   username,
@@ -581,7 +615,14 @@ export const startServer = ({ dist, video, port = 0 }) =>
             return j(r, { user: Object.assign(me, body ? JSON.parse(body) : {}) });
           }
           if (p === '/api/users') return j(r, { users });
-          if (p === '/api/library') return j(r, { items });
+          if (p === '/api/library') return j(r, { items: [...items, ...cards] });
+          if ((m = p.match(/^\/api\/library\/anime\/(\d+)$/))) {
+            const { id: _id, jellyfinId: _file, libraryStatus: _status, ...card } =
+              cards.find(({ entryId }) => entryId === +m[1]) ?? { ...cards[0], entryId: +m[1], title: 'Not Here' };
+            return j(r, { ...card, episodes: listCardEpisodes(+m[1]), related: listLinks(+m[1]) });
+          }
+          if ((m = p.match(/^\/api\/anime\/(\d+)\/recommended$/)))
+            return j(r, { titles: listLinks(+m[1]).slice(1).map(({ item }) => ({ key: `al:${item.entryId}`, item })) });
           if ((m = p.match(/^\/api\/library\/related\/\w+\/(\d+)/))) {
             const other = (i) => ({
               ...items[i],

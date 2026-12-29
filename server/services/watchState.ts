@@ -25,6 +25,8 @@ export interface RewatchView {
   seasons: number[];
   /** Where it stands in Continue Watching before anything was played. */
   sortedAt: string;
+  /** The same for each card that is watched again. Missing when whole seasons are. */
+  cards?: Record<number, string>;
 }
 
 function positionTicks(item: JellyfinItemDto): number {

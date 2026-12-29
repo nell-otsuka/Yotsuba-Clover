@@ -1,7 +1,7 @@
 import type { Download, EpisodeItem, MediaItem } from '../types';
 import { listSeasonDownloads } from './downloads';
 import { localTodayIso, shownSeason } from './format';
-import { compareEpisodes, groupEpisodesBySeason, isMissing, listRegular } from './seasonOrder';
+import { compareEpisodes, groupEpisodesBySeason, isCounted, isMissing, listRegular } from './seasonOrder';
 import type { SeasonGroup } from './seasonOrder';
 
 export {
@@ -9,6 +9,7 @@ export {
   findNextUp,
   getAdjacentEpisodes,
   groupEpisodesBySeason,
+  isCounted,
   isMissing,
   isOptionalRecap,
   orderByRelease,
@@ -24,8 +25,8 @@ type AnnouncedOf = Pick<MediaItem, 'episodes' | 'releaseStatus'>;
 export function listAnnounced({ episodes, releaseStatus }: AnnouncedOf): Set<EpisodeItem> {
   if (!releaseStatus || /ended|finished|released|cancel/i.test(releaseStatus)) return new Set();
   const ordered = (episodes ?? [])
-    .filter((e) => (e.season ?? 1) > 0)
-    .sort((a, b) => (a.season ?? 1) - (b.season ?? 1) || a.number - b.number);
+    .filter(isCounted)
+    .sort((a, b) => compareEpisodes(a, b));
   const last = ordered.map((e) => Boolean(e.downloaded || e.watched || e.airDate)).lastIndexOf(true);
   return new Set(last < 0 && !/upcoming/i.test(releaseStatus) ? [] : ordered.slice(last + 1));
 }
@@ -63,8 +64,9 @@ export function groupForDisplay({ episodes, joined }: Pick<MediaItem, 'episodes'
   if (!episodes || episodes.length === 0) return [];
   const ordered = [...episodes].sort((a, b) => compareEpisodes(a, b, joined));
   return groupEpisodesBySeason(ordered, undefined, (season, ep) => {
+    if (ep.place !== undefined) return 1;
     const target = ep.displaySeason ?? season;
-    return joined ? shownSeason({ joined }, target) : target;
+    return joined ? shownSeason({ joined }, target, ep.displaySeason === undefined ? ep.number : undefined) : target;
   });
 }
 

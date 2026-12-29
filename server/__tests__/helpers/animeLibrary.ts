@@ -1,5 +1,5 @@
 import { AnimeCards } from '../../services/animeCards.js';
-import { AnimeLibrary } from '../../services/animeLibrary.js';
+import { AnimeLibrary, type AnimeLibraryDeps } from '../../services/animeLibrary.js';
 import { type RawAnimeList, readAnimeList } from '../../services/animeList.js';
 import { AnimeSeries } from '../../services/animeSeries.js';
 import type { ListEntry } from '../../services/anilistLibraryMatch.js';
@@ -17,7 +17,7 @@ export const HALVES: RawAnimeList = {
   'anilist:2': { 'tvdb_show:5:s1': { '1-3': '4-6' }, 'tmdb_show:50:s2': { '1-3': '1-3' } },
 };
 
-export function create(raw: RawAnimeList, known: AnimeFacts[], entries: Partial<ListEntry>[] = [], uses = 'anilist') {
+export function create(raw: RawAnimeList, known: AnimeFacts[], entries: Partial<ListEntry>[] = [], uses = 'anilist', more: Partial<AnimeLibraryDeps> = {}) {
   const list = readAnimeList(raw);
   const all = Object.entries(list).map(([id, { places }]) => ({ id: Number(id), places }));
   const factsStore = { get: (id: number) => known.find((f) => f.id === id), refresh: async () => {} };
@@ -36,5 +36,5 @@ export function create(raw: RawAnimeList, known: AnimeFacts[], entries: Partial<
   const history = { createEntryFinder: () => (id: number) => entries.find((e) => e.id === id) as ListEntry | undefined };
   const source = uses as 'anilist' | 'tmdb';
   const getSources = () => ({ animeSeries: source, animeMovies: source });
-  return new AnimeLibrary({ ids, links, facts: factsStore, cards, history, getSources });
+  return new AnimeLibrary({ ids, links, facts: factsStore, cards, history, recommendations: { list: async () => [] }, getSources, ...more });
 }

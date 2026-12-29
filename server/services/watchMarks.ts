@@ -1,5 +1,7 @@
 import type { UserProfileStore } from '../store/userProfileStore.js';
+import { cardKeyOf, readCardKey } from './anilistCards.js';
 import { AniListHistory, toTitle } from './anilistHistory.js';
+import { partOf } from './anilistLibraryMatch.js';
 import { findSavedPart, SavedPart } from './anilistParts.js';
 import type { JellyfinClient, JellyfinItemDto } from './jellyfinClient.js';
 import type { Rewatches } from './rewatches.js';
@@ -19,6 +21,12 @@ export interface MarkChoice {
   watched: boolean;
   season?: number;
   episodes?: { season: number; number: number }[];
+}
+
+interface SeenPlace {
+  seasonKey: string;
+  part: SavedPart;
+  number: number;
 }
 
 interface WatchMarksDeps {
@@ -42,7 +50,8 @@ export async function saveSeen(
   const episode = episodeNumber - part.startsAt + 1;
   const again = await rewatches.saveEpisode(userId, seasonKey, mediaId, episode);
   if (again) return again;
-  const result = await saves.save(userId, mediaId, { episode, isMovie });
+  const card = readCardKey(seasonKey) ?? undefined;
+  const result = await saves.save(userId, mediaId, { episode, isMovie, card });
   return result.isKept ? { ...result, title: title ?? localTitle } : result;
 }
 
@@ -122,6 +131,36 @@ export class WatchMarks {
     return { aniList: await Promise.race([saved, isSlow]) };
   }
 
+  /** Where each episode is on AniList. */
+  private createPlaceFinder(
+    userId: string,
+    title: JellyfinItemDto,
+    all: JellyfinItemDto[]
+  ): (item: JellyfinItemDto) => SeenPlace | null {
+    const { profiles, history } = this.deps;
+    const matches = profiles.getAniListMatches(userId);
+    const cards = history.findCards(userId, title, all);
+    if (cards) {
+      const episodes = new Map(cards.title.episodes.map((ep) => [ep.itemId, ep]));
+      return ({ Id }) => {
+        const episode = episodes.get(Id);
+        const own = episode && partOf(cards.match.parts, episode);
+        if (!own?.card) return null;
+        const seasonKey = cardKeyOf(own.card);
+        const part = findSavedPart(matches, seasonKey, undefined, 1)!;
+        return { seasonKey, part, number: episode!.lastNumber - own.startsAt + 1 };
+      };
+    }
+    const { key, id, isMovie } = toTitle(title, all);
+    return (item) => {
+      const season = isMovie ? 1 : seasonOf(item);
+      const number = isMovie ? 1 : lastNumberOf(item);
+      const seasonKey = `${key}:${season}`;
+      const part = findSavedPart(matches, seasonKey, `${id}:${season}`, number);
+      return part ? { seasonKey, part, number } : null;
+    };
+  }
+
   /** The last episode of every entry says how far it is. True when some of it has to wait. */
   private async saveOnAniList(
     { userId }: User,
@@ -131,17 +170,14 @@ export class WatchMarks {
   ): Promise<boolean> {
     const { anilistConnected, anilistToken, anilistAutoSync } = this.deps.profiles.getPrefs(userId);
     if (!anilistConnected || !anilistToken || !anilistAutoSync) return false;
-    const { key, id, isMovie } = toTitle(title, all);
-    const matches = this.deps.profiles.getAniListMatches(userId);
-    const last = new Map<number, { seasonKey: string; part: SavedPart; number: number }>();
+    const isMovie = title.Type === 'Movie';
+    const findPlace = this.createPlaceFinder(userId, title, all);
+    const last = new Map<number, SeenPlace>();
     for (const item of seen) {
-      const season = isMovie ? 1 : seasonOf(item);
-      const number = isMovie ? 1 : lastNumberOf(item);
-      const seasonKey = `${key}:${season}`;
-      const part = findSavedPart(matches, seasonKey, `${id}:${season}`, number);
-      const mediaId = part?.match.mediaId;
-      if (!part || !mediaId || number < 1) continue;
-      if (number > (last.get(mediaId)?.number ?? 0)) last.set(mediaId, { seasonKey, part, number });
+      const place = findPlace(item);
+      const mediaId = place?.part.match.mediaId;
+      if (!place || !mediaId || place.number < 1) continue;
+      if (place.number > (last.get(mediaId)?.number ?? 0)) last.set(mediaId, place);
     }
     let isKept = false;
     for (const [mediaId, { seasonKey, part, number }] of last) {

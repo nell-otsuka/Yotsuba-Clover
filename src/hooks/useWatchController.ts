@@ -2,7 +2,7 @@ import { useCallback, useEffect } from 'react';
 import type { ProgressReport } from '../api/playbackApi';
 import { DEFAULT_WATCH_THRESHOLDS } from '../types';
 import type { MediaItem, UserAccount, WatchThresholds } from '../types';
-import { buildAniListQuery } from '../utils/anilist';
+import { buildAniListQuery, isOnAniList } from '../utils/anilist';
 import type { WatchProgressUpdate } from '../utils/watchProgress';
 import { useAniListSync } from './useAniListSync';
 import { useEscapeKey } from './useEscapeKey';
@@ -31,6 +31,7 @@ export interface WatchControllerInput {
   watchThresholds?: WatchThresholds;
   subtitlesVersion?: number;
   startInMpv: boolean;
+  sequel?: { title: string; onOpen: () => void };
   onEpisodeChange?: (seasonNumber: number, episodeNumber: number) => void;
   onWatchProgress: (item: MediaItem, update: WatchProgressUpdate) => void;
   onSaveProgress: (item: MediaItem, report: ProgressReport) => Promise<void>;
@@ -102,7 +103,7 @@ function useWatchAniListBridge(
     enabled:
       item.category === 'anime' &&
       currentUser.anilistConnected &&
-      (isAnimeMovie || Boolean(epState.currentEpisode && !epState.currentEpisode.unnumbered)),
+      (isAnimeMovie || isOnAniList(item, epState.currentEpisode)),
     query: buildAniListQuery(item, epState.seasonGroups, epState.playingSeason, epState.currentEpisode?.number ?? 1),
     autoSync: currentUser.anilistAutoSync,
     thresholdPct,
@@ -140,7 +141,7 @@ export function useWatchController(input: WatchControllerInput) {
 
   const { watchedPct, ...skipState } = useWatchSkipAndProgress({
     item, session, epState, stream, player, currentTime, watchThresholds,
-    inWatchParty: party.inWatchParty, touch: controls.touch, currentPosition,
+    sequel: input.sequel, inWatchParty: party.inWatchParty, touch: controls.touch, currentPosition,
     sendSyncAction: sync.sendAction, onSelectEpisode: watchActions.selectEpisode,
     onWatchProgress: input.onWatchProgress, onSaveProgress: input.onSaveProgress, onNotify: input.onNotify,
   });

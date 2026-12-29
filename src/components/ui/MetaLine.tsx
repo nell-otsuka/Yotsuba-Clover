@@ -16,7 +16,7 @@ export function MetaLine({ children, className = '', tight = false }: MetaLinePr
       {Children.toArray(children)
         .filter((part) => part !== '')
         .map((part, index) => (
-          <span key={index} className="inline-flex items-center whitespace-nowrap">
+          <span key={index} className="inline-flex items-center whitespace-nowrap empty:hidden">
             {part}
           </span>
         ))}

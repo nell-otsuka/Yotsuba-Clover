@@ -1,3 +1,4 @@
+import { readCardKey } from './anilistCards.js';
 import type { AniListClient } from './anilistClient.js';
 import { listParts, offsetOf } from './anilistEntryOps.js';
 import type { AniListEntryDeps } from './anilistEntryOps.js';
@@ -102,11 +103,11 @@ async function readMatchFromCopy(
     return {
       media: {
         id: match.mediaId!,
-        format: match.format ?? null,
+        format: match.format ?? entry?.format ?? null,
         episodes: entry?.episodes ?? null,
-        year: match.year ?? null,
-        title: { english: match.title },
-        cover: match.cover ?? null,
+        year: match.year ?? entry?.year ?? null,
+        title: { english: match.title ?? entry?.title ?? query.title },
+        cover: match.cover ?? entry?.cover ?? null,
       },
       entry: entry ? { status: entry.status, progress: entry.progress } : null,
     };
@@ -159,8 +160,8 @@ async function followSequelChain(
 ) {
   let { media, entry, startsAt, key, state } = initial;
   const isSaved = state === 'auto' || state === 'confirmed';
-  const isSpecial = isSpecialsKey(query.key);
-  for (let i = 0; isSaved && !query.isMovie && !isSpecial && i < MAX_PARTS; i += 1) {
+  const isAlone = query.isMovie || isSpecialsKey(query.key) || Boolean(readCardKey(query.key));
+  for (let i = 0; isSaved && !isAlone && i < MAX_PARTS; i += 1) {
     if (!media.episodes || query.episode < startsAt + media.episodes) break;
     startsAt += media.episodes;
     key = partKey(query.key, startsAt);

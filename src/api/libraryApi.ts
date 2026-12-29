@@ -60,6 +60,12 @@ export interface TmdbDetailResponse {
   incomplete?: true;
 }
 
+/** One AniList entry, with what is installed of it. */
+export type AnimeCardResponse = Omit<
+  MediaItem,
+  'id' | 'libraryStatus' | 'inWatchlist' | 'isDetailLoaded' | 'jellyfinId'
+> & { entryId: number; episodes: EpisodeItem[] };
+
 export type ArtworkType = 'Primary' | 'Backdrop';
 
 export interface RemoteArtworkOption {
@@ -88,18 +94,24 @@ export const libraryApi = {
   getItemDetail: (jellyfinId: string) =>
     apiFetch<ItemDetailResponse>(`/api/library/${encodeURIComponent(jellyfinId)}/detail`),
 
+  getAnimeCard: (entryId: number, jellyfinId?: string) =>
+    apiFetch<AnimeCardResponse>(
+      `/api/library/anime/${entryId}${jellyfinId ? `?${new URLSearchParams({ jellyfinId })}` : ''}`
+    ),
+
   /** Starts over with the given seasons, or with everything. */
-  startRewatch: (jellyfinId: string, seasons?: number[]) =>
+  startRewatch: (jellyfinId: string, choice: { seasons?: number[]; entryId?: number }) =>
     apiFetch<{ saved: SavedWatchState }>(`/api/library/${encodeURIComponent(jellyfinId)}/rewatch`, {
       method: 'PUT',
-      body: JSON.stringify({ seasons }),
+      body: JSON.stringify(choice),
     }),
 
   /** Brings back what was seen before. */
-  stopRewatch: (jellyfinId: string) =>
-    apiFetch<{ saved: SavedWatchState }>(`/api/library/${encodeURIComponent(jellyfinId)}/rewatch`, {
-      method: 'DELETE',
-    }),
+  stopRewatch: (jellyfinId: string, entryId?: number) =>
+    apiFetch<{ saved: SavedWatchState }>(
+      `/api/library/${encodeURIComponent(jellyfinId)}/rewatch${entryId ? `?entryId=${entryId}` : ''}`,
+      { method: 'DELETE' }
+    ),
 
   setWatched: (jellyfinId: string, choice: MarkChoice) =>
     apiFetch<{ saved: SavedWatchState; aniList?: 'kept' | 'failed' }>(
@@ -107,7 +119,7 @@ export const libraryApi = {
       { method: 'PUT', body: JSON.stringify(choice) }
     ),
 
-  /** Until it is played again. */
+  /** Until it is played again. A card goes by its own id. */
   leaveContinueWatching: (jellyfinId: string) =>
     apiFetch<{ ok: boolean }>(`/api/library/${encodeURIComponent(jellyfinId)}/continue`, {
       method: 'DELETE',
@@ -121,6 +133,9 @@ export const libraryApi = {
 
   getRelated: (mediaType: 'movie' | 'tv', tmdbId: number) =>
     apiFetch<{ titles: RelatedTitle[] }>(`/api/library/related/${mediaType}/${tmdbId}`),
+
+  getRecommended: (entryId: number) =>
+    apiFetch<{ titles: RelatedTitle[] }>(`/api/anime/${entryId}/recommended`),
 
   getRemoteImages: (jellyfinId: string, type: ArtworkType) =>
     apiFetch<{ images: RemoteArtworkOption[]; providers: string[] }>(
@@ -149,6 +164,7 @@ export const libraryApi = {
     payload:
       | {
           tmdbId: number;
+          entryId?: number;
           mediaType: 'movie' | 'tv';
           jellyfinId?: string;
           type: ArtworkType;
@@ -157,6 +173,7 @@ export const libraryApi = {
         }
       | {
           tmdbId: number;
+          entryId?: number;
           mediaType: 'movie' | 'tv';
           jellyfinId?: string;
           type: ArtworkType;
@@ -174,9 +191,9 @@ export const libraryApi = {
       body: JSON.stringify({ ...item, genres: item.tmdbGenres ?? item.genres }),
     }),
 
-  removeFromCatalog: (id: string, mediaType: 'movie' | 'tv') =>
+  removeFromCatalog: (id: string, mediaType: 'movie' | 'tv', tmdbId: number) =>
     apiFetch<{ ok: boolean }>(
-      `/api/library/catalog/${encodeURIComponent(id)}?mediaType=${mediaType}`,
+      `/api/library/catalog/${encodeURIComponent(id)}?mediaType=${mediaType}&tmdbId=${tmdbId}`,
       { method: 'DELETE' }
     ),
 };

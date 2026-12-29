@@ -1,7 +1,7 @@
 import type { Download, MediaItem } from '../types';
+import { findByAddress } from './cards';
 import { attachDownloads, isRunning, isSameTitle } from './downloads';
 import type { Features } from './features';
-import { mediaTypeOf } from './format';
 import type { AppRoute, SettingsSectionId } from './routeParser';
 
 const ADMIN_SECTIONS = new Set<SettingsSectionId>(['users', 'services', 'library', 'downloads']);
@@ -42,19 +42,11 @@ export function canAccessRoute(
   return !isAdminOnlyRoute(route);
 }
 
-export function parseTmdbItemId(
-  itemId: string
-): { mediaType: 'movie' | 'tv'; tmdbId: number } | null {
-  const match = /^tmdb-(movie|tv)-(\d+)$/.exec(itemId);
-  if (!match) return null;
-  const tmdbId = Number.parseInt(match[2], 10);
-  if (!Number.isSafeInteger(tmdbId) || tmdbId <= 0) return null;
-  return { mediaType: match[1] as 'movie' | 'tv', tmdbId };
-}
-
 interface ResolveItemParams {
   routeKind: string;
   routeItemId: string | null;
+  /** Which episode the address names. */
+  place?: { season?: number | 'all'; episode?: number };
   items: MediaItem[];
   allVisibleItems: MediaItem[];
   downloads: Download[];
@@ -62,39 +54,14 @@ interface ResolveItemParams {
   pinnedTitle: { routeItemId: string; item: MediaItem } | null;
 }
 
-function makeRouteItemMatcher(routeItemId: string): (item: MediaItem) => boolean {
-  const tmdb = parseTmdbItemId(routeItemId);
-  return (item) =>
-    item.id === routeItemId ||
-    Boolean(
-      tmdb &&
-        item.tmdbId === tmdb.tmdbId &&
-        mediaTypeOf(item.format) === tmdb.mediaType
-    );
-}
-
-function findLibraryMatch(
-  items: MediaItem[],
-  routeItemId: string,
-  matches: (item: MediaItem) => boolean,
-  openedExternalItem: MediaItem | null
-): MediaItem | undefined {
-  return (
-    items.find(matches) ||
-    (openedExternalItem?.id === routeItemId
-      ? items.find((i) => isSameTitle(i, openedExternalItem))
-      : undefined)
-  );
-}
-
 function findExternalMatch(
-  openedExternalItem: MediaItem | null,
-  matches: (item: MediaItem) => boolean,
+  { openedExternalItem, place }: ResolveItemParams,
+  routeItemId: string,
   fromVisible: MediaItem | undefined
 ): MediaItem | null {
   if (!openedExternalItem) return null;
   const isMatch =
-    matches(openedExternalItem) ||
+    Boolean(findByAddress([openedExternalItem], routeItemId, place)) ||
     Boolean(fromVisible && isSameTitle(openedExternalItem, fromVisible));
   return isMatch ? openedExternalItem : null;
 }
@@ -119,14 +86,17 @@ function resolvePinnedSwap(params: ResolveItemParams, routeItemId: string): Medi
 }
 
 export function resolveRouteItem(params: ResolveItemParams): MediaItem | null {
-  const { routeItemId, items, allVisibleItems, downloads, openedExternalItem } = params;
+  const { routeItemId, items, allVisibleItems, downloads, openedExternalItem, place } = params;
   if (!routeItemId) return null;
-  const matches = makeRouteItemMatcher(routeItemId);
-  const fromLibrary = findLibraryMatch(items, routeItemId, matches, openedExternalItem);
+  const fromLibrary =
+    findByAddress(items, routeItemId, place) ||
+    (openedExternalItem?.id === routeItemId
+      ? items.find((i) => isSameTitle(i, openedExternalItem))
+      : undefined);
   if (fromLibrary) return fromLibrary;
 
-  const fromVisible = allVisibleItems.find(matches);
-  const externalMatch = findExternalMatch(openedExternalItem, matches, fromVisible);
+  const fromVisible = findByAddress(allVisibleItems, routeItemId, place);
+  const externalMatch = findExternalMatch(params, routeItemId, fromVisible);
   if (externalMatch && (!fromVisible || fromVisible.id.startsWith('download-'))) {
     return attachDownloads([externalMatch], downloads)[0];
   }

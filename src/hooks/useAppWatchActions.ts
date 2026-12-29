@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ExternalRoomRequest, MediaItem, SavedRoom, WatchParty } from '../types';
+import { findByAddress } from '../utils/cards';
 import { isInCollection } from '../utils/collections';
 import { isMovieFormat } from '../utils/format';
 import { MAX_SAVED_ROOMS } from '../utils/savedRooms';
@@ -26,7 +27,7 @@ function buildPartyActions({ data, nav, external, router, notify, setWatchInMpv 
 
   /** Opens what a room plays. False when it is not in the library. */
   const openParty = ({ playing }: WatchParty): boolean => {
-    const item = playing && data.items.find((i) => i.id === playing.itemId);
+    const item = playing && findByAddress(data.items, playing.itemId, playing);
     if (!playing || !item) return false;
     nav.primeItemDetail(item);
     if (route.kind !== 'watch') {

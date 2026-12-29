@@ -96,6 +96,8 @@ export interface TmdbDetailDto {
 
 export interface DiscoverMediaDto {
   id: string;
+  /** Set when the library has a card for each AniList entry. */
+  entryId?: number;
   /** Set for a card that is an entry of AniList. */
   anilist?: {
     id: number;

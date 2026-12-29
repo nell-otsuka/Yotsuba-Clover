@@ -20,6 +20,8 @@ export interface WatchInitialProps {
   episode?: number;
   watchThresholds?: WatchThresholds;
   subtitlesVersion?: number;
+  /** What comes after the last episode. */
+  sequel?: { title: string; onOpen: () => void };
 }
 
 export interface WatchExternalPlayerProps {
@@ -71,6 +73,7 @@ export function WatchView({
     episode: initial?.episode,
     watchThresholds: initial?.watchThresholds,
     subtitlesVersion: initial?.subtitlesVersion,
+    sequel: initial?.sequel,
     startInMpv: externalPlayer.startInMpv,
     onEpisodeChange: actions.onEpisodeChange,
     onWatchProgress: actions.onWatchProgress,

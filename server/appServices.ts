@@ -11,6 +11,7 @@ import { AnimeLibrary } from './services/animeLibrary.js';
 import { AnimeFollower } from './services/animeFollower.js';
 import { AnimeIds } from './services/animeIds.js';
 import { AnimeLinks } from './services/animeLinks.js';
+import { AnimeRecommendations } from './services/animeRecommendations.js';
 import { AnimeSeries } from './services/animeSeries.js';
 import { AnimeFactsStore } from './store/animeFactsStore.js';
 import { ArrClient } from './services/arrClient.js';
@@ -198,7 +199,7 @@ function createStoresAndTracking(config: ServerConfig, clients: CoreClients) {
   const subtitles = createSubtitleStores(config, clients);
   const profiles = new UserProfileStore(config.dataDir, config);
   const anilistHistoryStore = new AniListHistoryStore(config.dataDir);
-  const anilistHistory = new AniListHistory({
+  const anilistHistory: AniListHistory = new AniListHistory({
     anilist: clients.anilist,
     jellyfin: clients.jellyfin,
     profiles,
@@ -206,11 +207,14 @@ function createStoresAndTracking(config: ServerConfig, clients: CoreClients) {
     getLibraryUses: clients.getLibraryUses,
     getKnownEpisodes: (tmdbId) => titleFacts.getEpisodes(tmdbId),
     getListedIds: (key) => animeIds.listEntries(key),
+    placeCards: (item, episodes) => animeLibrary.place(item, episodes),
   });
   const missing = new MissingEpisodes(titleFacts, anilistHistory);
-  const animeLibrary = new AnimeLibrary({
+  const animeLibrary: AnimeLibrary = new AnimeLibrary({
     ids: animeIds, links: anime.animeLinks, facts: anime.animeFacts, cards: anime.animeCards,
-    history: anilistHistory, getSources: () => clients.serverSettings.get(),
+    history: anilistHistory, recommendations: new AnimeRecommendations(), getSources: () => clients.serverSettings.get(),
+    getLeftTitles: (userId) => profiles.getLeftTitles(userId),
+    getArtwork: (entryId) => artwork.getUrls('anime', entryId),
   });
   const rewatchStore = new RewatchStore(config.dataDir);
   const rewatches = new Rewatches({
@@ -303,7 +307,9 @@ export function createAppServices(config: ServerConfig) {
   );
   const overview = new DownloadOverviewReader(downloads, clients.titles);
   const libraries = new LibraryManager(clients.jellyfin, clients.serverSettings);
-  const animeDiscover = new AnimeDiscover(stores.animeIds, stores.animeLinks);
+  const animeDiscover = new AnimeDiscover(stores.animeIds, stores.animeLinks, (format) =>
+    stores.animeLibrary.usesAniList(format)
+  );
   const anilistSignIn = new AniListSignIn({
     getClient: () => config,
     getChoice: () => clients.serverSettings.get(),

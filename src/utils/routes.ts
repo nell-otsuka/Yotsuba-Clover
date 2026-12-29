@@ -3,7 +3,8 @@ import type { Features } from './features';
 import type { AppRoute } from './routeParser';
 import { DEFAULT_COLLECTION_QUERY, DEFAULT_DISCOVER_QUERY } from './routeQuery';
 
-export { canAccessRoute, parseTmdbItemId, resolveRouteItem } from './routeAccess';
+export { parseCardId, parseTmdbItemId } from './cards';
+export { canAccessRoute, resolveRouteItem } from './routeAccess';
 export { DEFAULT_ROUTE, formatRoute, parseRoute } from './routeParser';
 export type { AppRoute, ParsedRoute, SettingsSectionId } from './routeParser';
 export { DEFAULT_COLLECTION_QUERY, DEFAULT_DISCOVER_QUERY } from './routeQuery';

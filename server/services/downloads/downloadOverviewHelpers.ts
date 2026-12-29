@@ -22,6 +22,8 @@ export interface DownloadView {
   /** Downloads that Sonarr or Radarr started by themselves can only be cancelled or replaced. */
   startedBy: 'app' | ArrSource;
   tmdbId: number;
+  /** The AniList entry it was started for. */
+  entryId?: number;
   format: MediaFormat;
   title: string;
   poster: string;
@@ -142,6 +144,7 @@ export function buildOwnDownloadView(record: DownloadRecord, manager: DownloadMa
     id: record.id,
     startedBy: 'app',
     tmdbId: record.target.tmdbId,
+    entryId: record.target.entryId,
     format: record.target.format as MediaFormat,
     title: record.target.title,
     poster: record.target.poster ?? '',

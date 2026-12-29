@@ -5,12 +5,14 @@ import type { MarkChoice } from '../api/libraryApi';
 import { libraryApi } from '../api/libraryApi';
 import type { ProgressReport } from '../api/playbackApi';
 import { playbackApi } from '../api/playbackApi';
-import type { MediaItem, WatchThresholds } from '../types';
+import type { MediaItem, SavedWatchState, WatchThresholds } from '../types';
+import { isMovieFormat } from '../utils/format';
 import type { WatchProgressUpdate } from '../utils/watchProgress';
 import {
   applyMark,
   applySavedWatchState,
   applyWatchProgress,
+  listMarked,
   pickWatchFields,
 } from '../utils/watchProgress';
 import type { WatchSaveGuard } from '../utils/watchSaveGuard';
@@ -25,6 +27,34 @@ interface LibraryWatchOpsOptions {
   watchThresholds: WatchThresholds;
   patchItem: (item: MediaItem, patch: Partial<MediaItem>) => void;
   notify: NotifyFn;
+}
+
+/** Playing one file can change more than one card of its series. */
+function patchSaved(
+  item: MediaItem,
+  saved: SavedWatchState,
+  { itemsRef, patchItem }: LibraryWatchOpsOptions,
+  own: Partial<MediaItem> = {}
+) {
+  const changed = itemsRef.current.filter(
+    (m) => m.id === saved.id || saved.cards?.some((card) => card.id === m.id)
+  );
+  for (const title of changed.length > 0 ? changed : [item]) {
+    patchItem(title, { ...applySavedWatchState(title, saved), ...(title.id === item.id ? own : {}) });
+  }
+}
+
+/** The rest of the series is on other cards, so a card names its episodes. */
+async function namesEpisodes(item: MediaItem, choice: MarkChoice): Promise<MarkChoice> {
+  if (!(item.entryId || item.isRest) || isMovieFormat(item.format) || choice.episodes) return choice;
+  const load = async () =>
+    item.entryId
+      ? (await libraryApi.getAnimeCard(item.entryId, item.jellyfinId)).episodes
+      : (await libraryApi.getItemDetail(item.jellyfinId!)).episodes;
+  return {
+    watched: choice.watched,
+    episodes: listMarked(item.episodes ?? (await load()), choice.season),
+  };
 }
 
 async function performSaveWatchProgress(
@@ -43,8 +73,7 @@ async function performSaveWatchProgress(
   try {
     const { saved } = await playbackApi.reportProgress(report);
     if (saved && opts.sessionSeqRef.current === sessionSeq && isLatestSave()) {
-      const current = opts.itemsRef.current.find((m) => m.id === saved.id) || item;
-      opts.patchItem(current, applySavedWatchState(current, saved));
+      patchSaved(item, saved, opts);
     }
   } finally {
     guard.saveEnded(item.id);
@@ -64,14 +93,13 @@ async function performMarkWatched(
   guard.saveStarted(item.id);
   opts.patchItem(before, applyMark(before, choice));
   try {
-    const { saved, aniList } = await libraryApi.setWatched(item.jellyfinId!, choice);
+    const { saved, aniList } = await libraryApi.setWatched(
+      item.jellyfinId!,
+      await namesEpisodes(before, choice)
+    );
     if (opts.sessionSeqRef.current !== sessionSeq) return;
     if (isLatestSave()) {
-      const current = opts.itemsRef.current.find((m) => m.id === saved.id) || item;
-      opts.patchItem(current, {
-        ...applySavedWatchState(current, saved),
-        ...(choice.watched ? { shelved: undefined } : {}),
-      });
+      patchSaved(item, saved, opts, choice.watched ? { shelved: undefined } : {});
     }
     if (aniList === 'failed') {
       opts.notify('Could Not Update AniList', 'It is marked as watched here', 'warning');
@@ -103,13 +131,12 @@ async function performChangeRewatch(
   guard.saveStarted(item.id);
   try {
     const { saved } = await (seasons
-      ? libraryApi.startRewatch(item.jellyfinId!, seasons)
-      : libraryApi.stopRewatch(item.jellyfinId!));
+      ? libraryApi.startRewatch(item.jellyfinId!, item.entryId ? { entryId: item.entryId } : { seasons })
+      : libraryApi.stopRewatch(item.jellyfinId!, item.entryId));
     if (opts.sessionSeqRef.current !== sessionSeq) return null;
-    const current = opts.itemsRef.current.find((m) => m.id === saved.id) || item;
-    const patch = { ...applySavedWatchState(current, saved), shelved: undefined };
-    opts.patchItem(current, patch);
-    return { ...current, ...patch };
+    const current = opts.itemsRef.current.find((m) => m.id === item.id) || item;
+    patchSaved(current, saved, opts, { shelved: undefined });
+    return { ...current, ...applySavedWatchState(current, saved), shelved: undefined };
   } catch (err) {
     if (opts.sessionSeqRef.current !== sessionSeq) return null;
     opts.notify(
@@ -150,7 +177,7 @@ export function useLibraryWatchOps(opts: LibraryWatchOpsOptions) {
       const sessionSeq = sessionSeqRef.current;
       patchItem(item, { shelved: true });
       try {
-        await libraryApi.leaveContinueWatching(item.jellyfinId!);
+        await libraryApi.leaveContinueWatching(item.entryId ? item.id : item.jellyfinId!);
       } catch (err) {
         if (sessionSeqRef.current !== sessionSeq) return;
         patchItem(item, { shelved: undefined });

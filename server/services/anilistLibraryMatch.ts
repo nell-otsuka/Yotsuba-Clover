@@ -69,6 +69,10 @@ export interface MatchedPart {
   mediaId: number | null;
   /** Missing when the entry is not on the list. */
   entry?: ListEntry;
+  /** The entry whose card has these episodes, with the first and the last of them. */
+  card?: number;
+  from?: number;
+  to?: number;
 }
 
 export interface TitleMatch {
@@ -358,7 +362,10 @@ export function matchTitle(
 /** The part of the title that an episode belongs to. */
 export function partOf(parts: MatchedPart[], episode: LibraryEpisode): MatchedPart | undefined {
   return parts
-    .filter((part) => part.season === episode.season && part.startsAt <= episode.number)
+    .filter(
+      ({ season, startsAt, from = startsAt, to = Infinity }) =>
+        season === episode.season && from <= episode.number && episode.number <= to
+    )
     .at(-1);
 }
 

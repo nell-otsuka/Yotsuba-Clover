@@ -6,8 +6,10 @@ import {
   formatSpeed,
   SHORT_LABELS,
 } from './downloadFormatters';
-import { isMovieFormat, shownSeason } from './format';
+import { findOwners, isSameTitle } from './cards';
+import { shownSeason } from './format';
 
+export { isSameTitle } from './cards';
 export {
   describeEpisodes,
   describePart,
@@ -34,21 +36,10 @@ const RUNNING_STEPS: Download['step'][] = [
 /** Jellyfin needs a moment before it knows a new file. */
 const SCAN_MS = 10 * 60_000;
 
-interface TitleRef {
-  tmdbId: number;
-  format: MediaItem['format'];
-}
-
 export interface DownloadSummary {
   label: string;
   needsAttention: boolean;
   progressPct?: number;
-}
-
-export function isSameTitle(a: TitleRef, b: TitleRef): boolean {
-  return (
-    a.tmdbId > 0 && a.tmdbId === b.tmdbId && isMovieFormat(a.format) === isMovieFormat(b.format)
-  );
 }
 
 export function isRunning(download: Download): boolean {
@@ -101,10 +92,13 @@ export function isReplacingRelease(
 
 export function attachDownloads(items: MediaItem[], downloads: Download[]): MediaItem[] {
   if (downloads.length === 0) return items;
-  return items.map((item) => {
-    const own = downloads.filter((d) => isSameTitle(d, item));
-    return own.length > 0 ? { ...item, downloads: own } : item;
-  });
+  const own = new Map<MediaItem, Download[]>();
+  for (const download of downloads) {
+    for (const item of findOwners(items, download)) {
+      own.set(item, [...(own.get(item) ?? []), download]);
+    }
+  }
+  return items.map((item) => (own.has(item) ? { ...item, downloads: own.get(item) } : item));
 }
 
 /** Series with a season that just started and that nobody is downloading yet. */
@@ -132,10 +126,13 @@ export function listSeasonDownloads(
 /** Whether a download belongs to a season as it is shown. */
 export function isInShownSeason(
   item: MediaItem,
-  { season, alsoSeasons = [] }: Download,
+  { season, alsoSeasons = [], episodes }: Download,
   shown: number
 ): boolean {
-  return season !== null && [season, ...alsoSeasons].some((s) => shownSeason(item, s) === shown);
+  return (
+    season !== null &&
+    [season, ...alsoSeasons].some((s) => shownSeason(item, s, episodes[0]?.number) === shown)
+  );
 }
 
 /** A download whose episodes are not known yet may hold any of them. */
@@ -178,9 +175,11 @@ export function summarizeDownloads(downloads: Download[] | undefined): DownloadS
 }
 
 /** For titles that only a download knows. The rest is filled in when the title opens. */
-export function itemFromDownload({ tmdbId, format, title, poster }: Download): MediaItem {
+export function itemFromDownload(download: Download): MediaItem {
+  const { tmdbId, entryId, format, title, poster } = download;
   return {
-    id: `download-${format}-${tmdbId}`,
+    id: entryId ? `al-${entryId}` : `download-${format}-${tmdbId}`,
+    ...(entryId ? { entryId } : {}),
     tmdbId,
     format,
     title,
@@ -222,7 +221,7 @@ export function listRecentAdditions(
   now = Date.now()
 ): RecentAddition[] {
   return imports.flatMap((entry) => {
-    const item = items.find((i) => i.libraryStatus === 'ready' && isSameTitle(i, entry));
+    const item = findOwners(items.filter((i) => i.libraryStatus === 'ready'), entry)[0] as MediaItem | undefined;
     return item || now - Date.parse(entry.addedAt) < SCAN_MS ? [{ ...entry, item }] : [];
   });
 }

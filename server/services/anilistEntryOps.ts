@@ -1,3 +1,4 @@
+import { matchOfCard, readCardKey } from './anilistCards.js';
 import type { AniListClient } from './anilistClient.js';
 import type { AniListHistory } from './anilistHistory.js';
 import { isSpecialsKey, listSavedParts, findSavedPart } from './anilistParts.js';
@@ -76,6 +77,19 @@ export function disconnectAniList(
   });
   deps.history.forgetList(userId);
   deps.rewatches.forgetEntries(userId);
+}
+
+/** Whether a title of the user has this entry, so that it can be changed. */
+export function isOwnEntry(
+  profiles: UserProfileStore,
+  userId: string,
+  mediaId: number,
+  key: unknown
+): boolean {
+  const matches = profiles.getAniListMatches(userId);
+  const card = typeof key === 'string' && readCardKey(key);
+  if (card) return matchOfCard(matches, card).mediaId === mediaId;
+  return Object.values(matches).some((match) => match.mediaId === mediaId);
 }
 
 /** The parts of the season that an entry stands for, or only the entry itself. */

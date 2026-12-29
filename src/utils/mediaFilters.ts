@@ -1,7 +1,7 @@
 import type { DiscoverSortMode, DiscoverStatusFilter, SortDirection } from '../api/arrApi';
 import type { CategoryTab, MediaItem, ScheduleEvent } from '../types';
 
-import { titleKeyOf, withStateOf } from './animeCards';
+import { cardKeyOf, titleKeyOf, withStateOf } from './animeCards';
 import { localTodayIso } from './format';
 import { matchesFilters, NO_FILTERS, parseReleaseDateInfo } from './mediaFilterMatch';
 import type { MediaFilters } from './mediaFilterMatch';
@@ -31,11 +31,14 @@ export function isInLibrary(item: MediaItem): boolean {
 
 /** Discover results, each replaced by the library's own entry when there is one. */
 export function withLibraryTitles(found: MediaItem[], library: MediaItem[]): MediaItem[] {
-  const libraryByKey = new Map(
-    library.filter((item) => item.tmdbId > 0).map((item) => [titleKeyOf(item), item])
-  );
+  const libraryByKey = new Map<string, MediaItem>();
+  for (const item of library) {
+    // The first card stands for the title where nothing says which entry is meant
+    const keys = [cardKeyOf(item), ...(item.tmdbId > 0 ? [titleKeyOf(item)] : [])];
+    for (const key of keys) if (!libraryByKey.has(key)) libraryByKey.set(key, item);
+  }
   return found.map((item) => {
-    const own = libraryByKey.get(item.anilist ? (item.anilist.titleKey ?? '') : titleKeyOf(item));
+    const own = libraryByKey.get(item.anilist ? (item.anilist.titleKey ?? '') : cardKeyOf(item));
     if (!own) return item;
     if (!item.anilist) return own;
     return isInLibrary(own) ? withStateOf(item, own) : item;

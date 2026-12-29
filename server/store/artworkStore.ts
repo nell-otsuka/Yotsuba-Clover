@@ -5,6 +5,20 @@ import { readJsonFile, writeFileAtomic, writeJsonFile } from './jsonFile.js';
 export type ArtworkMediaType = 'movie' | 'tv';
 export type ArtworkSlot = 'Primary' | 'Backdrop';
 
+/** Whose pictures these are: a title on TMDB, or the card of an AniList entry. */
+export interface ArtworkOwner {
+  kind: ArtworkMediaType | 'anime';
+  /** The id there. */
+  id: number;
+}
+
+/** A movie is one title everywhere, but the cards of a series have pictures of their own. */
+export function artworkOwnerOf(title: { format: string; tmdbId: number; entryId?: number }): ArtworkOwner {
+  if (title.format === 'anime-series' && title.entryId) return { kind: 'anime', id: title.entryId };
+  const isMovie = title.format === 'movie' || title.format === 'anime-movie';
+  return { kind: isMovie ? 'movie' : 'tv', id: title.tmdbId };
+}
+
 export interface CustomArtworkFile {
   filename: string;
   contentType: string;
@@ -14,8 +28,9 @@ export interface CustomArtworkFile {
 }
 
 export interface CustomArtworkEntry {
+  /** Its id on TMDB, or on AniList for the card of an entry. */
   tmdbId: number;
-  mediaType: ArtworkMediaType;
+  mediaType: ArtworkOwner['kind'];
   primary?: CustomArtworkFile;
   backdrop?: CustomArtworkFile;
 }
@@ -29,7 +44,7 @@ const EXT_BY_CONTENT_TYPE: Record<string, string> = {
   'image/webp': 'webp',
 };
 
-function keyOf(mediaType: ArtworkMediaType, tmdbId: number): string {
+function keyOf(mediaType: ArtworkOwner['kind'], tmdbId: number): string {
   return `${mediaType}:${tmdbId}`;
 }
 
@@ -59,7 +74,7 @@ export class ArtworkStore {
       const entry = raw as CustomArtworkEntry;
       if (
         entry &&
-        (entry.mediaType === 'movie' || entry.mediaType === 'tv') &&
+        ['movie', 'tv', 'anime'].includes(entry.mediaType) &&
         Number.isFinite(entry.tmdbId) &&
         entry.tmdbId > 0
       ) {
@@ -82,13 +97,13 @@ export class ArtworkStore {
     }
   }
 
-  get(mediaType: ArtworkMediaType, tmdbId: number): CustomArtworkEntry | null {
+  get(mediaType: ArtworkOwner['kind'], tmdbId: number): CustomArtworkEntry | null {
     if (!Number.isFinite(tmdbId) || tmdbId <= 0) return null;
     return this.entries.get(keyOf(mediaType, tmdbId)) ?? null;
   }
 
   saveBuffer(
-    mediaType: ArtworkMediaType,
+    mediaType: ArtworkOwner['kind'],
     tmdbId: number,
     slot: ArtworkSlot,
     buffer: Buffer,
@@ -138,7 +153,7 @@ export class ArtworkStore {
   }
 
   markSynced(
-    mediaType: ArtworkMediaType,
+    mediaType: ArtworkOwner['kind'],
     tmdbId: number,
     slot: ArtworkSlot,
     jellyfinId: string
@@ -163,7 +178,7 @@ export class ArtworkStore {
   }
 
   readFile(
-    mediaType: ArtworkMediaType,
+    mediaType: ArtworkOwner['kind'],
     tmdbId: number,
     slot: ArtworkSlot
   ): {
@@ -188,7 +203,7 @@ export class ArtworkStore {
   }
 
   getUrls(
-    mediaType: ArtworkMediaType,
+    mediaType: ArtworkOwner['kind'],
     tmdbId: number
   ): { poster?: string; backdrop?: string; artworkBytes: number } {
     const entry = this.get(mediaType, tmdbId);
@@ -217,7 +232,7 @@ export class ArtworkStore {
     return { poster, backdrop, artworkBytes };
   }
 
-  remove(mediaType: ArtworkMediaType, tmdbId: number): boolean {
+  remove(mediaType: ArtworkOwner['kind'], tmdbId: number): boolean {
     const k = keyOf(mediaType, tmdbId);
     const existing = this.entries.get(k);
     if (!existing) return false;

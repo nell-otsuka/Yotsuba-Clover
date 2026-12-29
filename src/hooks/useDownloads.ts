@@ -10,8 +10,9 @@ import type {
   SeasonChoice,
   DownloadStart,
 } from '../types';
-import { isRunning, isSameTitle, nameDownload } from '../utils/downloads';
+import { isRunning, nameDownload } from '../utils/downloads';
 import { usePatience } from './usePatience';
+import { findOwner } from '../utils/cards';
 import type { NotifyFn } from './useToasts';
 
 const BUSY_POLL_MS = 2000;
@@ -46,7 +47,7 @@ export function hasUnannouncedGone(
 
 /** With the running numbers of its title, when that has no seasons of its own. */
 function withJoined(download: Download, items: MediaItem[]): Download {
-  const joined = items.find((item) => item.joined && isSameTitle(item, download))?.joined;
+  const joined = findOwner(items, download)?.joined;
   return joined ? { ...download, joined } : download;
 }
 

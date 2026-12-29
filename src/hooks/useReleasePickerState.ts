@@ -40,7 +40,7 @@ export interface ReleasePickerRequestData {
 function getInitialSeason(item: MediaItem, seasons: SeasonGroup[], requested?: number | 'all'): SeasonChoice {
   if (isMovieFormat(item.format)) return null;
   const valid =
-    requested === 'all' || seasons.some((s) => s.seasonNum === requested) ? requested : undefined;
+    (requested === 'all' && !item.entryId) || seasons.some((s) => s.seasonNum === requested) ? requested : undefined;
   return valid ?? findNextSeason(seasons) ?? seasons[0]?.seasonNum ?? 1;
 }
 
@@ -92,7 +92,8 @@ function buildPickerOptions(
   isAiring: boolean
 ) {
   const seasonOptions = [
-    { value: 'all', label: 'All Seasons' },
+    // The other seasons belong to other cards
+    ...(item.entryId ? [] : [{ value: 'all', label: 'All Seasons' }]),
     ...seasons.map((s) => ({
       value: String(s.seasonNum),
       label: `${formatSeason(s.seasonNum)}${item.joined?.[s.seasonNum] ? `, ${nameSeason(item, s.seasonNum)}` : ''}${describeInstalled(s)}`,

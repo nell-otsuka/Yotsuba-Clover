@@ -57,15 +57,18 @@ function listEpisodes(card: CardParts, series: Series | undefined, known: KnownT
   const list = (own: CardEpisodeOf[], isSeen: (own: number) => boolean) =>
     listCardEpisodes(own, series?.episodes ?? [], texts, isSeen);
   const { joined } = card.fields;
-  const episodes = list(card.episodes, (own) => own <= card.progress).map((ep) =>
-    ep.season === 0 ? { ...ep, isCounted: true } : ep
-  );
+  const placeOf = (season: number, number: number) =>
+    joined[season] && (joined[season].numbers?.[number] ?? number + joined[season].from - 1);
+  const episodes = list(card.episodes, (own) => own <= card.progress).map((ep) => ({
+    ...ep, place: placeOf(ep.season, ep.number), displaySeason: undefined, afterEpisode: undefined,
+  }));
   // A recap stands between the episodes only when those are on this card
-  const specials = list(card.specials, () => false).map((ep) =>
-    ep.displaySeason !== undefined && !joined[ep.displaySeason]
-      ? { ...ep, displaySeason: undefined, afterEpisode: undefined }
-      : ep
-  );
+  const specials = list(card.specials, () => false).map((ep) => {
+    const { displaySeason, afterEpisode } = ep;
+    const place = displaySeason !== undefined && placeOf(displaySeason, afterEpisode ?? 0);
+    const isHere = typeof place === 'number' && place >= 0 && place <= joined[displaySeason!].to;
+    return isHere ? { ...ep, place: place + 0.5 } : { ...ep, displaySeason: undefined, afterEpisode: undefined };
+  });
   return [...episodes, ...specials];
 }
 

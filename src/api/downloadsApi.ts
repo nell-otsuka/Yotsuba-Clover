@@ -7,9 +7,10 @@ import type {
   ReleaseSearchState,
   SeasonChoice,
 } from '../types';
+import { isMovieFormat } from '../utils/format';
 import { apiFetch, apiRequest, NO_ANSWER } from './client';
 
-type Target = Pick<MediaItem, 'tmdbId' | 'format' | 'title' | 'poster' | 'folder'>;
+type Target = Pick<MediaItem, 'tmdbId' | 'entryId' | 'format' | 'title' | 'poster' | 'folder'>;
 
 interface SearchOptions {
   /** Asks the sites again instead of using the last answer. */
@@ -20,8 +21,9 @@ interface SearchOptions {
   onUpdate: (state: ReleaseSearchState) => void;
 }
 
-const targetOf = ({ tmdbId, format, title, poster, folder }: Target) => ({
+const targetOf = ({ tmdbId, entryId, format, title, poster, folder }: Target) => ({
   tmdbId,
+  entryId,
   format,
   title,
   poster,
@@ -32,6 +34,8 @@ const targetOf = ({ tmdbId, format, title, poster, folder }: Target) => ({
 const keptFields = (item: MediaItem) => ({
   id: item.id,
   tmdbId: item.tmdbId,
+  poster: item.entryId ? item.poster : undefined,
+  backdrop: item.entryId ? item.backdrop : undefined,
   category: item.category,
   format: item.format,
   title: item.title,
@@ -48,6 +52,17 @@ const keptFields = (item: MediaItem) => ({
   studio: item.studio,
   studios: item.studios,
 });
+
+/** What is installed of a card. Another card can have the rest of the season. */
+function listOwn({ entryId, isRest, format, episodes }: MediaItem, season?: number) {
+  if (isMovieFormat(format) || !(entryId || isRest)) return undefined;
+  const own = (episodes ?? []).filter(
+    (ep) => ep.downloaded && (season === undefined || (ep.season ?? 1) === season)
+  );
+  // Without a list the server would delete the whole series
+  if (own.length === 0) throw new Error('Its episodes could not be loaded');
+  return own.map((ep) => ({ season: ep.season ?? 1, number: ep.number }));
+}
 
 const post = <T = { ok: boolean }>(path: string, body?: object) =>
   apiFetch<T>(path, {
@@ -155,6 +170,7 @@ export const downloadsApi = {
     post<{ ok: boolean; poster?: string; backdrop?: string; artworkBytes?: number }>('/api/downloads/free', {
       ...targetOf(item),
       season,
-      keepInCatalog: season === undefined ? keptFields(item) : undefined,
+      episodes: listOwn(item, season),
+      keepInCatalog: season === undefined && !item.isRest ? keptFields(item) : undefined,
     }),
 };

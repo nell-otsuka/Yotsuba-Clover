@@ -169,7 +169,7 @@ export function useArtworkPicker({ item, onApplied, onFailed }: UseArtworkPicker
   const mediaType = mediaTypeOf(item.format);
   const canEdit = Boolean(jellyfinId) || item.tmdbId > 0;
   const options = useArtworkOptions({ canEdit, jellyfinId, mediaType, tmdbId: item.tmdbId, title: item.title, tab, query });
-  const target = { tmdbId: item.tmdbId, mediaType, jellyfinId, type: tab };
+  const target = { tmdbId: item.tmdbId, entryId: item.entryId, mediaType, jellyfinId, type: tab };
 
   const fail = (err: unknown, fallback: string) => {
     const reason = errorText(err, fallback);

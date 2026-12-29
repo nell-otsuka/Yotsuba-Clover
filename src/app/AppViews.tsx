@@ -5,6 +5,7 @@ import { CategoryHome } from '../features/home/CategoryHome';
 import { ScheduleView } from '../features/schedule/ScheduleView';
 import type { AppController } from '../hooks/useAppController';
 import type { MediaItem, UserAccount } from '../types';
+import { findSequel } from '../utils/animeCards';
 import { isInCollection, withGenresOf } from '../utils/collections';
 import { isMovieFormat } from '../utils/format';
 import type { AppRoute, CollectionQuery } from '../utils/routes';
@@ -24,6 +25,7 @@ function renderWatchRoute(
   const startInMpv =
     ctrl.watch.watchInMpv ||
     Boolean(ctrl.external.players?.mpv && currentUser.defaultPlayer === 'mpv');
+  const sequel = findSequel(item, ctrl.data.items);
   const showRelated = item.episodes || item.isDetailLoaded || isMovieFormat(item.format);
 
   return (
@@ -39,6 +41,7 @@ function renderWatchRoute(
           episode: route.episode,
           watchThresholds: ctrl.data.accounts.watchThresholds,
           subtitlesVersion: ctrl.modals.subtitlesVersion,
+          sequel: sequel && { title: sequel.title, onOpen: () => ctrl.watch.watchTitle(sequel) },
         }}
         externalPlayer={{
           hasExternalPlayers: Boolean(ctrl.external.players),

@@ -58,7 +58,7 @@ export function useAnimeCards(items: MediaItem[], actions: CardActions, notify: 
     onWatch: (card: MediaItem) => void onTitle(card, actions.onWatchItem),
     // The page has the seasons, so nobody downloads the wrong one
     onDownload: (card: MediaItem) =>
-      card.anilist?.isShared ? actions.onOpenItem(card) : void onTitle(card, actions.onDownload),
+      card.anilist?.isShared || (card.entryId && !card.tmdbId) ? actions.onOpenItem(card) : void onTitle(card, actions.onDownload),
     canToggle: (card: MediaItem) => !(card.anilist?.isShared && isInstalled(card)),
     onToggle: (card: MediaItem) => void toggle(card),
   };

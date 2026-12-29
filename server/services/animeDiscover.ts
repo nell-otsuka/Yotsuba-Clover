@@ -1,3 +1,4 @@
+import { cardIdOf } from './animeCards.js';
 import type { AnimeIds } from './animeIds.js';
 import type { AnimeLinks } from './animeLinks.js';
 import {
@@ -132,7 +133,9 @@ export class AnimeDiscover {
 
   constructor(
     private readonly animeIds: Pick<AnimeIds, 'load' | 'listEntries'>,
-    private readonly links: Pick<AnimeLinks, 'get' | 'find'>
+    private readonly links: Pick<AnimeLinks, 'get' | 'find'>,
+    /** Whether an entry is a card of its own in the library too. */
+    private readonly usesCards: (format: 'anime-series' | 'anime-movie') => boolean = () => false
   ) {}
 
   async list(page: number, options: AnimeDiscoverOptions): Promise<DiscoverPageDto> {
@@ -166,20 +169,22 @@ export class AnimeDiscover {
     return (await this.links.find(id))?.key ?? null;
   }
 
+  private describeLink(id: number, titleKey: string | undefined) {
+    const isShared = Boolean(titleKey && this.animeIds.listEntries(titleKey).length > 1);
+    return { id: `anilist-${id}`, anilist: { id, ...(titleKey ? { titleKey } : {}), isShared } };
+  }
+
   private toCard(entry: AnimeCardNode): DiscoverMediaDto {
     const { id, title, startDate, coverImage } = entry;
     const titleKey = this.links.get(id)?.key;
     const poster = coverImage?.extraLarge ?? '';
+    const isMovie = titleKey ? titleKey.startsWith('movie:') : entry.format === 'MOVIE';
+    const isCard = this.usesCards(isMovie ? 'anime-movie' : 'anime-series');
     return {
-      id: `anilist-${id}`,
-      anilist: {
-        id,
-        ...(titleKey ? { titleKey } : {}),
-        isShared: Boolean(titleKey && this.animeIds.listEntries(titleKey).length > 1),
-      },
+      ...(isCard ? { id: cardIdOf(id), entryId: id } : this.describeLink(id, titleKey)),
       tmdbId: Number(titleKey?.split(':')[1] ?? 0),
       category: 'anime',
-      format: entry.format === 'MOVIE' ? 'anime-movie' : 'anime-series',
+      format: (isCard ? isMovie : entry.format === 'MOVIE') ? 'anime-movie' : 'anime-series',
       title: nameOf(title),
       originalTitle: title.native ?? undefined,
       year: startDate.year ? String(startDate.year) : '',

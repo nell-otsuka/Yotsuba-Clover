@@ -16,6 +16,10 @@ export interface Rewatch {
   isMovie: boolean;
   /** Only these are watched again. A movie counts as season 1. */
   seasons: number[];
+  /** For the card of an entry: only these episodes, by `<season>:<episode>`, with their number in it. */
+  only?: Record<string, number>;
+  /** The key of the series a card belongs to. */
+  series?: string;
   startedAt: string;
   /** Where it stands in Continue Watching before anything was played. */
   sortedAt: string;
@@ -43,10 +47,12 @@ export interface RewatchEntry {
   isOver?: boolean;
   /** Rewatches counted on AniList before this one. */
   repeat?: number;
+  /** For the card of a movie, whose key does not say so. */
+  isMovie?: boolean;
 }
 
 export interface UserRewatches {
-  /** By `tmdb-tv-<id>`, `tmdb-movie-<id>` or `jf-<id>`. */
+  /** By `tmdb-tv-<id>`, `tmdb-movie-<id>` or `jf-<id>`, or `al-<id>` for a card. */
   running: Record<string, Rewatch>;
   /** By AniList id. */
   entries: Record<string, RewatchEntry>;

@@ -1,5 +1,6 @@
 import type { AniListHistory } from './anilistHistory.js';
 import type { AniListStatus } from './anilistProgress.js';
+import type { AnimeLibrary } from './animeLibrary.js';
 import type { AnimeDiscover } from './animeDiscover.js';
 import type { JellyfinClient } from './jellyfinClient.js';
 import type { AnimeIds } from './animeIds.js';
@@ -23,6 +24,7 @@ export interface DiscoverQueryDeps {
   anime: AnimeDiscover;
   animeIds: Pick<AnimeIds, 'load' | 'has'>;
   history?: Pick<AniListHistory, 'listIds'>;
+  library?: Pick<AnimeLibrary, 'usesAniList' | 'listShown'>;
   jellyfin?: JellyfinClient;
   catalog?: CatalogStore;
   getLibraryUses?: () => Record<string, LibraryUse>;
@@ -187,19 +189,24 @@ function buildHidden(
   };
 }
 
-type QueryDeps = Pick<DiscoverQueryDeps, 'seerr' | 'anime' | 'animeIds' | 'history'>;
+type QueryDeps = Pick<DiscoverQueryDeps, 'seerr' | 'anime' | 'animeIds' | 'history' | 'library'>;
 
 async function listAnime(
-  { anime, history }: QueryDeps,
+  { anime, history, library }: QueryDeps,
   libraryKeys: Set<string>,
   { page, q, list, ...options }: ParsedDiscoverQuery,
   userId: string
 ): Promise<DiscoverPageDto> {
+  // Of a title with cards, only the entries that are there are in the library
+  const titles = [...libraryKeys].filter(
+    (key) => !library?.usesAniList(key.startsWith('movie:') ? 'anime-movie' : 'anime-series')
+  );
   const [ids, withoutIds] = await Promise.all([
     list ? history?.listIds(userId, list) : undefined,
-    libraryKeys.size > 0 ? anime.findEntries(libraryKeys) : undefined,
+    titles.length > 0 ? anime.findEntries(titles) : [],
   ]);
-  return anime.list(page, { ...options, query: q, ids, withoutIds });
+  const cards = options.onlyNotInLibrary ? (library?.listShown(userId) ?? []) : [];
+  return anime.list(page, { ...options, query: q, ids, withoutIds: [...withoutIds, ...cards] });
 }
 
 /** AniList knows anime, TMDB everything else. They are never in one list. */
