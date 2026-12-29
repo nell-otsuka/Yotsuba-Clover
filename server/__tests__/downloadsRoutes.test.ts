@@ -38,7 +38,7 @@ describe('downloadsRoutes', () => {
     clear: ReturnType<typeof vi.fn>;
     cancel: ReturnType<typeof vi.fn>;
     deleteTitle: ReturnType<typeof vi.fn>;
-    deleteSeason: ReturnType<typeof vi.fn>;
+    deleteEpisodes: ReturnType<typeof vi.fn>;
   };
   let overview: {
     read: ReturnType<typeof vi.fn>;
@@ -69,7 +69,7 @@ describe('downloadsRoutes', () => {
       clear: vi.fn(async () => undefined),
       cancel: vi.fn(async () => undefined),
       deleteTitle: vi.fn(async () => undefined),
-      deleteSeason: vi.fn(async () => undefined),
+      deleteEpisodes: vi.fn(async () => undefined),
     };
     overview = {
       read: vi.fn(async () => ({ downloads: [] })),
@@ -195,7 +195,32 @@ describe('downloadsRoutes', () => {
     const res = await post('/api/downloads/free', { tmdbId: 42, format: 'tv', title: 'Show', season: null });
     expect(res.status).toBe(200);
     expect(remover.deleteTitle).toHaveBeenCalledWith(expect.objectContaining({ tmdbId: 42 }));
-    expect(remover.deleteSeason).not.toHaveBeenCalled();
+    expect(remover.deleteEpisodes).not.toHaveBeenCalled();
+  });
+
+  it('deletes the chosen episodes of each season and nothing else', async () => {
+    getMediaItemIds.mockImplementation(async ({ season }) => [`item-${season}`]);
+    const episodes = [{ season: 1, number: 13 }, { season: 1, number: 12 }, { season: 2, number: 1 }];
+    const show = { tmdbId: 42, format: 'tv', title: 'Show' };
+    expect((await post('/api/downloads/free', { ...show, episodes })).status).toBe(200);
+    expect(remover.deleteEpisodes).toHaveBeenCalledWith(expect.objectContaining({ tmdbId: 42 }), [
+      { season: 1, numbers: [13, 12] },
+      { season: 2, numbers: [1] },
+    ]);
+    expect(manager.forget.mock.calls.map((call) => call.slice(1))).toEqual([[1, [13, 12]], [2, [1]]]);
+    expect(getMediaItemIds).toHaveBeenCalledWith(expect.objectContaining({ season: 1, episodes: [13, 12] }));
+    expect(remover.deleteTitle).not.toHaveBeenCalled();
+  });
+
+  it('never takes a wrong list of episodes for the whole title', async () => {
+    const show = { tmdbId: 42, format: 'tv', title: 'Show' };
+    for (const episodes of [[], null, 'all', [{ season: 1 }], [{ number: 1 }], [null]]) {
+      expect((await post('/api/downloads/free', { ...show, episodes })).status).toBe(400);
+    }
+    const movie = { ...show, format: 'movie', episodes: [{ season: 1, number: 1 }] };
+    expect((await post('/api/downloads/free', movie)).status).toBe(400);
+    expect(remover.deleteTitle).not.toHaveBeenCalled();
+    expect(remover.deleteEpisodes).not.toHaveBeenCalled();
   });
 
   it('returns 404 when cancelling an unknown external download', async () => {

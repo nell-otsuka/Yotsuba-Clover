@@ -259,7 +259,7 @@ export async function makeRoomForRecord(
 }
 
 /** Takes episodes out of a download, or ends it when nothing is left. True when some were installed. */
-async function takeOutOverlappingEpisodes(
+export async function takeOutOverlappingEpisodes(
   ctx: DownloadContext,
   record: DownloadRecord,
   episodes: number[] | null

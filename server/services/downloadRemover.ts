@@ -5,15 +5,19 @@ import {
   findExclusiveLibraryFiles,
   findScopeTorrents,
   hashOf,
+  isStillWanted,
+  listEpisodes,
   listScopeLibraryFiles,
   readArrHistory,
   readArrQueue,
   removeQueueEntries,
   REQUEST_TIMEOUT_MS,
+  splitChosen,
   stopScopeMonitoring,
+  unmonitorEpisodes,
   waitForArrCommands,
 } from './downloadRemoverHelpers.js';
-import type { ArrRequester, ArrTitle, LibraryFile, Scope } from './downloadRemoverHelpers.js';
+import type { ArrRequester, ArrTitle, LibraryFile, Scope, SeasonEpisodes } from './downloadRemoverHelpers.js';
 import type { JellyfinClient } from './jellyfinClient.js';
 import type { QbitClient } from './qbitClient.js';
 import type { SeerrClient } from './seerrClient.js';
@@ -51,7 +55,7 @@ export interface LibraryFilesQuery {
   except?: number[];
 }
 
-/** Removes a running download, a season or a title, and nothing else. */
+/** Removes a running download, some episodes or a title, and nothing else. */
 export class DownloadRemover {
   private hasOtherActiveDownloads: (target: RemovalTarget) => boolean = () => false;
   private dropCopies: (sizes: number[]) => Promise<void> = async () => {};
@@ -82,7 +86,7 @@ export class DownloadRemover {
       if (!this.hasOtherActiveDownloads(target)) await this.forgetRequest(target);
       return;
     }
-    if (episodeIds) await this.unmonitorEpisodes(episodeIds);
+    if (episodeIds) await unmonitorEpisodes(this.apiRequest, episodeIds);
     else await stopScopeMonitoring(this.apiRequest, scope);
     const files = await listScopeLibraryFiles(this.apiRequest, scope);
     await this.deleteLibraryFiles(scope, files.filter((f) => libraryFileIds.includes(f.id)));
@@ -105,7 +109,7 @@ export class DownloadRemover {
     const files = await findExclusiveLibraryFiles(this.apiRequest, scope, query);
     if (files.length === 0) return;
     // Otherwise Sonarr and Radarr look for the missing files by themselves
-    if (query.episodeIds) await this.unmonitorEpisodes(query.episodeIds);
+    if (query.episodeIds) await unmonitorEpisodes(this.apiRequest, query.episodeIds);
     else await stopScopeMonitoring(this.apiRequest, scope);
     await this.deleteLibraryFiles(scope, files);
     await this.refreshJellyfin();
@@ -164,7 +168,7 @@ export class DownloadRemover {
     } else {
       const grabbed = (await readArrHistory(this.apiRequest, scope)).filter((r) => hashes.has(hashOf(r)));
       const ids = [...queue, ...grabbed].flatMap((r) => r.episodeId ?? []);
-      if (ids.length > 0) await this.unmonitorEpisodes([...new Set(ids)]);
+      if (ids.length > 0) await unmonitorEpisodes(this.apiRequest, [...new Set(ids)]);
       else await stopScopeMonitoring(this.apiRequest, scope);
     }
     await removeQueueEntries(this.apiRequest, scope, queue, { blocklist: false });
@@ -199,38 +203,63 @@ export class DownloadRemover {
     await this.qbit.deleteTorrents([...torrents.active], true);
   }
 
-  async deleteSeason(target: RemovalTarget, seasonNumber: number): Promise<void> {
-    const scope = await this.findScope(target, [seasonNumber]);
+  /** What other episodes need stays: a file or a running torrent they share, and the series. */
+  async deleteEpisodes(target: RemovalTarget, chosen: SeasonEpisodes[]): Promise<void> {
+    const scope = await this.findScope(target, chosen.map((c) => c.season));
     if (!scope) throw new Error('This title was not found in Sonarr');
 
-    await stopScopeMonitoring(this.apiRequest, scope);
-    const torrents = await findScopeTorrents(this.apiRequest, this.qbit, scope);
+    const { wholeSeasons, chosenIds } = splitChosen(chosen, await listEpisodes(this.apiRequest, scope));
+    const isWhole = chosen.every((c) => wholeSeasons.includes(c.season));
+    if (wholeSeasons.length > 0) {
+      await stopScopeMonitoring(this.apiRequest, { ...scope, seasons: wholeSeasons });
+    }
+    if (!isWhole) await unmonitorEpisodes(this.apiRequest, [...chosenIds]);
+    await this.deleteChosenTorrents(scope, wholeSeasons, isWhole ? null : chosenIds);
+
+    const exclusive = isWhole
+      ? []
+      : await findExclusiveLibraryFiles(this.apiRequest, scope, { episodeIds: [...chosenIds] });
+    const exclusiveIds = new Set(exclusive.map((f) => f.id));
+    const files = await listScopeLibraryFiles(this.apiRequest, scope);
+    await this.deleteLibraryFiles(
+      scope,
+      files.filter((f) => wholeSeasons.includes(f.seasonNumber ?? -1) || exclusiveIds.has(f.id))
+    );
+
+    await this.dropTitleWhenEmpty(scope, target);
+    await this.refreshJellyfin();
+  }
+
+  private async deleteChosenTorrents(
+    scope: Scope,
+    wholeSeasons: number[],
+    chosenIds: Set<number> | null
+  ): Promise<void> {
+    const isChosen = (id: number | undefined) => id !== undefined && Boolean(chosenIds?.has(id));
+    const torrents = await findScopeTorrents(this.apiRequest, this.qbit, {
+      ...scope,
+      ...(chosenIds ? { holds: isChosen } : {}),
+    });
     const otherSeasons = (scope.media.seasons ?? [])
       .filter(
         (s) =>
-          s.seasonNumber !== seasonNumber &&
-          (s.monitored || (s.statistics?.episodeFileCount ?? 0) > 0)
+          !wholeSeasons.includes(s.seasonNumber) &&
+          (s.monitored || (s.statistics?.episodeFileCount ?? 0) > 0 || scope.seasons.includes(s.seasonNumber))
       )
       .map((s) => s.seasonNumber);
     const otherTorrents =
       otherSeasons.length > 0
-        ? await findScopeTorrents(this.apiRequest, this.qbit, { ...scope, seasons: otherSeasons })
+        ? await findScopeTorrents(this.apiRequest, this.qbit, {
+            ...scope,
+            seasons: otherSeasons,
+            holds: (id) => !isChosen(id),
+          })
         : null;
     // A finished pack only holds copies by now, so it goes too
     const otherHashes = otherTorrents?.active ?? new Set<string>();
-    const safeQueue = torrents.queue.filter((r) => {
-      const h = hashOf(r);
-      return !h || !otherHashes.has(h);
-    });
+    const safeQueue = torrents.queue.filter((r) => !otherHashes.has(hashOf(r)));
     await removeQueueEntries(this.apiRequest, scope, safeQueue, { blocklist: false });
-    const safeToDelete = [...torrents.all].filter((h) => !otherHashes.has(h));
-    await this.qbit.deleteTorrents(safeToDelete, true);
-
-    const files = await listScopeLibraryFiles(this.apiRequest, scope);
-    await this.deleteLibraryFiles(scope, files.filter((f) => f.seasonNumber === seasonNumber));
-
-    await this.dropTitleWhenEmpty(scope, target);
-    await this.refreshJellyfin();
+    await this.qbit.deleteTorrents([...torrents.all].filter((h) => !otherHashes.has(h)), true);
   }
 
   async deleteTitle(target: RemovalTarget): Promise<void> {
@@ -272,14 +301,6 @@ export class DownloadRemover {
     return { source, media, seasons: source === 'radarr' ? [] : seasons.length > 0 ? seasons : waiting };
   }
 
-  private unmonitorEpisodes(episodeIds: number[]): Promise<unknown> {
-    if (episodeIds.length === 0) return Promise.resolve();
-    return this.request('sonarr', 'episode/monitor', {
-      method: 'PUT',
-      body: { episodeIds, monitored: false },
-    });
-  }
-
   private async deleteImportedFiles(scope: Scope, hashes: Set<string>): Promise<void> {
     const imported = new Set(
       (await readArrHistory(this.apiRequest, scope))
@@ -308,8 +329,7 @@ export class DownloadRemover {
   private async dropTitleWhenEmpty(scope: Scope, target: RemovalTarget): Promise<void> {
     if (this.hasOtherActiveDownloads(target)) return;
     const files = await listScopeLibraryFiles(this.apiRequest, scope);
-    const stillWanted = scope.media.seasons?.some((s) => s.seasonNumber > 0 && s.monitored) ?? false;
-    if (files.length > 0 || stillWanted) return;
+    if (files.length > 0 || (await isStillWanted(this.apiRequest, scope))) return;
     await deleteScopeMedia(this.apiRequest, scope);
     await this.forgetRequest(target);
   }

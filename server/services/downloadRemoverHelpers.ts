@@ -58,6 +58,23 @@ export interface Scope {
   media: ArrTitle;
   /** Always empty for movies. */
   seasons: number[];
+  /** Only a part of the seasons counts. */
+  holds?: (episodeId: number | undefined) => boolean;
+}
+
+/** Episodes of one season, null for all of them. */
+export interface SeasonEpisodes {
+  season: number;
+  numbers: number[] | null;
+}
+
+export interface EpisodeRecord {
+  id: number;
+  seasonNumber: number;
+  episodeNumber: number;
+  episodeFileId: number;
+  hasFile?: boolean;
+  monitored?: boolean;
 }
 
 export interface ScopeTorrents {
@@ -95,7 +112,7 @@ export async function readArrHistory(request: ArrRequester, scope: Scope): Promi
       request<HistoryRecord[]>('sonarr', `history/series?seriesId=${id}&seasonNumber=${season}`)
     )
   );
-  return perSeason.flat();
+  return perSeason.flat().filter((r) => !scope.holds || scope.holds(r.episodeId));
 }
 
 export async function findScopeTorrents(
@@ -112,7 +129,9 @@ export async function findScopeTorrents(
   const ownQueue = queueRecords.filter((r) =>
     scope.source === 'radarr'
       ? r.movieId === scope.media.id
-      : r.seriesId === scope.media.id && scope.seasons.includes(r.seasonNumber ?? -1)
+      : r.seriesId === scope.media.id &&
+        scope.seasons.includes(r.seasonNumber ?? -1) &&
+        (!scope.holds || scope.holds(r.episodeId))
   );
   const seen = seenHashes.map((h) => h.toLowerCase());
   const grabs = history.filter((r) => r.eventType === 'grabbed' && r.downloadId);
@@ -176,6 +195,46 @@ export async function stopScopeMonitoring(request: ArrRequester, scope: Scope): 
   });
   media.monitored = body.monitored;
   media.seasons = body.seasons;
+  if (source === 'radarr') return;
+  // Sonarr only passes it on to the episodes when the season was monitored before
+  const episodes = await listEpisodes(request, scope);
+  await unmonitorEpisodes(
+    request,
+    episodes.filter((e) => e.monitored && scope.seasons.includes(e.seasonNumber)).map((e) => e.id)
+  );
+}
+
+export function listEpisodes(request: ArrRequester, { media }: Scope): Promise<EpisodeRecord[]> {
+  return request('sonarr', `episode?seriesId=${media.id}`);
+}
+
+export async function unmonitorEpisodes(request: ArrRequester, episodeIds: number[]): Promise<void> {
+  if (episodeIds.length === 0) return;
+  await request('sonarr', 'episode/monitor', { method: 'PUT', body: { episodeIds, monitored: false } });
+}
+
+/** Something of the series is still to come. Specials do not count. */
+export async function isStillWanted(request: ArrRequester, scope: Scope): Promise<boolean> {
+  const { source, media } = scope;
+  if (source === 'radarr') return false;
+  if (media.seasons?.some((s) => s.seasonNumber > 0 && s.monitored)) return true;
+  if (!media.monitored) return false;
+  const episodes = await listEpisodes(request, scope);
+  return episodes.some((e) => e.seasonNumber > 0 && e.monitored && !e.hasFile);
+}
+
+/** Sorts the chosen episodes into seasons that end with them and episodes of seasons that go on. */
+export function splitChosen(chosen: SeasonEpisodes[], episodes: EpisodeRecord[]) {
+  const wholeSeasons: number[] = [];
+  const chosenIds = new Set<number>();
+  for (const { season, numbers } of chosen) {
+    const inSeason = episodes.filter((e) => e.seasonNumber === season);
+    const taken = inSeason.filter((e) => !numbers || numbers.includes(e.episodeNumber));
+    for (const { id } of taken) chosenIds.add(id);
+    const isNeeded = inSeason.some((e) => !taken.includes(e) && (e.hasFile || e.monitored));
+    if (!numbers || (taken.length > 0 && !isNeeded)) wholeSeasons.push(season);
+  }
+  return { wholeSeasons, chosenIds };
 }
 
 export async function waitForArrCommands(
@@ -212,10 +271,7 @@ export async function findExclusiveLibraryFiles(
   const files = (await listScopeLibraryFiles(request, scope)).filter((f) => !except.includes(f.id));
   if (scope.source === 'radarr') return files;
   const wanted = new Set(episodeIds);
-  const episodes = await request<{ id: number; episodeFileId: number }[]>(
-    'sonarr',
-    `episode?seriesId=${scope.media.id}`
-  );
+  const episodes = await listEpisodes(request, scope);
   return files.filter((f) => {
     const inside = episodes.filter((e) => e.episodeFileId === f.id);
     return inside.length > 0 && inside.every((e) => wanted.has(e.id));

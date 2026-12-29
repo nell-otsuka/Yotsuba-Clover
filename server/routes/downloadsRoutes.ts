@@ -2,6 +2,7 @@ import { Router } from 'express';
 import type { Request, RequestHandler, Response } from 'express';
 import { isMovieFormat } from '../services/arrRequest.js';
 import type { DownloadRemover } from '../services/downloadRemover.js';
+import type { SeasonEpisodes } from '../services/downloadRemoverHelpers.js';
 import type { ArrTitles, DownloadTarget } from '../services/downloads/arrTitles.js';
 import {
   AlreadyRunningError,
@@ -124,6 +125,24 @@ function parseFreeSeason(target: DownloadTarget, raw: unknown): number | undefin
   return parsed;
 }
 
+/** The episodes to delete, by season. Undefined for the whole title. */
+function readChosenEpisodes(target: DownloadTarget, body: Record<string, unknown>): SeasonEpisodes[] | undefined {
+  if (body.episodes === undefined) {
+    const season = parseFreeSeason(target, body.season);
+    return season === undefined ? undefined : [{ season, numbers: null }];
+  }
+  if (!Array.isArray(body.episodes) || body.episodes.length === 0) {
+    throw new BadRequestError('Choose the episodes first');
+  }
+  const bySeason = new Map<number, number[]>();
+  for (const episode of body.episodes as unknown[]) {
+    const { season, number } = (episode ?? {}) as Record<string, unknown>;
+    const chosen = parseFreeSeason(target, season ?? '')!;
+    bySeason.set(chosen, [...(bySeason.get(chosen) ?? []), ...readNumbers([number])]);
+  }
+  return [...bySeason].map(([season, numbers]) => ({ season, numbers: [...new Set(numbers)] }));
+}
+
 function sendError(res: Response, err: unknown): void {
   let status = 502;
   if (err instanceof BadRequestError) status = 400;
@@ -161,15 +180,19 @@ function toRunning({ season, torrentHashes }: DownloadView) {
 async function lookupRemovedItemIds(
   deps: Pick<DownloadsRoutesDeps, 'forgetSubtitles' | 'getMediaItemIds'>,
   target: DownloadTarget,
-  season?: number | null
+  chosen?: SeasonEpisodes[]
 ): Promise<string[]> {
   if (!deps.forgetSubtitles || !deps.getMediaItemIds) return [];
   try {
-    return await deps.getMediaItemIds({
-      tmdbId: target.tmdbId,
-      mediaType: isMovieFormat(target.format) ? 'movie' : 'tv',
-      season,
-    });
+    const { getMediaItemIds } = deps;
+    const mediaType = isMovieFormat(target.format) ? 'movie' : 'tv';
+    if (!chosen) return await getMediaItemIds({ tmdbId: target.tmdbId, mediaType });
+    const perSeason = await Promise.all(
+      chosen.map(({ season, numbers }) =>
+        getMediaItemIds({ tmdbId: target.tmdbId, mediaType, season, episodes: numbers ?? undefined })
+      )
+    );
+    return perSeason.flat();
   } catch {
     return [];
   }
@@ -297,12 +320,12 @@ function registerFreeRoute(router: Router, deps: DownloadsRoutesDeps): void {
     answer(async ({ body }) => {
       const target = readTarget(body);
       if (target.tmdbId <= 0) throw new BadRequestError('Choose a valid title');
-      const season = parseFreeSeason(target, body.season);
+      const chosen = readChosenEpisodes(target, body);
       const kept = readKept(body.keepInCatalog);
       const mediaType = isMovieFormat(target.format) ? 'movie' : 'tv';
-      const removedItemIds = await lookupRemovedItemIds(deps, target, season);
-      await manager.forget(target, season);
-      if (season === undefined) {
+      const removedItemIds = await lookupRemovedItemIds(deps, target, chosen);
+      if (!chosen) {
+        await manager.forget(target);
         await remover.deleteTitle(target);
         if (isMovieFormat(target.format)) addedDates?.remove('movie', target.tmdbId);
         if (!kept) {
@@ -310,7 +333,8 @@ function registerFreeRoute(router: Router, deps: DownloadsRoutesDeps): void {
           catalog.removeByTmdb(target.tmdbId, mediaType);
         }
       } else {
-        await remover.deleteSeason(target, season);
+        for (const { season, numbers } of chosen) await manager.forget(target, season, numbers);
+        await remover.deleteEpisodes(target, chosen);
       }
       if (removedItemIds.length > 0) forgetSubtitles?.(removedItemIds);
       if (!kept) return { ok: true };

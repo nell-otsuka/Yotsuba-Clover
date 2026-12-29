@@ -11,6 +11,7 @@ import {
   isSameSeason,
   makeRoomForRecord,
   releaseTorrentPart,
+  takeOutOverlappingEpisodes,
 } from './downloadStorage.js';
 import {
   DownloadNotFoundError,
@@ -261,14 +262,25 @@ export async function forgetMatchingRecords(
   season?: SeasonChoice,
   episodes: number[] | null = null
 ): Promise<void> {
+  const isMatch = (record: DownloadRecord) =>
+    isSameTitle(record.target, target) &&
+    (season === undefined || isSameSeason(record, target, season, episodes));
+  if (episodes) {
+    // Only then it is known which files hold them
+    const opening = ctx.list().filter((r) => r.step === 'checking' && isMatch(r));
+    await Promise.all(opening.map((r) => ctx.tasks.get(r.id)?.done));
+  }
   for (const record of ctx.list()) {
-    if (!isSameTitle(record.target, target)) continue;
-    if (season !== undefined && !isSameSeason(record, target, season, episodes)) continue;
+    if (!isMatch(record)) continue;
     // A cancel that is still running removes it by itself
     if (ctx.cancellingIds.has(record.id)) continue;
     ctx.cancellingIds.add(record.id);
     try {
       if (record.step === 'importing') await ctx.tasks.get(record.id)?.done;
+      if (episodes && record.parts.length > 0) {
+        await takeOutOverlappingEpisodes(ctx, record, episodes);
+        continue;
+      }
       await dropRecordTorrents(ctx, record);
       ctx.drop(record);
     } catch (err) {
