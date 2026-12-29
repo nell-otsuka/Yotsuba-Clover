@@ -13,6 +13,7 @@ import {
 import type { DownloadManager } from '../services/downloads/downloadManager.js';
 import type { DownloadOverviewReader, DownloadView } from '../services/downloads/downloadOverview.js';
 import type { SeasonChoice } from '../services/downloads/releaseReader.js';
+import type { UpcomingDownloads } from '../services/downloads/upcomingDownloads.js';
 import { keepTitle } from '../services/keptTitle.js';
 import type { KeptTitle } from '../services/keptTitle.js';
 import { readCatalogInput } from '../services/libraryItemMapper.js';
@@ -34,6 +35,7 @@ interface DownloadsRoutesDeps {
   overview: DownloadOverviewReader;
   remover: DownloadRemover;
   titles: ArrTitles;
+  upcoming: Pick<UpcomingDownloads, 'list' | 'change'>;
   catalog: CatalogStore;
   artwork?: ArtworkStore;
   addedDates?: AddedDateStore;
@@ -204,10 +206,18 @@ async function lookupRemovedItemIds(
 }
 
 function registerQueryRoutes(router: Router, deps: DownloadsRoutesDeps): void {
-  const { manager, overview, requireAdmin, requireAdminOrMod } = deps;
+  const { manager, overview, upcoming, requireAdmin, requireAdminOrMod } = deps;
 
   router.get('/', requireAdminOrMod, answer(() => overview.read()));
   router.get('/recent', requireAdminOrMod, answer(async () => ({ items: await overview.readRecent() })));
+
+  /** What is downloaded by itself as soon as it is out. */
+  router.get('/upcoming', requireAdmin, answer(async () => ({ ids: await upcoming.list() })));
+  router.put('/upcoming', requireAdmin, answer(async ({ body }) => {
+    const target = readTarget(body);
+    if (target.tmdbId <= 0 || typeof body.isOn !== 'boolean') throw new BadRequestError('Choose a valid title');
+    await upcoming.change(target, body.isOn);
+  }));
 
   /** Sends the results so far, one line of JSON for each update. */
   router.get('/releases', requireAdmin, async (req, res) => {

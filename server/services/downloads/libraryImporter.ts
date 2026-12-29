@@ -223,9 +223,14 @@ export class LibraryImporter {
     });
   }
 
+  /** One change of a series after the other, since each sends all of it back to Sonarr. */
+  runForSeries(seriesId: number, work: () => Promise<void>): Promise<void> {
+    return this.updatingSeries.run(String(seriesId), work);
+  }
+
   /** The next check would follow what was cancelled again. */
   stopFollowing(seriesId: number, entries: number[]): Promise<void> {
-    return this.updatingSeries.run(String(seriesId), async () => this.follower?.unfollow(seriesId, entries));
+    return this.runForSeries(seriesId, async () => this.follower?.unfollow(seriesId, entries));
   }
 
   /** Returns all currently present file IDs among wanted episodes, even when some lack files. */

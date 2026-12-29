@@ -13,7 +13,7 @@ import {
 import type { AnimeIds } from './animeIds.js';
 import type { AnimeLinks } from './animeLinks.js';
 import type { AnimeRecommendations } from './animeRecommendations.js';
-import { listReleases } from './animeReleases.js';
+import { type CardRelease, listReleases } from './animeReleases.js';
 import type { JellyfinItemDto, WatchThresholds } from './jellyfinClient.js';
 import type { KnownEpisode } from './missingEpisodes.js';
 import { sumGB } from './seriesSize.js';
@@ -77,6 +77,9 @@ export interface RelatedEntry {
   item: EntryItem;
 }
 
+/** What comes next of a part of the series that has no card in the library. */
+type PartRelease = CardRelease & { entryId: number; title: string; poster: string };
+
 export type SeriesOf = Omit<SeriesInput, 'getEntry'>;
 
 /** Turns the anime of the library into cards, one for each AniList entry. */
@@ -121,8 +124,9 @@ export class AnimeLibrary {
     await this.deps.ids.load();
     const wanted = anime.flatMap((item) => {
       const input = inputs.get(item.id);
-      if (input) return this.deps.cards.listInstalled(input);
-      return item.entryId ?? this.listEntries(this.keyOf(item));
+      // The other parts are asked for too, since what comes next of them is on the schedule
+      const all = item.tmdbId > 0 ? this.listEntries(this.keyOf(item)) : [];
+      return [...(input ? this.deps.cards.listInstalled(input) : []), ...(item.entryId ? [item.entryId] : []), ...all];
     });
     await Promise.race([this.deps.facts.refresh(wanted), sleep(waitMs)]);
     const getEntry = this.deps.history.createEntryFinder(userId);
@@ -140,11 +144,33 @@ export class AnimeLibrary {
     });
     this.shown.set(userId, own.flatMap(({ entryId }) => entryId ?? []));
     const left = this.deps.getLeftTitles?.(userId) ?? {};
+    const partsUpcoming = this.listPartReleases(own);
     return own.map((item) => {
       if (!item.entryId) return item;
       const shelved = isShelved(item, getEntry(item.entryId), left);
-      return { ...this.withChosenArtwork(item), shelved };
+      return { ...this.withChosenArtwork(item), shelved, partsUpcoming: partsUpcoming.get(item.id) };
     });
+  }
+
+  /** By the first card of each series. A coming season or special would be nowhere otherwise. */
+  private listPartReleases(cards: ListItem[]): Map<string, PartRelease[]> {
+    const own = new Set(cards.map(({ entryId }) => entryId));
+    const byCard = new Map<string, PartRelease[]>();
+    const done = new Set<string>();
+    for (const card of cards) {
+      const key = this.keyOf(card);
+      if (!card.entryId || card.tmdbId <= 0 || card.format !== 'anime-series' || done.has(key)) continue;
+      done.add(key);
+      const others = this.listEntries(key).filter((id) => !own.has(id));
+      const releases = others.flatMap((entryId) => {
+        const facts = this.deps.facts.get(entryId);
+        if (!facts) return [];
+        const { title, poster } = facts;
+        return listReleases(facts).map((release) => ({ ...release, entryId, title, poster }));
+      });
+      if (releases.length > 0) byCard.set(card.id, releases);
+    }
+    return byCard;
   }
 
   /** What Discover leaves out. The app itself leaves out the rest until the library was read. */

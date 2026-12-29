@@ -93,10 +93,10 @@ describe('AnimeFollower', () => {
     sonarr.add(3);
     const follower = create();
     const series = { id: 7, tvdbId: 5 };
-    expect([follower.listFollowed(), await follower.listWaiting(series)]).toEqual([[], []]);
+    expect([follower.listFollowed(), await follower.listWaiting(series)]).toEqual([[], { isWaiting: false, entries: [] }]);
     sonarr.state.episodes[0].monitored = true;
     sonarr.state.episodes[2].monitored = true;
-    expect(await follower.listWaiting(series)).toEqual([2]);
+    expect(await follower.listWaiting(series)).toEqual({ isWaiting: true, entries: [2] });
     await follower.follow(7, 1, [3]);
     expect(follower.listFollowed()).toEqual([2]);
   });

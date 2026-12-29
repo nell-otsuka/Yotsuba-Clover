@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findScheduleMediaItem, mergeSchedule, splitSubtitle } from '../schedule';
+import { findScheduleMediaItem, mergeSchedule, splitSubtitle, titleOfEvent } from '../schedule';
 import { createItem } from './fixtures';
 
 it('reads the episode out of a release', () => {
@@ -72,6 +72,15 @@ describe('mergeSchedule', () => {
     expect(merge([])).toEqual([['al-7', undefined]]);
     expect(merge([card, rest])).toEqual([['al-7', true]]);
     expect(merge([show])).toEqual([['tmdb-tv-1', undefined]]);
+  });
+
+  it('shows what comes next of a part without a card, once', () => {
+    const next = { entryId: 8, label: 'E1', airDate: '2026-12-29T10:00:00Z', title: 'Paper Fox 2', poster: 'p8' };
+    const card = createItem({ id: 'al-7', entryId: 7, tmdbId: 1, format: 'anime-series', category: 'anime', partsUpcoming: [next] });
+    const followed = { ...event('al-8', true), tmdbId: 1, source: 'anilist' };
+    const merged = mergeSchedule([followed], [card]);
+    expect(merged).toMatchObject([{ mediaId: 'al-8', title: 'Paper Fox 2', poster: 'p8', subtitle: 'E1', tmdbId: 1 }]);
+    expect(titleOfEvent(merged[0], undefined)).toMatchObject({ entryId: 8, tmdbId: 1, format: 'anime-series' });
   });
 
   it('leaves out what nobody asked for and nobody has', () => {

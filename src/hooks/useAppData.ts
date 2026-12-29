@@ -8,6 +8,7 @@ import { readFeatures } from '../utils/features';
 import type { AppRoute } from '../utils/routes';
 import { useAccounts } from './useAccounts';
 import { useAppSyncplayPopout } from './useAppSyncplayPopout';
+import { useAutoDownloads } from './useAutoDownloads';
 import { useDownloads } from './useDownloads';
 import { useGeneralSettings } from './useGeneralSettings';
 import { useLibrary } from './useLibrary';
@@ -137,6 +138,13 @@ function useLibraryAndDownloads(args: UseLibraryAndDownloadsArgs) {
     onFinished: reloadAfterDownload,
   });
 
+  const automatic = useAutoDownloads({
+    canUse: accounts.isAdmin && features.downloads,
+    isShown: routeKind === 'schedule',
+    notify,
+    onChanged: () => void library.refreshSchedule(),
+  });
+
   const items = useMemo(
     () => attachDownloads(library.items, downloads.downloads),
     [library.items, downloads.downloads]
@@ -151,6 +159,7 @@ function useLibraryAndDownloads(args: UseLibraryAndDownloadsArgs) {
     general,
     library,
     downloads,
+    automatic,
     items,
     allVisibleItems,
     handleHostChanged,

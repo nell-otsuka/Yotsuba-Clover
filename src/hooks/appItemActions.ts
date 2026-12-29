@@ -1,5 +1,5 @@
 import type { MarkChoice } from '../api/libraryApi';
-import type { Download, EpisodeItem, MediaItem, SeasonChoice, UserAccount, UserRole } from '../types';
+import type { Download, DownloadTitle, EpisodeItem, MediaItem, SeasonChoice, UserAccount, UserRole } from '../types';
 import { findOwner } from '../utils/cards';
 import { findSaveFolder } from '../utils/collections';
 import {
@@ -108,6 +108,16 @@ function buildReleaseActions(
     setReleaseRequest({ item: { ...full, folder }, season, episode, instead });
   };
 
+  /** A new title is saved where its collection says. */
+  const automatic = data.automatic && {
+    ...data.automatic,
+    toggle: (title: DownloadTitle) => {
+      // A title that only Sonarr or Radarr knows has its folder already
+      const folder = 'category' in title ? findSaveFolder(title as MediaItem, data.allCollections) : undefined;
+      data.automatic?.toggle({ ...title, folder });
+    },
+  };
+
   const handlePickRelease = (item: MediaItem, season: SeasonChoice, picks: ReleasePick[]) => {
     // Others can have the rest of the season, so a card always says which episodes
     const own = item.entryId
@@ -153,7 +163,7 @@ function buildReleaseActions(
       }
     : undefined;
 
-  return { openReleases, findItem, downloadActions, handlePickRelease };
+  return { openReleases, findItem, downloadActions, handlePickRelease, automatic };
 }
 
 interface UseAppItemActionsArgs {

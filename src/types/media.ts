@@ -139,6 +139,8 @@ export interface MediaItem {
   newSeason?: number;
   /** What comes out next, also for titles that were never downloaded. */
   upcoming?: { label: string; airDate: string; isInstalled?: boolean }[];
+  /** The same of other parts of the series on AniList, which have no card in the library. */
+  partsUpcoming?: { label: string; airDate: string; entryId: number; title: string; poster: string }[];
   releaseStatus: string;
   studio: string;
   studios?: string[];
@@ -199,6 +201,9 @@ export interface ScheduleEvent {
   isLinked?: boolean;
   isInstalled?: boolean;
 }
+
+/** What has to be known about a title to download it. */
+export type DownloadTitle = Pick<MediaItem, 'tmdbId' | 'entryId' | 'format' | 'title' | 'poster' | 'folder'>;
 
 /** `failed` only while there is nothing older to show. */
 export type ScheduleState = 'loading' | 'ready' | 'failed';

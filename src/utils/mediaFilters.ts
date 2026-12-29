@@ -2,7 +2,7 @@ import type { DiscoverSortMode, DiscoverStatusFilter, SortDirection } from '../a
 import type { CategoryTab, MediaItem, ScheduleEvent } from '../types';
 
 import { cardKeyOf, titleKeyOf, withStateOf } from './animeCards';
-import { localTodayIso } from './format';
+import { isMovieFormat, localTodayIso } from './format';
 import { matchesFilters, NO_FILTERS, parseReleaseDateInfo } from './mediaFilterMatch';
 import type { MediaFilters } from './mediaFilterMatch';
 import { canWatch } from './watchAction';
@@ -58,6 +58,10 @@ export function isUnreleasedTitle(
   }
   return /upcoming|planned|production|rumored|unreleased/.test(raw);
 }
+
+/** Whether anything of a title is still to come that could be downloaded once it is out. */
+export const hasMoreToCome = (item: Pick<MediaItem, 'format' | 'releaseStatus' | 'libraryStatus' | 'releaseDate'>) =>
+  isUnreleasedTitle(item) || (!isMovieFormat(item.format) && item.releaseStatus === 'Releasing');
 
 export function filterDiscoverItems(
   items: MediaItem[],

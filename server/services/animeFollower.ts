@@ -37,6 +37,10 @@ type OwnEpisode = ArrEpisode & { season: number; number: number };
 
 const keyOf = (ep: OwnEpisode) => `${ep.season}:${ep.number}`;
 
+/** One that no entry has yet is new once it has one. */
+const listSeen = (episodes: OwnEpisode[], ownerOf: (ep: OwnEpisode) => number | undefined) =>
+  episodes.filter(ownerOf).map(keyOf);
+
 /**
  * Makes Sonarr download the next episodes of an anime by itself, one by one. Two entries can share
  * a season, and new episodes are often listed only days before they air, so it looks every day.
@@ -100,7 +104,7 @@ export class AnimeFollower {
     await this.monitor(series, upcoming);
     this.follows.set(series.tvdbId, {
       entries: { ...saved.entries, ...Object.fromEntries(fresh.map((id) => [id, now])) },
-      seen: episodes.map(keyOf),
+      seen: listSeen(episodes, ownerOf),
     });
     this.save();
     return { entries: fresh, episodeIds: upcoming.map(({ id }) => id) };
@@ -160,7 +164,7 @@ export class AnimeFollower {
     const now = new Date().toISOString();
     const saved = this.follows.get(tvdbId)?.entries ?? {};
     const entries = { ...Object.fromEntries(running.map((id) => [id, now])), ...saved };
-    this.follows.set(tvdbId, { entries, seen: episodes.map(keyOf) });
+    this.follows.set(tvdbId, { entries, seen: listSeen(episodes, ownerOf) });
   }
 
   /** For a download that was cancelled. */
@@ -190,20 +194,23 @@ export class AnimeFollower {
       return;
     }
     const { episodes, ownerOf } = await this.read(series);
-    const isGone = ([id, since]: [string, string]) =>
-      Date.now() - Date.parse(since) > GRACE_MS &&
-      !episodes.some((ep) => ownerOf(ep) === Number(id) && (ep.hasFile || ep.monitored));
     const saved = this.follows.get(tvdbId)!;
+    const seen = new Set(saved.seen);
+    const isFresh = (ep: OwnEpisode) => !seen.has(keyOf(ep)) && !ep.hasFile && !hasAired(ep);
+    const isGone = ([id, since]: [string, string]) => {
+      const own = episodes.filter((ep) => ownerOf(ep) === Number(id));
+      if (own.some(isFresh)) return false;
+      // One that is still to come may not have any episodes for months
+      const isListed = own.length > 0 || this.deps.facts.get(Number(id))?.status === 'FINISHED';
+      return isListed && Date.now() - Date.parse(since) > GRACE_MS && !own.some((ep) => ep.hasFile || ep.monitored);
+    };
     this.drop(tvdbId, Object.entries(saved.entries).filter(isGone).map(([id]) => Number(id)));
     const follow = this.follows.get(tvdbId);
     if (!follow) return;
-    const seen = new Set(follow.seen);
-    const fresh = episodes.filter(
-      (ep) => follow.entries[ownerOf(ep) ?? 0] && !seen.has(keyOf(ep)) && !ep.hasFile && !hasAired(ep)
-    );
+    const fresh = episodes.filter((ep) => follow.entries[ownerOf(ep) ?? 0] && isFresh(ep));
     await this.monitor(series, fresh);
     // Only once Sonarr has taken them, so a failed one is tried again
-    this.follows.set(tvdbId, { ...follow, seen: episodes.map(keyOf) });
+    this.follows.set(tvdbId, { ...follow, seen: listSeen(episodes, ownerOf) });
   }
 
   /** Every entry whose next episodes are downloaded as they air. */
@@ -211,11 +218,45 @@ export class AnimeFollower {
     return [...this.follows.values()].flatMap(({ entries }) => Object.keys(entries).map(Number));
   }
 
-  /** The entries that Sonarr waits for an episode of. */
-  async listWaiting(series: Pick<FollowedSeries, 'id' | 'tvdbId' | 'tmdbId'>): Promise<number[]> {
+  /** Whether Sonarr waits for any episode of a series, and which entries those belong to. */
+  async listWaiting(
+    series: Pick<FollowedSeries, 'id' | 'tvdbId' | 'tmdbId'>
+  ): Promise<{ isWaiting: boolean; entries: number[] }> {
     const { episodes, ownerOf } = await this.read(series);
     const waiting = episodes.filter((ep) => ep.monitored && !hasAired(ep));
-    return [...new Set(waiting.flatMap((ep) => ownerOf(ep) ?? []))];
+    const entries = [...new Set(waiting.flatMap((ep) => ownerOf(ep) ?? []))];
+    return { isWaiting: waiting.length > 0, entries };
+  }
+
+  /** Follows one entry because somebody asked for it, also when none of its episodes is listed yet. */
+  async want(seriesId: number, entryId: number): Promise<void> {
+    const { titles } = this.deps;
+    const series = await titles.request<FollowedSeries>('sonarr', `series/${seriesId}`);
+    const { tvdbId } = series;
+    if (!tvdbId) throw new Error('Sonarr does not know this series');
+    const { episodes, ownerOf } = await this.read(series);
+    const upcoming = episodes.filter((ep) => ownerOf(ep) === entryId && !hasAired(ep));
+    if (upcoming.length > 0) await this.monitor(series, upcoming);
+    else await titles.request('sonarr', `series/${seriesId}`, { method: 'PUT', body: { ...series, monitored: true } });
+    const saved = this.follows.get(tvdbId)?.entries ?? {};
+    this.follows.set(tvdbId, {
+      entries: { ...saved, [entryId]: new Date().toISOString() },
+      seen: listSeen(episodes, ownerOf),
+    });
+    this.save();
+  }
+
+  /** Waits for nothing more of an entry, or of the whole series. */
+  async stopWaiting(seriesId: number, entryId?: number): Promise<void> {
+    const series = await this.deps.titles.request<FollowedSeries>('sonarr', `series/${seriesId}`);
+    const { episodes, ownerOf } = await this.read(series);
+    const waiting = episodes.filter(
+      (ep) => ep.monitored && !hasAired(ep) && (!entryId || ownerOf(ep) === entryId)
+    );
+    if (waiting.length > 0) await this.setMonitored(waiting, false);
+    const entries = this.follows.get(series.tvdbId ?? 0)?.entries ?? {};
+    this.drop(series.tvdbId ?? 0, entryId ? [entryId] : Object.keys(entries).map(Number));
+    this.save();
   }
 
   private async read(series: Pick<FollowedSeries, 'id' | 'tvdbId' | 'tmdbId'>) {
@@ -233,9 +274,13 @@ export class AnimeFollower {
     if (!series.monitored) {
       await titles.request('sonarr', `series/${series.id}`, { method: 'PUT', body: { ...series, monitored: true } });
     }
-    await titles.request('sonarr', 'episode/monitor', {
+    await this.setMonitored(episodes, true);
+  }
+
+  private async setMonitored(episodes: OwnEpisode[], monitored: boolean): Promise<void> {
+    await this.deps.titles.request('sonarr', 'episode/monitor', {
       method: 'PUT',
-      body: { episodeIds: episodes.map(({ id }) => id), monitored: true },
+      body: { episodeIds: episodes.map(({ id }) => id), monitored },
     });
   }
 

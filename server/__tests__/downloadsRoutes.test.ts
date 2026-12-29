@@ -44,6 +44,7 @@ describe('downloadsRoutes', () => {
     read: ReturnType<typeof vi.fn>;
     readRecent: ReturnType<typeof vi.fn>;
   };
+  const upcoming = { list: vi.fn(async () => ['al-7']), change: vi.fn(async () => {}) };
   let titles: { findExisting: ReturnType<typeof vi.fn> };
   let catalog: CatalogStore;
   let artwork: ArtworkStore;
@@ -91,6 +92,7 @@ describe('downloadsRoutes', () => {
         overview: overview as unknown as DownloadOverviewReader,
         remover: remover as unknown as DownloadRemover,
         titles: titles as unknown as ArrTitles,
+        upcoming,
         catalog,
         artwork,
         forgetSubtitles: (itemIds) => void subtitleVisibility.removeItems(itemIds),
@@ -103,6 +105,19 @@ describe('downloadsRoutes', () => {
     server = app.listen(0, '127.0.0.1');
     await new Promise((resolve) => server.once('listening', resolve));
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+
+  const putUpcoming = (body: object) =>
+    fetch(`${base}/api/downloads/upcoming`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+  it('says and changes what is downloaded by itself', async () => {
+    expect(await (await fetch(`${base}/api/downloads/upcoming`)).json()).toEqual({ ids: ['al-7'] });
+    const card = { tmdbId: 5, entryId: 7, format: 'anime-series', title: 'Paper Fox' };
+    expect((await putUpcoming({ ...card, isOn: true })).status).toBe(200);
+    expect(upcoming.change).toHaveBeenCalledWith(expect.objectContaining(card), true);
+    expect((await putUpcoming({ ...card, tmdbId: 0, isOn: true })).status).toBe(400);
+    expect((await putUpcoming(card)).status).toBe(400);
+    expect(upcoming.change).toHaveBeenCalledTimes(1);
   });
 
   afterEach(async () => {

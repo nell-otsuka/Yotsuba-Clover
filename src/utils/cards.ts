@@ -22,6 +22,10 @@ export function isSameCard(a: TitleRef & { id: string }, b: TitleRef & { id: str
   return a.id === b.id || (a.entryId === b.entryId && isSameTitle(a, b));
 }
 
+/** How Sonarr and Radarr's list of automatic downloads calls a title. */
+export const autoDownloadKeyOf = ({ entryId, tmdbId, format }: TitleRef): string =>
+  entryId && !isMovieFormat(format) ? `al-${entryId}` : `tmdb-${mediaTypeOf(format)}-${tmdbId}`;
+
 /** Whether these episodes are on a card. Without numbers, whether anything of the season is. */
 export function holdsEpisodes(
   item: Pick<MediaItem, 'entryId' | 'joined'>,

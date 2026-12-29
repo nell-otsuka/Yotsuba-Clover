@@ -58,6 +58,18 @@ describe('the cards of a series', () => {
     ]);
   });
 
+  it('knows what comes next of a season that has no card, once for each series', async () => {
+    const raw = { ...HALVES, 'anilist:3': { 'tmdb_show:50:s3': { '1-3': '1-3' } } };
+    const airings = [{ episode: 1, at: '2099-01-02T10:00:00.000Z' }];
+    const library = create(raw, [facts(1), facts(2), facts(3, { airings, status: 'NOT_YET_RELEASED' })]);
+    const cards = await split(library, [item()], input([file(1, 1), file(1, 4)]));
+    expect(cards.map((card) => card.partsUpcoming)).toEqual([
+      [{ entryId: 3, title: 'Name 3', poster: 'p3', label: 'E1', airDate: '2099-01-02T10:00:00.000Z' }], undefined,
+    ]);
+    const own = await split(library, [item(), item({ id: 'al-3', entryId: 3, libraryStatus: 'saved' })], input([file(1, 1)]));
+    expect(own.map(({ id, partsUpcoming }) => [id, partsUpcoming])).toEqual([['al-1', undefined], ['al-3', undefined]]);
+  });
+
   it('divides a rewatch by the seasons of a card', async () => {
     const raw = { 'anilist:1': { 'tvdb_show:5:s1': { '1-2': '1-2' } }, 'anilist:2': { 'tvdb_show:5:s2': { '1-2': '1-2' } } };
     const cards = await split(create(raw, [facts(1), facts(2)]), [item()], input(

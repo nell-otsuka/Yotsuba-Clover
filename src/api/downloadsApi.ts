@@ -1,6 +1,7 @@
 import type {
   DownloadOverview,
   DownloadStart,
+  DownloadTitle,
   MediaItem,
   RecentImport,
   ReleaseContents,
@@ -9,8 +10,6 @@ import type {
 } from '../types';
 import { isMovieFormat } from '../utils/format';
 import { apiFetch, apiRequest, NO_ANSWER } from './client';
-
-type Target = Pick<MediaItem, 'tmdbId' | 'entryId' | 'format' | 'title' | 'poster' | 'folder'>;
 
 interface SearchOptions {
   /** Asks the sites again instead of using the last answer. */
@@ -21,7 +20,7 @@ interface SearchOptions {
   onUpdate: (state: ReleaseSearchState) => void;
 }
 
-const targetOf = ({ tmdbId, entryId, format, title, poster, folder }: Target) => ({
+const targetOf = ({ tmdbId, entryId, format, title, poster, folder }: DownloadTitle) => ({
   tmdbId,
   entryId,
   format,
@@ -80,7 +79,7 @@ export const downloadsApi = {
 
   /** Answers come in piece by piece, one line for each update. */
   searchReleases: async (
-    item: Target,
+    item: DownloadTitle,
     season: SeasonChoice,
     { fresh, specials, signal, onUpdate }: SearchOptions
   ): Promise<void> => {
@@ -137,7 +136,7 @@ export const downloadsApi = {
 
   /** The episodes inside a release. */
   readContents: (
-    { tmdbId, format, title }: Target,
+    { tmdbId, format, title }: DownloadTitle,
     season: number,
     releaseId: string,
     signal: AbortSignal
@@ -156,6 +155,14 @@ export const downloadsApi = {
       season,
       ...options,
       keepInCatalog: options.replacing ? keptFields(item) : undefined,
+    }),
+
+  /** The ids of titles whose next releases are downloaded by themselves. */
+  listAutomatic: () => apiFetch<{ ids: string[] }>('/api/downloads/upcoming'),
+  setAutomatic: (title: DownloadTitle, isOn: boolean) =>
+    apiFetch<{ ok: boolean }>('/api/downloads/upcoming', {
+      method: 'PUT',
+      body: JSON.stringify({ ...targetOf(title), isOn }),
     }),
 
   retry: (id: string) => actOn(id, 'retry'),

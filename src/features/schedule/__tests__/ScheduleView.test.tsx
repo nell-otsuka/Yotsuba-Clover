@@ -53,6 +53,22 @@ describe('ScheduleView', () => {
     expect(screen.queryByText(/^In /)).not.toBeInTheDocument();
   });
 
+  it('downloads what comes next by itself, for each title on its own', async () => {
+    const toggle = vi.fn();
+    const automatic = { isKnown: true, isOn: ({ entryId }: { entryId?: number }) => entryId === 7, isChanging: () => false, toggle };
+    const release = (id: number, change: Partial<ScheduleEvent> = {}): ScheduleEvent => ({
+      ...makeEvent(`e${id}`, `Show ${id}`, '2099-01-01T10:00:00Z'), mediaId: `al-${id}`, tmdbId: 5, source: 'anilist', ...change,
+    });
+    const events = [release(7), release(8), release(9, { isInstalled: true }), release(10, { tmdbId: 0 })];
+    renderSchedule({ events, automatic });
+    const buttons = screen.getAllByRole('button', { name: /Automatically$/ });
+    expect(buttons.map((button) => [button.getAttribute('aria-label'), button.getAttribute('aria-pressed')])).toEqual([
+      ['Download Show 7 Automatically', 'true'], ['Download Show 8 Automatically', 'false'],
+    ]);
+    await userEvent.click(buttons[1]);
+    expect(toggle).toHaveBeenCalledWith(expect.objectContaining({ entryId: 8, tmdbId: 5, format: 'anime-series', title: 'Show 8' }));
+  });
+
   it('opens a title of the library, and offers nothing for one that is not in it', async () => {
     const known = createItem({ id: 'm-known', title: 'Known Show' });
     const { onOpenItem } = renderSchedule({

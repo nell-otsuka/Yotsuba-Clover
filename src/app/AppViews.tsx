@@ -125,6 +125,7 @@ function renderDetailRoute(
           void ctrl.itemActions.openReleases(it, season, ep),
         onOpenArtwork: isAdmin ? (it: MediaItem) => ctrl.modals.setArtworkItem(it) : undefined,
         onChangeLink: isAdmin ? (it: MediaItem) => ctrl.modals.setLinkItem(it) : undefined,
+        automatic: ctrl.itemActions.automatic,
         onEditCollections: isAdmin
           ? (it: MediaItem) => ctrl.modals.setCollectionsItem(it)
           : undefined,
@@ -263,6 +264,7 @@ export function AppViews({ controller, currentUser }: AppViewsProps) {
         onRetry={() => void controller.data.library.refreshSchedule()}
         onOpenItem={controller.nav.openItem}
         onOpenUnknown={controller.nav.openUnknown}
+        automatic={controller.itemActions.automatic}
       />
     );
   }

@@ -196,6 +196,7 @@ describe('role permissions', () => {
     app.use(
       '/api/downloads',
       createDownloadsRoutes({
+        upcoming: { list: async () => [], change: mutation },
         manager: {
           searchReleases: async () => ({ releases: [] }),
           list: () => [{ id: 'd1' }],

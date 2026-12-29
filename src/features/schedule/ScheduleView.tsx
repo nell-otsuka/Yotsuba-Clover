@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react';
-import { Check, Clock, Loader2 } from 'lucide-react';
+import { CalendarCheck, Check, Clock, Download, Loader2 } from 'lucide-react';
 import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { SelectMenu } from '../../components/ui/SelectMenu';
+import type { AutoDownloads } from '../../hooks/useAutoDownloads';
 import { useFeatures } from '../../hooks/useFeatures';
 import type { MediaItem, ScheduleEvent, ScheduleState } from '../../types';
 import { CATEGORY_LABELS } from '../../utils/categories';
 import { isEventInCollection } from '../../utils/collections';
 import { formatAirDate, formatAirTime, formatCountdown, getAirDay } from '../../utils/format';
-import { findScheduleMediaItem, splitSubtitle } from '../../utils/schedule';
+import { findScheduleMediaItem, splitSubtitle, titleOfEvent } from '../../utils/schedule';
 
 interface ScheduleViewProps {
   events: ScheduleEvent[];
@@ -19,6 +20,8 @@ interface ScheduleViewProps {
   onOpenItem: (item: MediaItem) => void;
   /** Opens a title that is not in the library, for those who can. */
   onOpenUnknown?: (mediaId: string) => void;
+  /** Missing for people who cannot download. */
+  automatic?: AutoDownloads;
   state: ScheduleState;
   onRetry: () => void;
 }
@@ -45,12 +48,42 @@ function groupEventsByDay(events: ScheduleEvent[]): ScheduleEvent[][] {
   return [...byDay.values()];
 }
 
+interface AutomaticButtonProps {
+  event: ScheduleEvent;
+  item?: MediaItem;
+  automatic: AutoDownloads;
+}
+
+/** Downloads what comes next of a title as soon as it is out. */
+function AutomaticButton({ event, item, automatic }: AutomaticButtonProps) {
+  const { canDownload } = useFeatures();
+  const title = titleOfEvent(event, item);
+  if (event.isInstalled || title.tmdbId <= 0 || !canDownload(title.format)) return null;
+  const isOn = automatic.isOn(title);
+  const isChanging = automatic.isChanging(title);
+  const Icon = isChanging ? Loader2 : isOn ? CalendarCheck : Download;
+  return (
+    <button
+      type="button"
+      aria-label={`Download ${event.title} Automatically`}
+      aria-pressed={isOn}
+      title={isOn ? 'Stop Automatic Download' : 'Download Automatically'}
+      disabled={isChanging || !automatic.isKnown}
+      onClick={() => automatic.toggle(title)}
+      className={`${SMALL_BUTTON_CLASS} w-9 ${isOn ? 'text-accent hover:text-accent' : ''}`}
+    >
+      <Icon className={`h-4 w-4 shrink-0 ${isChanging ? 'animate-spin' : ''}`} />
+    </button>
+  );
+}
+
 interface ScheduleEventCardProps {
   event: ScheduleEvent;
   allItems: MediaItem[];
   showCategory: boolean;
   onOpenItem: (item: MediaItem) => void;
   onOpenUnknown?: (mediaId: string) => void;
+  automatic?: AutoDownloads;
 }
 
 function ScheduleEventCard({
@@ -59,6 +92,7 @@ function ScheduleEventCard({
   showCategory,
   onOpenItem,
   onOpenUnknown,
+  automatic,
 }: ScheduleEventCardProps) {
   const { code, name } = splitSubtitle(event.subtitle);
   const time = formatAirTime(event);
@@ -103,7 +137,7 @@ function ScheduleEventCard({
   );
 
   return (
-    <div className="glass-panel flex flex-col justify-between gap-4 rounded-2xl p-3 sm:p-4 sm:flex-row sm:items-center">
+    <div className="glass-panel flex items-center justify-between gap-2 rounded-2xl p-3 sm:gap-4 sm:p-4">
       {canOpen ? (
         <button
           type="button"
@@ -115,6 +149,7 @@ function ScheduleEventCard({
       ) : (
         <div className="flex min-w-0 w-full items-center gap-3 sm:gap-4">{content}</div>
       )}
+      {automatic && <AutomaticButton event={event} item={media} automatic={automatic} />}
     </div>
   );
 }
@@ -125,6 +160,7 @@ interface ScheduleDaySectionProps {
   showCategory: boolean;
   onOpenItem: (item: MediaItem) => void;
   onOpenUnknown?: (mediaId: string) => void;
+  automatic?: AutoDownloads;
 }
 
 function ScheduleDaySection({
@@ -133,6 +169,7 @@ function ScheduleDaySection({
   showCategory,
   onOpenItem,
   onOpenUnknown,
+  automatic,
 }: ScheduleDaySectionProps) {
   const day = getAirDay(dayEvents[0]);
   return (
@@ -165,6 +202,7 @@ function ScheduleDaySection({
             showCategory={showCategory}
             onOpenItem={onOpenItem}
             onOpenUnknown={onOpenUnknown}
+            automatic={automatic}
           />
         ))}
       </div>
@@ -179,6 +217,7 @@ export function ScheduleView({
   onSelectCollection,
   onOpenItem,
   onOpenUnknown,
+  automatic,
   state,
   onRetry,
 }: ScheduleViewProps) {
@@ -235,6 +274,7 @@ export function ScheduleView({
         showCategory={filter === 'all'}
         onOpenItem={onOpenItem}
         onOpenUnknown={onOpenUnknown}
+        automatic={automatic}
       />
     ));
   };
