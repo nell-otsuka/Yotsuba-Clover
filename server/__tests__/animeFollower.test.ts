@@ -1,0 +1,131 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AnimeFollower } from '../services/animeFollower.js';
+import { placeSeries } from '../services/animePlaces.js';
+
+interface Episode {
+  id: number;
+  seasonNumber: number;
+  episodeNumber: number;
+  airDateUtc: string;
+  hasFile: boolean;
+  episodeFileId: number;
+  monitored: boolean;
+}
+
+const LATER = '2099-01-01T00:00:00Z';
+
+/** Sonarr with one series: episodes 1 to 2 are entry 1, from 3 on it is entry 2. */
+function createSonarr() {
+  const state = {
+    series: [{ id: 7, tvdbId: 5, monitored: false, seasons: [{ seasonNumber: 1, monitored: false }] }],
+    episodes: [] as Episode[],
+    fails: false,
+  };
+  const add = (n: number, airDateUtc = LATER) =>
+    state.episodes.push({
+      id: 100 + n, seasonNumber: 1, episodeNumber: n, airDateUtc, hasFile: false, episodeFileId: 0, monitored: false,
+    });
+  const request = vi.fn(async (_source: string, url: string, opts?: { method?: string; body?: unknown }) => {
+    if (opts?.method === 'PUT' && state.fails) throw new Error('Sonarr does not answer');
+    if (url === 'episode/monitor') {
+      const { episodeIds, monitored } = opts!.body as { episodeIds: number[]; monitored: boolean };
+      state.episodes.filter((ep) => episodeIds.includes(ep.id)).forEach((ep) => (ep.monitored = monitored));
+    }
+    if (url === 'series/7' && opts?.method === 'PUT') Object.assign(state.series[0], opts.body);
+    return structuredClone(url === 'series/7' ? state.series[0] : state.series);
+  });
+  const watched = () => state.episodes.filter((ep) => ep.monitored).map((ep) => ep.episodeNumber);
+  return { state, add, watched, titles: { request, sources: ['sonarr'], getEpisodes: async () => structuredClone(state.episodes) } };
+}
+
+describe('AnimeFollower', () => {
+  let dir: string;
+  let sonarr: ReturnType<typeof createSonarr>;
+  let status: Record<number, string>;
+  const create = () =>
+    new AnimeFollower(dir, {
+      titles: sonarr.titles as never,
+      ids: { load: async () => {} },
+      facts: { refresh: async () => {}, get: (id) => ({ status: status[id] }) as never },
+      series: {
+        place: (site, ids, episodes) =>
+          placeSeries({ site, id: ids.tvdb! }, episodes, [
+            { id: 1, places: [{ site, show: 5, season: 1, spans: [{ entry: [1, 2], season: [[1, 2]] }] }] },
+            { id: 2, places: [{ site, show: 5, season: 1, spans: [{ entry: [1, null], season: [[3, null]] }] }] },
+          ]),
+      },
+    });
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'follow-'));
+    sonarr = createSonarr();
+    status = { 1: 'FINISHED', 2: 'RELEASING' };
+    sonarr.add(1, '2020-01-01T00:00:00Z');
+    sonarr.add(2, '2020-01-08T00:00:00Z');
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('follows only the entry that was downloaded, and never the season', async () => {
+    sonarr.add(3);
+    sonarr.add(4);
+    expect(await create().follow(7, 1, [1, 2])).toEqual({ entries: [], episodeIds: [] });
+    expect(sonarr.watched()).toEqual([]);
+    expect(await create().follow(7, 1, [3])).toEqual({ entries: [2], episodeIds: [103, 104] });
+    expect(sonarr.watched()).toEqual([3, 4]);
+    expect(sonarr.state.series[0]).toMatchObject({ monitored: true, seasons: [{ monitored: false }] });
+  });
+
+  it('takes episodes that are listed later, also after a restart', async () => {
+    sonarr.add(3, '2020-02-01T00:00:00Z');
+    expect(await create().follow(7, 1, null)).toEqual({ entries: [2], episodeIds: [] });
+    sonarr.add(4);
+    await create().check();
+    expect(sonarr.watched()).toEqual([4]);
+  });
+
+  it('leaves an episode off that somebody turned off, and tries again what failed', async () => {
+    sonarr.add(3);
+    const follower = create();
+    await follower.follow(7, 1, [3]);
+    sonarr.state.episodes[2].monitored = false;
+    sonarr.add(4);
+    sonarr.state.fails = true;
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await follower.check();
+    expect(sonarr.watched()).toEqual([]);
+    sonarr.state.fails = false;
+    await follower.check();
+    expect(sonarr.watched()).toEqual([4]);
+  });
+
+  it('stops after a cancel, and when nothing of the entry is left', async () => {
+    sonarr.add(3);
+    const follower = create();
+    await follower.follow(7, 1, [3]);
+    await follower.unfollow(7, [2]);
+    sonarr.add(4);
+    await follower.check();
+    expect(sonarr.watched()).toEqual([3]);
+
+    await follower.follow(7, 1, [3]);
+    sonarr.state.episodes.forEach((ep) => (ep.monitored = false));
+    vi.useFakeTimers({ now: Date.now() + 8 * 24 * 60 * 60_000 });
+    await follower.check();
+    sonarr.add(5);
+    await follower.check();
+    expect(sonarr.watched()).toEqual([]);
+  });
+
+  it('leaves other series and whole seasons to the season', async () => {
+    sonarr.state.series[0].tvdbId = 6;
+    expect(await create().follow(7, 1, null)).toBeNull();
+    sonarr.state.series[0] = { id: 7, tvdbId: 5, monitored: true, seasons: [{ seasonNumber: 1, monitored: true }] };
+    expect(await create().follow(7, 1, null)).toBeNull();
+  });
+});

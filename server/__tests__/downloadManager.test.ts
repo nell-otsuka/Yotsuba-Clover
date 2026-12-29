@@ -44,6 +44,7 @@ describe('DownloadManager', () => {
   const inspect = vi.fn();
   const followSubtitles = vi.fn();
   const followUpcoming = vi.fn();
+  const stopFollowing = vi.fn();
   const waitForLibrary = vi.fn();
   const getMovieSnapshot = vi.fn();
   const getReplacedItemIds = vi.fn();
@@ -96,7 +97,7 @@ describe('DownloadManager', () => {
           return { hash, files: listFiles(hash) };
         },
       },
-      importer: { findSaveFolder: async () => '/data', import: importFiles, followUpcoming },
+      importer: { findSaveFolder: async () => '/data', import: importFiles, followUpcoming, stopFollowing },
       remover: {
         cancelOwn: removerCancel,
         deleteFiles,
@@ -193,6 +194,7 @@ describe('DownloadManager', () => {
     inspect.mockReset().mockResolvedValue(undefined);
     followSubtitles.mockReset().mockResolvedValue(true);
     followUpcoming.mockReset().mockResolvedValue(false);
+    stopFollowing.mockReset().mockResolvedValue(undefined);
     waitForLibrary.mockReset().mockResolvedValue(undefined);
     getMovieSnapshot.mockReset().mockResolvedValue(null);
     getReplacedItemIds.mockReset().mockResolvedValue([]);
@@ -1312,6 +1314,16 @@ describe('DownloadManager', () => {
 
     expect(manager.list()).toEqual([]);
     expect(followUpcoming).not.toHaveBeenCalled();
+  });
+
+  it('stops waiting only for the episodes of the entry when it is cancelled', async () => {
+    followUpcoming.mockResolvedValue({ entries: [4], episodeIds: [977] });
+    await manager.start(target, 1, pick('good'));
+    await reach('waiting');
+    const { arrId } = record();
+    await manager.cancel(record().id);
+    expect(stopFollowing).toHaveBeenCalledWith(arrId, [4]);
+    expect(removerCancel.mock.calls[0][1].episodeIds).toEqual(expect.arrayContaining([977]));
   });
 
   describe('overview', () => {

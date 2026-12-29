@@ -1,6 +1,6 @@
 import type { AnimeIds } from './animeIds.js';
-import type { ListSite } from './animeList.js';
-import { type PlacedSeries, placeSeries, type SeriesEpisode } from './animePlaces.js';
+import type { PlacedSeries, SeriesEpisode } from './animePlaces.js';
+import type { AnimeSeries } from './animeSeries.js';
 import type { JellyfinItemDto } from './jellyfinClient.js';
 import type { LoadedLibrary } from './libraryLoader.js';
 
@@ -22,7 +22,8 @@ export interface AnimeReport {
   movies: { title: string; entry: number | null }[];
 }
 
-type Ids = Pick<AnimeIds, 'load' | 'listByShow' | 'listEntries'>;
+type Ids = Pick<AnimeIds, 'load' | 'listEntries'>;
+type Series = Pick<AnimeSeries, 'place'>;
 
 /** A file can hold several episodes. */
 function listInstalled(items: JellyfinItemDto[]): SeriesEpisode[] {
@@ -38,21 +39,14 @@ function listInstalled(items: JellyfinItemDto[]): SeriesEpisode[] {
 }
 
 /** Sonarr counts seasons like TheTVDB. TMDB is for series that are only known there. */
-function placeInstalled(item: JellyfinItemDto, episodes: SeriesEpisode[], ids: Ids): PlacedSeries<SeriesEpisode> {
-  const sites: [ListSite, string | undefined][] = [
-    ['tvdb', item.ProviderIds?.Tvdb],
-    ['tmdb', item.ProviderIds?.Tmdb],
-  ];
-  for (const [site, given] of sites) {
-    const id = Number(given || 0);
-    const entries = id > 0 ? ids.listByShow(site, id) : [];
-    if (entries.length > 0) return placeSeries({ site, id }, episodes, entries);
-  }
-  return placeSeries({ site: 'tvdb', id: 0 }, episodes, []);
+function placeInstalled(item: JellyfinItemDto, episodes: SeriesEpisode[], series: Series): PlacedSeries<SeriesEpisode> {
+  const ids = { tvdb: Number(item.ProviderIds?.Tvdb || 0), tmdb: Number(item.ProviderIds?.Tmdb || 0) };
+  const placed = series.place('tvdb', ids, episodes);
+  return placed.owners.size > 0 ? placed : series.place('tmdb', ids, episodes);
 }
 
 /** How the anime in the library divides into AniList entries, and what does not fit. */
-export async function reportAnime(libraries: LoadedLibrary[], ids: Ids): Promise<AnimeReport> {
+export async function reportAnime(libraries: LoadedLibrary[], ids: Ids, series: Series): Promise<AnimeReport> {
   await ids.load();
   const report: AnimeReport = { series: [], movies: [] };
   for (const { items, episodesBySeries } of libraries) {
@@ -63,7 +57,7 @@ export async function reportAnime(libraries: LoadedLibrary[], ids: Ids): Promise
         continue;
       }
       const episodes = listInstalled(episodesBySeries.get(item.Id) ?? []);
-      const { owners, unplaced, specials, doubled } = placeInstalled(item, episodes, ids);
+      const { owners, unplaced, specials, doubled } = placeInstalled(item, episodes, series);
       report.series.push({
         title: item.Name,
         entries: [...new Set([...owners.values()].map(({ id }) => id))],

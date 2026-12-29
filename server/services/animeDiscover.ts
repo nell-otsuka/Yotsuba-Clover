@@ -1,9 +1,9 @@
 import type { AnimeIds } from './animeIds.js';
+import type { AnimeLinks } from './animeLinks.js';
 import {
   ANILIST_PAGE,
   AnimeNode,
   askAniList,
-  findUnlinkedTitle,
   NODE_FIELDS,
   startOf,
   toDayNumber,
@@ -13,12 +13,9 @@ import {
   DiscoverMediaDto,
   DiscoverOptions,
   DiscoverPageDto,
-  SeerrClient,
 } from './seerrClient.js';
 import { KeptAnswers, LIST_TTL_MS, normalizeSearch, SEARCH_TTL_MS } from '../utils/keptAnswers.js';
-import { TitleAnswers } from '../utils/titleAnswers.js';
 
-const LINK_TTL_MS = 24 * 60 * 60_000;
 /** With fewer people, a few votes make a title the best of all. */
 const MIN_POPULARITY_FOR_RATING = 5000;
 
@@ -132,11 +129,10 @@ const nameOf = ({ english, romaji, native }: AnimeNode['title']) =>
 /** Discover for anime. Every entry of AniList is a title of its own. */
 export class AnimeDiscover {
   private readonly pages = new KeptAnswers<{ media: AnimeCardNode[]; hasMore: boolean }>();
-  private readonly links = new TitleAnswers<string | null>(LINK_TTL_MS, 2000);
 
   constructor(
-    private readonly seerr: Pick<SeerrClient, 'search'>,
-    private readonly animeIds: Pick<AnimeIds, 'load' | 'findTitle' | 'listEntries'>
+    private readonly animeIds: Pick<AnimeIds, 'load' | 'listEntries'>,
+    private readonly links: Pick<AnimeLinks, 'get' | 'find'>
   ) {}
 
   async list(page: number, options: AnimeDiscoverOptions): Promise<DiscoverPageDto> {
@@ -165,25 +161,14 @@ export class AnimeDiscover {
     return [...titles].flatMap((key) => this.animeIds.listEntries(key)).sort((a, b) => a - b);
   }
 
-  /** The title an entry belongs to on TMDB, by its name when no list has it. */
+  /** The title an entry belongs to on TMDB. */
   async findTitle(id: number): Promise<string | null> {
-    await this.animeIds.load();
-    const listed = this.animeIds.findTitle(id);
-    if (listed) return listed;
-    return this.links.get(String(id), async (forget) => {
-      const query = `query ($id: [Int]) {
-        Page(perPage: 1) { media(type: ANIME, id_in: $id) { ${NODE_FIELDS} } }
-      }`;
-      const { media } = await askAniList<AnimeNode>(query, { id: [id] }, true);
-      const found = media[0] ? await findUnlinkedTitle(this.seerr, media[0]) : null;
-      if (!found) forget();
-      return found ? `${found.format === 'anime-movie' ? 'movie' : 'tv'}:${found.tmdbId}` : null;
-    });
+    return (await this.links.find(id))?.key ?? null;
   }
 
   private toCard(entry: AnimeCardNode): DiscoverMediaDto {
     const { id, title, startDate, coverImage } = entry;
-    const titleKey = this.animeIds.findTitle(id);
+    const titleKey = this.links.get(id)?.key;
     const poster = coverImage?.extraLarge ?? '';
     return {
       id: `anilist-${id}`,

@@ -7,6 +7,7 @@ import cookieParser from 'cookie-parser';
 import express from 'express';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAnimeRoutes } from '../routes/animeRoutes.js';
+import type { AnimeSeries } from '../services/animeSeries.js';
 import type { AnimeIds } from '../services/animeIds.js';
 import { createAuthMiddleware, SESSION_COOKIE } from '../middleware/auth.js';
 import { createAuthRoutes } from '../routes/authRoutes.js';
@@ -180,6 +181,8 @@ describe('role permissions', () => {
     app.use('/api/anime', createAnimeRoutes({
       jellyfin: { getUserViews: async () => [] } as unknown as JellyfinClient,
       animeIds: { load: async () => undefined } as unknown as AnimeIds,
+      animeSeries: {} as AnimeSeries,
+      links: { get: () => null, pick: mutation },
       getLibraryUses: () => ({}),
       ...guards,
     }));
@@ -303,6 +306,7 @@ describe('role permissions', () => {
     ['POST', '/api/system/vpn/switch'],
     ['POST', '/api/system/jellyfin/scan'],
     ['POST', '/api/system/prowlarr/sync'],
+    ['PUT', '/api/anime/1/link'],
     ['PUT', '/api/settings/general'],
     ['PUT', '/api/settings/subtitles'],
     ['DELETE', '/api/settings/subtitles'],

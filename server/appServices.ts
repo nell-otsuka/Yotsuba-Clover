@@ -6,7 +6,11 @@ import { AniListFinder } from './services/anilistFinder.js';
 import { AniListHistory } from './services/anilistHistory.js';
 import { AniListSignIn } from './services/anilistSignIn.js';
 import { AnimeDiscover } from './services/animeDiscover.js';
+import { AnimeFollower } from './services/animeFollower.js';
 import { AnimeIds } from './services/animeIds.js';
+import { AnimeLinks } from './services/animeLinks.js';
+import { AnimeSeries } from './services/animeSeries.js';
+import { AnimeFactsStore } from './store/animeFactsStore.js';
 import { ArrClient } from './services/arrClient.js';
 import { BazarrClient } from './services/bazarrClient.js';
 import { DownloadRemover } from './services/downloadRemover.js';
@@ -144,12 +148,25 @@ function createCoreClients(config: ServerConfig) {
 
 type CoreClients = ReturnType<typeof createCoreClients>;
 
+/** What AniList says, where its entries are, and which of them are followed. */
+function createAnimeStores({ dataDir }: ServerConfig, { seerr, titles }: CoreClients) {
+  const animeIds = new AnimeIds(dataDir);
+  const animeFacts = new AnimeFactsStore(dataDir);
+  const animeLinks = new AnimeLinks(dataDir, { ids: animeIds, facts: animeFacts, seerr });
+  const animeSeries = new AnimeSeries(animeIds, animeLinks, animeFacts);
+  const animeFollower = new AnimeFollower(dataDir, {
+    titles, ids: animeIds, series: animeSeries, facts: animeFacts,
+  });
+  return { animeIds, animeFacts, animeLinks, animeSeries, animeFollower };
+}
+
 function createStoresAndTracking(config: ServerConfig, clients: CoreClients) {
   const sessions = new SessionStore(config.dataDir);
   const catalog = new CatalogStore(config.dataDir);
   const artwork = new ArtworkStore(config.dataDir);
   const addedDates = new AddedDateStore(config.dataDir);
-  const animeIds = new AnimeIds(config.dataDir);
+  const anime = createAnimeStores(config, clients);
+  const { animeIds } = anime;
   const animeGenres = new AnimeGenreStore(config.dataDir, animeIds, (keys) =>
     titleFacts.invalidate(keys)
   );
@@ -204,7 +221,7 @@ function createStoresAndTracking(config: ServerConfig, clients: CoreClients) {
     catalog,
     artwork,
     addedDates,
-    animeIds,
+    ...anime,
     animeGenres,
     titleFacts,
     subtitleVisibility,
@@ -238,7 +255,7 @@ function createDownloadStack(config: ServerConfig, clients: CoreClients, stores:
       downloadStore.save();
     }),
     inspector: new TorrentInspector(prowlarr, qbit, downloadStore.ownerTag),
-    importer: new LibraryImporter(titles, qbit),
+    importer: new LibraryImporter(titles, qbit, stores.animeFollower),
     remover,
     qbit,
     getSubtitles: () => (config.bazarrUrl ? subtitleFollower : null),
@@ -275,7 +292,7 @@ export function createAppServices(config: ServerConfig) {
   );
   const overview = new DownloadOverviewReader(downloads, clients.titles);
   const libraries = new LibraryManager(clients.jellyfin, clients.serverSettings);
-  const animeDiscover = new AnimeDiscover(clients.seerr, stores.animeIds);
+  const animeDiscover = new AnimeDiscover(stores.animeIds, stores.animeLinks);
   const anilistSignIn = new AniListSignIn({
     getClient: () => config,
     getChoice: () => clients.serverSettings.get(),

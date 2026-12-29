@@ -108,8 +108,9 @@ async function beginRecordDownload(
   }
   // Nobody waits for the next special
   if (record.season && record.arrId) {
-    const follows = await ctx.deps.importer.followUpcoming(record.arrId, record.season);
-    if (follows) record.followsSeason = true;
+    const follows = await ctx.deps.importer.followUpcoming(record.arrId, record.season, record.episodes);
+    if (follows === true) record.followsSeason = true;
+    else if (follows) record.follows = follows;
     signal.throwIfAborted();
   }
   ctx.setStep(record, 'waiting');
@@ -223,6 +224,13 @@ export async function retryRecord(ctx: DownloadContext, record: DownloadRecord):
   ctx.perform(record, (signal) => downloadRecordPicks(ctx, record, signal));
 }
 
+/** What Sonarr waits for because of this download. Null for the whole season, and for movies. */
+function listOwnEpisodeIds({ season, picks, parts, follows, followsSeason }: DownloadRecord): number[] | null {
+  if (season === null || followsSeason) return null;
+  if (follows) return [...episodeIdsOf(parts), ...follows.episodeIds];
+  return picks.some((p) => !p.episodes) ? null : episodeIdsOf(parts);
+}
+
 export async function cancelRecord(ctx: DownloadContext, record: DownloadRecord): Promise<void> {
   if (ctx.cancellingIds.has(record.id)) return;
   ctx.cancellingIds.add(record.id);
@@ -234,13 +242,13 @@ export async function cancelRecord(ctx: DownloadContext, record: DownloadRecord)
     }
     ({ parts } = record);
     await dropRecordTorrents(ctx, record);
-    const { target, arrId, season, followsSeason } = record;
+    const { target, arrId, season, follows } = record;
+    if (follows && arrId) await ctx.deps.importer.stopFollowing(arrId, follows.entries);
     if (parts.length > 0 || (season === null && arrId !== undefined)) {
-      const isWhole = followsSeason || record.picks.some((p) => !p.episodes);
       await ctx.deps.remover.cancelOwn(target, {
         arrId,
         season,
-        episodeIds: season === null || isWhole ? null : episodeIdsOf(parts),
+        episodeIds: listOwnEpisodeIds({ ...record, parts }),
         libraryFileIds: parts.flatMap((p) => p.libraryFileIds),
       });
     }
