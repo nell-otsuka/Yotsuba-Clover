@@ -75,6 +75,20 @@ export function parseSeasonFilter(raw: unknown): { value: number | null; valid: 
   return { value: null, valid: false };
 }
 
+const EPISODE_RANGES = /^\d{1,4}:\d{1,4}-\d{1,4}(?:,\d{1,4}:\d{1,4}-\d{1,4})*$/;
+
+/** Reads `1:2-13,3:1-1`. Undefined when it is left out, null when it makes no sense. */
+export function parseEpisodeKeys(raw: unknown): Set<string> | undefined | null {
+  if (raw === undefined) return undefined;
+  if (typeof raw !== 'string' || !EPISODE_RANGES.test(raw)) return null;
+  const keys = new Set<string>();
+  for (const range of raw.split(',')) {
+    const [season, from, to] = range.split(/[:-]/).map(Number);
+    for (let number = from; number <= to; number += 1) keys.add(`${season}:${number}`);
+  }
+  return keys;
+}
+
 export function externalSubtitleKeys(item: JellyfinItemDto | null | undefined): Set<string> {
   const keys = new Set<string>();
   for (const s of item?.MediaSources?.[0]?.MediaStreams || []) {
@@ -178,44 +192,52 @@ export function groupSeriesSubtitleTracks(
     .sort(compareGroupedTracks);
 }
 
+/** What is changed of a series: all of it, one season, or exactly these episodes. */
+export interface SeriesPart {
+  season: number | null;
+  /** As `<season>:<number>`. */
+  episodes?: Set<string>;
+}
+
 async function fetchScopedEpisodes(
   jellyfin: JellyfinClient,
   session: { userId: string; jellyfinToken: string },
   seriesJellyfinId: string,
-  season: number | null
+  { season, episodes: only }: SeriesPart
 ): Promise<JellyfinItemDto[]> {
   const episodes = await jellyfin.getSeriesEpisodes(
     session.userId,
     session.jellyfinToken,
     seriesJellyfinId
   );
-  return season === null
-    ? episodes
-    : episodes.filter((ep) => (ep.ParentIndexNumber ?? 1) === season);
+  const isIn = (ep: JellyfinItemDto) => {
+    const own = ep.ParentIndexNumber ?? 1;
+    return (season === null || own === season) && (!only || only.has(`${own}:${ep.IndexNumber}`));
+  };
+  return episodes.filter(isIn);
 }
 
 export async function loadSeriesSubtitleState(
   deps: { jellyfin: JellyfinClient; subtitleVisibility: SubtitleVisibilityStore },
   session: { userId: string; jellyfinToken: string },
   seriesJellyfinId: string,
-  season: number | null
+  part: SeriesPart
 ) {
-  const scoped = await fetchScopedEpisodes(deps.jellyfin, session, seriesJellyfinId, season);
+  const scoped = await fetchScopedEpisodes(deps.jellyfin, session, seriesJellyfinId, part);
   return { totalEpisodes: scoped.length, tracks: groupSeriesSubtitleTracks(scoped, deps.subtitleVisibility) };
 }
 
 export async function applySeriesVisibilityBatch(
   deps: { jellyfin: JellyfinClient; subtitleVisibility: SubtitleVisibilityStore },
   session: { userId: string; jellyfinToken: string },
-  input: {
+  input: SeriesPart & {
     seriesJellyfinId: string;
-    season: number | null;
     signature?: string;
     match?: BatchVisibilityMatch;
     hidden: boolean;
   }
 ) {
-  const scoped = await fetchScopedEpisodes(deps.jellyfin, session, input.seriesJellyfinId, input.season);
+  const scoped = await fetchScopedEpisodes(deps.jellyfin, session, input.seriesJellyfinId, input);
   const targetSig =
     input.signature ||
     subtitleTrackSignature({

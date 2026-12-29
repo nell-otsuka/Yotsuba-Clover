@@ -11,6 +11,7 @@ import { AnimeLibrary } from './services/animeLibrary.js';
 import { AnimeFollower } from './services/animeFollower.js';
 import { AnimeIds } from './services/animeIds.js';
 import { AnimeLinks } from './services/animeLinks.js';
+import { AnimeMove } from './services/animeMove.js';
 import { AnimeRecommendations } from './services/animeRecommendations.js';
 import { AnimeSeries } from './services/animeSeries.js';
 import { AnimeFactsStore } from './store/animeFactsStore.js';
@@ -314,6 +315,11 @@ export function createAppServices(config: ServerConfig) {
     getClient: () => config,
     getChoice: () => clients.serverSettings.get(),
   });
+  const animeMove = new AnimeMove({
+    dataDir: config.dataDir, jellyfin: clients.jellyfin, ids: stores.animeIds, library: stores.animeLibrary,
+    follower: stores.animeFollower, profiles: stores.profiles,
+    getSources: () => clients.serverSettings.get(), getLibraryUses: clients.getLibraryUses,
+  });
   const anilistFinder = new AniListFinder(clients.anilist, stores.animeIds);
 
   return {
@@ -325,6 +331,7 @@ export function createAppServices(config: ServerConfig) {
     overview,
     libraries,
     animeDiscover,
+    animeMove,
     anilistSignIn,
     anilistFinder,
   };

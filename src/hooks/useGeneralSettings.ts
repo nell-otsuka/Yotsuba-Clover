@@ -13,6 +13,8 @@ const DEFAULT_SETTINGS: GeneralSettings = {
   checkSubtitles: true,
   libraries: {},
   collections: null,
+  animeSeries: 'anilist',
+  animeMovies: 'anilist',
   anilistSignIn: false,
   appAddress: '',
   setupDone: true,
@@ -25,6 +27,8 @@ const SCAN_CHECK_MS = 3000;
 const HOST_KEYS: (keyof GeneralSettings)[] = [
   'libraries',
   'collections',
+  'animeSeries',
+  'animeMovies',
   'subtitleLanguage',
   'setupDone',
 ];

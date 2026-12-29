@@ -59,6 +59,7 @@ export interface DetailViewActions {
   onOpenReleases: (item: MediaItem, season?: number, episode?: number) => void;
   onOpenArtwork?: (item: MediaItem) => void;
   onEditCollections?: (item: MediaItem) => void;
+  onChangeLink?: (item: MediaItem) => void;
   onDeleteTitle: (item: MediaItem) => void;
   /** For one season on its own page. */
   onFetchSubtitles: (item: MediaItem, season?: number) => void;
@@ -133,6 +134,7 @@ function createActionHandlers(input: ActionHandlerInput): DetailActionBarHandler
     onOpenReleases: openReleases,
     onOpenArtwork: actions.onOpenArtwork,
     onEditCollections: actions.onEditCollections,
+    onChangeLink: actions.onChangeLink,
     onDeleteTitle: actions.onDeleteTitle,
     onFetchSubtitles: () => actions.onFetchSubtitles(item, context.ownSeason),
     onToggleInCatalog: actions.onToggleInCatalog,

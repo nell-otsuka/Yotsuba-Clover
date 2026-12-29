@@ -17,9 +17,9 @@ function load(): string[] {
  * Whether the episodes of a title are shown and played in the order they came out, specials
  * included. The title page and the player share it, and this device keeps it for each title.
  */
-export function useReleaseOrder(item: Pick<MediaItem, 'id' | 'tmdbId'>) {
+export function useReleaseOrder(item: Pick<MediaItem, 'id' | 'entryId' | 'tmdbId'>) {
   // The id changes once a title is installed
-  const key = item.tmdbId ? `tv:${item.tmdbId}` : item.id;
+  const key = item.tmdbId && !item.entryId ? `tv:${item.tmdbId}` : item.id;
   const [kept, setKept] = useState(load);
 
   const setInOrder = useCallback((inOrder: boolean) => {

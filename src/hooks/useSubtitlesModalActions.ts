@@ -15,6 +15,7 @@ export type SubtitleScope = 'episode' | 'season' | 'all';
 
 interface UseSubtitleActionsArgs {
   item: MediaItem;
+  cardEpisodes?: string;
   season: number | undefined;
   jellyfinItemId: string | null;
   targetQuery: SubtitleTargetQuery | null;
@@ -33,6 +34,19 @@ interface UseSubtitleActionsArgs {
   setSearchError: Dispatch<SetStateAction<string | null>>;
   onChanged?: (jellyfinItemId: string) => void;
   onFailed: (item: MediaItem, reason: string) => void;
+}
+
+/** For the card of an AniList entry, whose series has other episodes too. */
+export function listCardEpisodes({ entryId, episodes }: MediaItem): string | undefined {
+  if (!entryId || !episodes?.length) return undefined;
+  const inOrder = [...episodes].sort((a, b) => (a.season ?? 1) - (b.season ?? 1) || a.number - b.number);
+  const ranges: { season: number; from: number; to: number }[] = [];
+  for (const { season = 1, number } of inOrder) {
+    const last = ranges.at(-1);
+    if (last?.season === season && number <= last.to + 1) last.to = number;
+    else ranges.push({ season, from: number, to: number });
+  }
+  return ranges.map(({ season, from, to }) => `${season}:${from}-${to}`).join(',');
 }
 
 function errorMessage(err: unknown, fallback: string): string {
@@ -97,6 +111,7 @@ async function toggleSeriesTrack(
     await subtitlesApi.setVisibilityBatch({
       seriesJellyfinId,
       season: targetScope === 'season' ? targetSeason : undefined,
+      episodes: args.cardEpisodes,
       signature: track.signature,
       hidden: nextHidden,
     });

@@ -659,6 +659,14 @@ describe('subtitles manager routes', () => {
     });
     expect(allRes.status).toBe(200);
     expect(await allRes.json()).toEqual({ matchedEpisodes: 3, totalEpisodes: 4 });
+
+    const ask = (episodes: string) =>
+      fetch(`${base}/api/subtitles/series-state?seriesJellyfinId=series-1&episodes=${episodes}`, {
+        headers: { Cookie: `${SESSION_COOKIE}=${adminCookie}` },
+      });
+    // Only what a card has of the series
+    expect(await (await ask('1:2-9')).json()).toMatchObject({ totalEpisodes: 1 });
+    expect((await ask('1:2-3,x')).status).toBe(400);
   });
 
   it('returns 502 from GET /state when Jellyfin fails and does not expose unmatched container paths', async () => {

@@ -14,7 +14,7 @@ import { isMovieFormat } from '../utils/format';
 import { resolvePlayableJellyfinId } from '../utils/playbackHelpers';
 import { groupEpisodesBySeason, pickDefaultSeason } from '../utils/seasons';
 import { useIsOpen } from './useIsOpen';
-import { useSubtitleActions } from './useSubtitlesModalActions';
+import { listCardEpisodes, useSubtitleActions } from './useSubtitlesModalActions';
 import type { SubtitleScope } from './useSubtitlesModalActions';
 
 export interface SubtitlesModalRequestData {
@@ -38,6 +38,8 @@ function buildScopeTabs(
   const tabs: { id: SubtitleScope; label: string }[] = [
     { id: 'episode', label: season === 0 ? 'This Special' : 'This Episode' },
   ];
+  // A card is no season, and its series has more than what is on it
+  if (item.entryId) return [...tabs, { id: 'all', label: 'All Episodes' }];
   if (season !== undefined) {
     tabs.push({ id: 'season', label: nameSeason({ joined: item.joined }, season) });
   }
@@ -151,6 +153,8 @@ async function runGuardedQuery<T>(args: GuardedQueryArgs<T>) {
 
 function useSubtitleQueries(args: {
   seriesJellyfinId?: string;
+  /** Only these of the series. */
+  cardEpisodes?: string;
   scope: SubtitleScope;
   season: number | undefined;
   targetQuery: SubtitleTargetQuery | null;
@@ -167,7 +171,7 @@ function useSubtitleQueries(args: {
   const [error, setError] = useState<string | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
   const reqIds = useRef<Record<'state' | 'search' | 'series', number>>({ state: 0, search: 0, series: 0 });
-  const { seriesJellyfinId, scope, season, targetQuery, subtitleSearch } = args;
+  const { seriesJellyfinId, cardEpisodes, scope, season, targetQuery, subtitleSearch } = args;
 
   const loadState = useCallback(
     () =>
@@ -199,10 +203,10 @@ function useSubtitleQueries(args: {
     return runGuardedQuery({
       reqIds, key: 'series', ready: true, setLoading: setLoadingSeriesState, setError,
       fallbackError: 'Could not load the subtitles',
-      run: () => subtitlesApi.getSeriesState(seriesJellyfinId, scope === 'season' ? season : undefined),
+      run: () => subtitlesApi.getSeriesState(seriesJellyfinId, scope === 'season' ? season : undefined, cardEpisodes),
       onSuccess: setSeriesState,
     });
-  }, [seriesJellyfinId, scope, season]);
+  }, [seriesJellyfinId, cardEpisodes, scope, season]);
 
   useEffect(() => { setLanguageFilter('all'); void loadState(); if (subtitleSearch) void runSearch(); }, [loadState, runSearch, subtitleSearch]);
   useEffect(() => { if (scope !== 'episode') void loadSeriesState(); }, [scope, loadSeriesState]);
@@ -234,8 +238,10 @@ export function useSubtitlesModalState({
     () => buildScopeTabs(item, selection.season, selection.seasons.length),
     [item, selection.season, selection.seasons.length]
   );
+  const cardEpisodes = useMemo(() => listCardEpisodes(item), [item]);
   const queries = useSubtitleQueries({
     seriesJellyfinId: item.jellyfinId,
+    cardEpisodes,
     scope,
     season: selection.season,
     targetQuery: selection.targetQuery,
@@ -256,7 +262,7 @@ export function useSubtitlesModalState({
   loadSeriesStateRef.current = queries.loadSeriesState;
 
   const actions = useSubtitleActions({
-    item, season: selection.season, jellyfinItemId: selection.jellyfinItemId,
+    item, cardEpisodes, season: selection.season, jellyfinItemId: selection.jellyfinItemId,
     targetQuery: selection.targetQuery, scope, isOpenRef, activeItemIdRef, scopeRef, seasonRef,
     canBatchScopeRef, loadStateRef, loadSeriesStateRef, setTracks: queries.setTracks,
     setSeriesState: queries.setSeriesState, setResults: queries.setResults,

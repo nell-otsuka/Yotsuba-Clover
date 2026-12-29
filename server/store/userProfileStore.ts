@@ -178,6 +178,11 @@ export class UserProfileStore {
     return this.getPrefs(key);
   }
 
+  /** Everyone something is saved for. */
+  listUserIds(): string[] {
+    return [...this.cache.keys()];
+  }
+
   getAniListMatches(userId: string): Record<string, SavedAniListMatch> {
     return { ...(this.getPrefs(userId).anilistMatches || {}) };
   }

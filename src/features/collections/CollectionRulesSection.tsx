@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import type { CollectionChoices, MediaLibrary } from '../../api/settingsApi';
 import type { CategoryTab, MediaItem, UserAccount } from '../../types';
 import type { Collection, CollectionKind } from '../../utils/collections';
-import { KIND_LABELS, withGenresOf } from '../../utils/collections';
+import { KIND_LABELS } from '../../utils/collections';
 import { nameLanguage } from '../../utils/subtitles';
 import {
   Chips,
@@ -62,11 +62,11 @@ export function CollectionRulesSection({
   onToggleRow,
   onChange,
 }: CollectionRulesSectionProps) {
-  const { genreSource, fromYear, toYear } = draft;
+  const { fromYear, toYear } = draft;
   const options = useMemo(
     () => ({
       genres: listOptions(
-        titles.flatMap((t) => withGenresOf(t, { genreSource }).genres),
+        titles.flatMap((t) => t.genres),
         collection.genres
       ),
       languages: listOptions(
@@ -79,7 +79,7 @@ export function CollectionRulesSection({
         collection.studios
       ),
     }),
-    [titles, collection, genreSource]
+    [titles, collection]
   );
   const kinds = (Object.keys(KIND_LABELS) as CollectionKind[])
     .filter((kind) => !kind.startsWith('anime') || categories.includes('anime'))
@@ -107,14 +107,6 @@ export function CollectionRulesSection({
       <Chips options={all} chosen={chosen} onChange={(next) => onChange({ [key]: next })} />
     );
 
-  const handleGenreSourceChange = (next: string) => {
-    const nextSource = next === 'tmdb' ? next : undefined;
-    const names = new Set(titles.flatMap((t) => withGenresOf(t, { genreSource: nextSource }).genres));
-    // The other source may not know them
-    const genres = draft.genres.filter((genre) => names.has(genre));
-    onChange({ genreSource: nextSource, genres });
-  };
-
   return (
     <div className="flex flex-col gap-2.5">
       <div>
@@ -125,20 +117,6 @@ export function CollectionRulesSection({
         {choice('kinds', 'Type', kinds, draft.kinds, 'kinds')}
         {choice('libraries', 'Libraries', libraryOptions, draft.libraries, 'libraries')}
         {choice('genres', 'Genres', options.genres, draft.genres, 'genres')}
-        {categories.includes('anime') &&
-          row(
-            'genreSource',
-            'Anime Genres From',
-            draft.genreSource === 'tmdb' ? 'TMDB' : 'AniList',
-            <SingleChips
-              options={[
-                { value: '', label: 'AniList' },
-                { value: 'tmdb', label: 'TMDB' },
-              ]}
-              chosen={draft.genreSource ?? ''}
-              onChange={handleGenreSourceChange}
-            />
-          )}
         {choice('languages', 'Original Language', options.languages, draft.languages, 'languages')}
         {choice('studios', 'Studios', options.studios, draft.studios, 'studios')}
         {row(

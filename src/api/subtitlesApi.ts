@@ -82,8 +82,10 @@ export const subtitlesApi = {
       `/api/subtitles/state?${buildParams(q)}`
     ),
 
-  getSeriesState: (seriesJellyfinId: string, season?: number) => {
+  /** `episodes` leaves out everything else of the series. */
+  getSeriesState: (seriesJellyfinId: string, season?: number, episodes?: string) => {
     const params = new URLSearchParams({ seriesJellyfinId });
+    if (episodes) params.set('episodes', episodes);
     if (season !== undefined) params.set('season', String(season));
     return apiFetch<SeriesSubtitleState>(`/api/subtitles/series-state?${params.toString()}`);
   },
@@ -120,6 +122,8 @@ export const subtitlesApi = {
   setVisibilityBatch: (payload: {
     seriesJellyfinId: string;
     season?: number;
+    /** As `<season>:<first>-<last>`, with commas between. */
+    episodes?: string;
     signature?: string;
     match?: {
       label: string;

@@ -31,6 +31,8 @@ export interface DetailActionBarHandlers {
   onOpenReleases: (item: MediaItem) => void;
   onOpenArtwork?: (item: MediaItem) => void;
   onEditCollections?: (item: MediaItem) => void;
+  /** For the card of an AniList entry. */
+  onChangeLink?: (item: MediaItem) => void;
   onDeleteTitle: (item: MediaItem) => void;
   onFetchSubtitles: (item: MediaItem) => void;
   onToggleInCatalog: (item: MediaItem) => void;
@@ -198,7 +200,7 @@ function UninstalledActions({
 
 export function DetailActionBar({ item, state, handlers }: DetailActionBarProps) {
   const features = useFeatures();
-  const canDownload = state.isAdmin && features.canDownload(item.format);
+  const canDownload = state.isAdmin && features.canDownload(item.format) && item.tmdbId > 0;
   const canDelete = features.canDelete(item.format);
 
   if (state.isSeason && !state.hasPlayableMedia) {

@@ -50,6 +50,22 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('SubtitlesModal', () => {
+  it('changes only the episodes of a card, not its whole series', async () => {
+    const setBatch = vi.spyOn(subtitlesApi, 'setVisibilityBatch').mockResolvedValue({ matchedEpisodes: 2, totalEpisodes: 2 });
+    vi.mocked(subtitlesApi.getSeriesState).mockResolvedValue({
+      totalEpisodes: 2,
+      tracks: [{ signature: 'en', label: 'English', episodeCount: 2, hiddenCount: 0, variantLabels: [] } as unknown as SeriesSubtitleTrack],
+    });
+    const card = { ...series, id: 'al-7', entryId: 7, episodes: series.episodes };
+    render(<SubtitlesModal request={{ item: card }} onClose={vi.fn()} onAskConfirm={vi.fn()} onFailed={vi.fn()} />);
+    const user = userEvent.setup();
+    expect((await screen.findAllByRole('tab')).map((t) => t.textContent)).toEqual(['This Episode', 'All Episodes']);
+    await user.click(tab('All Episodes'));
+    expect(subtitlesApi.getSeriesState).toHaveBeenLastCalledWith('jf-series-1', undefined, '0:1-1,1:1-2');
+    await user.click(await screen.findByRole('checkbox'));
+    expect(setBatch).toHaveBeenCalledWith(expect.objectContaining({ episodes: '0:1-1,1:1-2', season: undefined }));
+  });
+
   it('switches between episode, season and all with the arrow keys, around the ends', async () => {
     const user = renderModal(0);
     expect(await screen.findByText('No subtitles installed')).toBeInTheDocument();
@@ -68,12 +84,12 @@ describe('SubtitlesModal', () => {
 
     await user.keyboard('{ArrowRight}');
     expectActiveTab('Specials');
-    expect(subtitlesApi.getSeriesState).toHaveBeenLastCalledWith('jf-series-1', 0);
+    expect(subtitlesApi.getSeriesState).toHaveBeenLastCalledWith('jf-series-1', 0, undefined);
     await user.keyboard('{ArrowLeft}');
     expectActiveTab('This Special');
     await user.keyboard('{ArrowLeft}');
     expectActiveTab('All Seasons');
-    expect(subtitlesApi.getSeriesState).toHaveBeenLastCalledWith('jf-series-1', undefined);
+    expect(subtitlesApi.getSeriesState).toHaveBeenLastCalledWith('jf-series-1', undefined, undefined);
   });
 
   it('announces what could not be loaded', async () => {

@@ -2,6 +2,7 @@ import {
   ExternalLink,
   Image as ImageIcon,
   LibraryBig,
+  Link,
   RotateCcw,
   Square,
   Subtitles,
@@ -16,6 +17,11 @@ import { findWaiting, isSeen } from '../../utils/watchAction';
 import type { DetailActionBarHandlers, DetailActionBarState } from './DetailActionBar';
 
 const describeSize = (sizeGB?: number) => (sizeGB ? ` (${formatGB(sizeGB)})` : '');
+
+function buildLinkAction(item: MediaItem, { onChangeLink }: DetailActionBarHandlers): MenuAction[] {
+  if (!item.entryId || !onChangeLink) return [];
+  return [{ label: 'Change Link', icon: Link, onSelect: () => onChangeLink(item) }];
+}
 
 function buildPlaybackReadyActions(
   item: MediaItem,
@@ -63,7 +69,7 @@ function buildAdminReadyActions(
       onSelect: () => handlers.onEditCollections?.(item),
     });
   }
-  actions.push({
+  actions.push(...buildLinkAction(item, handlers), {
     label: 'Manage Subtitles',
     icon: Subtitles,
     onSelect: () => handlers.onFetchSubtitles(item),
@@ -119,5 +125,5 @@ export function buildSavedMenuActions(
       onSelect: () => handlers.onEditCollections?.(item),
     });
   }
-  return actions;
+  return [...actions, ...buildLinkAction(item, handlers)];
 }

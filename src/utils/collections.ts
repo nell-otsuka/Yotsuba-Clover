@@ -17,7 +17,6 @@ export interface Collection {
   toYear: number | null;
   added: string[];
   removed: string[];
-  genreSource?: 'tmdb';
   movieFolder: string;
   seriesFolder: string;
   shownTo: string[] | null;
@@ -61,7 +60,7 @@ export const DEFAULT_COLLECTIONS: Collection[] = [
 
 /** The parts of a title that decide where it belongs. */
 type Sortable = Pick<MediaItem, 'id' | 'tmdbId' | 'category' | 'format' | 'genres' | 'year'> &
-  Partial<Pick<MediaItem, 'entryId' | 'libraryId' | 'language' | 'studio' | 'studios' | 'tmdbGenres'>>;
+  Partial<Pick<MediaItem, 'entryId' | 'libraryId' | 'language' | 'studio' | 'studios'>>;
 
 function readKind({ category, format }: Pick<MediaItem, 'category' | 'format'>): CollectionKind {
   const isMovie = isMovieFormat(format);
@@ -82,15 +81,6 @@ function readChoice(item: Sortable, { added, removed }: Collection): boolean | u
   return key === undefined ? undefined : added.includes(key);
 }
 
-/** Anime can have the genres of AniList or of TMDB, whichever its collection uses. */
-export function withGenresOf<T extends Pick<MediaItem, 'genres' | 'tmdbGenres'>>(
-  item: T,
-  collection: Pick<Collection, 'genreSource'> | undefined
-): T {
-  const isOther = collection?.genreSource === 'tmdb' && item.tmdbGenres;
-  return isOther ? { ...item, genres: item.tmdbGenres! } : item;
-}
-
 function fitsRules(item: Sortable, collection: Collection): boolean {
   const { kinds, libraries, genres, languages, studios, fromYear, toYear } = collection;
   const lists = [kinds, libraries, genres, languages, studios];
@@ -101,7 +91,7 @@ function fitsRules(item: Sortable, collection: Collection): boolean {
   return (
     fits(kinds, [readKind(item)]) &&
     fits(libraries, [item.libraryId]) &&
-    fits(genres, withGenresOf(item, collection).genres) &&
+    fits(genres, item.genres) &&
     fits(languages, [item.language]) &&
     fits(studios, item.studios?.length ? item.studios : [item.studio]) &&
     (!fromYear || year >= fromYear) &&

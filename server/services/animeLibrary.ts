@@ -197,10 +197,21 @@ export class AnimeLibrary {
   /** Which card every episode is on, or null when this title has none. */
   place = (item: JellyfinItemDto, episodes: LibraryEpisode[]): CardPlace[] | null => {
     if (!this.usesAniList(item.Type === 'Movie' ? 'anime-movie' : 'anime-series')) return null;
-    if (item.Type !== 'Movie') return this.deps.cards.place(item, episodes);
-    const entryId = this.findFirst(`movie:${Number(item.ProviderIds?.Tmdb || 0)}`);
-    return entryId ? episodes.map((episode) => ({ entryId, own: 1, episode })) : null;
+    return this.placeAny(item, episodes);
   };
+
+  private placeAny(item: JellyfinItemDto, episodes: LibraryEpisode[]): CardPlace[] | null {
+    if (item.Type !== 'Movie') return this.deps.cards.place(item, episodes);
+    const entryId = this.findFirst(movieKeyOf(item));
+    return entryId ? episodes.map((episode) => ({ entryId, own: 1, episode })) : null;
+  }
+
+  /** The same for a library that has no cards yet. */
+  async findPlaces(item: JellyfinItemDto, episodes: LibraryEpisode[]): Promise<CardPlace[]> {
+    await this.deps.ids.load();
+    if (item.Type === 'Movie') await this.deps.facts.refresh(this.listEntries(movieKeyOf(item)));
+    return this.placeAny(item, episodes) ?? [];
+  }
 
   /** The ids of a series that is not installed. */
   findIds(tmdbId: number): Record<string, string> {
@@ -282,6 +293,8 @@ export class AnimeLibrary {
     return this.deps.cards.open(id, { ...input, getEntry: this.deps.history.createEntryFinder(userId) });
   }
 }
+
+const movieKeyOf = (item: JellyfinItemDto) => `movie:${Number(item.ProviderIds?.Tmdb || 0)}`;
 
 /** Paused, dropped or taken out of Continue Watching, and not played since. */
 function isShelved(

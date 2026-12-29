@@ -18,6 +18,7 @@ import {
   groupSeriesSubtitleTracks,
   loadSeriesSubtitleState,
   parseEpisode,
+  parseEpisodeKeys,
   parseFormat,
   parseSeasonFilter,
 } from '../services/subtitles/subtitleTracks.js';
@@ -199,16 +200,18 @@ function registerSeriesRoutes(router: Router, ops: SubtitlesOpsDeps, requireAdmi
   router.get('/series-state', requireAdmin, async (req: AuthenticatedRequest, res) => {
     const seriesJellyfinId = readTrimmed(req.query.seriesJellyfinId);
     const parsedSeason = parseSeasonFilter(req.query.season);
+    const episodes = parseEpisodeKeys(req.query.episodes);
     if (!seriesJellyfinId) {
       res.status(400).json({ error: 'seriesJellyfinId is required' });
       return;
     }
-    if (!parsedSeason.valid) {
-      res.status(400).json({ error: 'season must be a non-negative integer' });
+    if (!parsedSeason.valid || episodes === null) {
+      res.status(400).json({ error: 'Choose the episodes first' });
       return;
     }
     try {
-      res.json(await loadSeriesSubtitleState(ops, req.session!, seriesJellyfinId, parsedSeason.value));
+      const part = { season: parsedSeason.value, episodes };
+      res.json(await loadSeriesSubtitleState(ops, req.session!, seriesJellyfinId, part));
     } catch (err) {
       sendSubtitleError(res, err, 'Could not load the subtitles');
     }
@@ -218,6 +221,7 @@ function registerSeriesRoutes(router: Router, ops: SubtitlesOpsDeps, requireAdmi
     const body = (req.body || {}) as {
       seriesJellyfinId?: string;
       season?: number;
+      episodes?: string;
       signature?: string;
       match?: BatchVisibilityMatch;
       hidden?: boolean;
@@ -227,14 +231,15 @@ function registerSeriesRoutes(router: Router, ops: SubtitlesOpsDeps, requireAdmi
     const signature = readTrimmed(body.signature);
     const match = hasValidMatch(body.match) ? body.match : undefined;
     const parsedSeason = parseSeasonFilter(body.season);
+    const episodes = parseEpisodeKeys(body.episodes);
     if (!seriesJellyfinId || (!signature && !match) || typeof body.hidden !== 'boolean') {
       res.status(400).json({
         error: 'seriesJellyfinId, signature or match track details, and hidden boolean are required',
       });
       return;
     }
-    if (!parsedSeason.valid) {
-      res.status(400).json({ error: 'season must be a non-negative integer' });
+    if (!parsedSeason.valid || episodes === null) {
+      res.status(400).json({ error: 'Choose the episodes first' });
       return;
     }
     try {
@@ -242,6 +247,7 @@ function registerSeriesRoutes(router: Router, ops: SubtitlesOpsDeps, requireAdmi
         await applySeriesVisibilityBatch(ops, req.session!, {
           seriesJellyfinId,
           season: parsedSeason.value,
+          episodes,
           signature: signature || undefined,
           match,
           hidden: body.hidden,

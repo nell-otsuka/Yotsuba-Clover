@@ -13,6 +13,7 @@ export function useAppModals() {
   const [releaseRequest, setReleaseRequest] = useState<ReleasePickerRequestData | null>(null);
   const [collectionsItem, setCollectionsItem] = useState<MediaItem | null>(null);
   const [artworkItem, setArtworkItem] = useState<MediaItem | null>(null);
+  const [linkItem, setLinkItem] = useState<MediaItem | null>(null);
   const [subtitlesRequest, setSubtitlesRequest] = useState<SubtitlesModalRequestData | null>(null);
   const [subtitlesVersion, setSubtitlesVersion] = useState(0);
   const [serviceToOpen, setServiceToOpen] = useState<ServiceId | null>(null);
@@ -31,6 +32,7 @@ export function useAppModals() {
     setReleaseRequest(null);
     setCollectionsItem(null);
     setArtworkItem(null);
+    setLinkItem(null);
     setSubtitlesRequest(null);
     setServiceToOpen(null);
     setConfirmRequest(null);
@@ -49,6 +51,8 @@ export function useAppModals() {
     setCollectionsItem,
     artworkItem,
     setArtworkItem,
+    linkItem,
+    setLinkItem,
     subtitlesRequest,
     setSubtitlesRequest,
     subtitlesVersion,
