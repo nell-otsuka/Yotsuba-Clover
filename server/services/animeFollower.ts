@@ -86,11 +86,7 @@ export class AnimeFollower {
     );
     const ids = [...new Set(wanted.flatMap((ep) => ownerOf(ep) ?? []))];
     if (ids.length === 0) return null;
-    await this.deps.facts.refresh(ids);
-    const isRunning = (id: number) =>
-      this.deps.facts.get(id)?.status === 'RELEASING' ||
-      episodes.some((ep) => ownerOf(ep) === id && !hasAired(ep));
-    const running = ids.filter(isRunning);
+    const running = await this.findRunning(ids, episodes, ownerOf);
     if (running.length === 0) return { entries: [], episodeIds: [] };
 
     const saved = this.follows.get(series.tvdbId) ?? { entries: {}, seen: [] };
@@ -108,6 +104,63 @@ export class AnimeFollower {
     });
     this.save();
     return { entries: fresh, episodeIds: upcoming.map(({ id }) => id) };
+  }
+
+  /** The entries that still get episodes. */
+  private async findRunning(
+    ids: number[],
+    episodes: OwnEpisode[],
+    ownerOf: (ep: OwnEpisode) => number | undefined
+  ): Promise<number[]> {
+    await this.deps.facts.refresh(ids);
+    return ids.filter(
+      (id) =>
+        this.deps.facts.get(id)?.status === 'RELEASING' ||
+        episodes.some((ep) => ownerOf(ep) === id && !hasAired(ep))
+    );
+  }
+
+  /**
+   * Seasons that Sonarr follows as a whole are followed by episode from now on. What it waits for
+   * stays the same. A season with episodes that belong to no entry is left alone.
+   */
+  async leaveSeasons(): Promise<void> {
+    if (!this.deps.titles.sources.includes('sonarr')) return;
+    const all = await this.deps.titles.request<FollowedSeries[]>('sonarr', 'series');
+    for (const series of all) {
+      if (series.monitored && series.tvdbId) await this.leaveSeasonsOf(series, series.tvdbId);
+    }
+    this.save();
+  }
+
+  private async leaveSeasonsOf(series: FollowedSeries, tvdbId: number): Promise<void> {
+    const { titles } = this.deps;
+    const { episodes, ownerOf } = await this.read(series);
+    const whole = series.seasons
+      .filter(({ monitored }) => monitored)
+      .map(({ seasonNumber }) => ({
+        seasonNumber,
+        own: episodes.filter(({ season }) => season === seasonNumber),
+      }))
+      .filter(({ own }) => own.length > 0 && own.every((ep) => ownerOf(ep)));
+    if (whole.length === 0) return;
+    const own = whole.flatMap((season) => season.own);
+    const running = await this.findRunning([...new Set(own.map((ep) => ownerOf(ep)!))], episodes, ownerOf);
+    const isLeft = (number: number) => whole.some(({ seasonNumber }) => seasonNumber === number);
+    const seasons = series.seasons.map((s) => (isLeft(s.seasonNumber) ? { ...s, monitored: false } : s));
+    await titles.request('sonarr', `series/${series.id}`, { method: 'PUT', body: { ...series, seasons } });
+    try {
+      // Sonarr turns every episode off together with its season
+      await this.monitor(series, own.filter(({ monitored }) => monitored));
+    } catch (err) {
+      await titles.request('sonarr', `series/${series.id}`, { method: 'PUT', body: series });
+      throw err;
+    }
+    if (running.length === 0) return;
+    const now = new Date().toISOString();
+    const saved = this.follows.get(tvdbId)?.entries ?? {};
+    const entries = { ...Object.fromEntries(running.map((id) => [id, now])), ...saved };
+    this.follows.set(tvdbId, { entries, seen: episodes.map(keyOf) });
   }
 
   /** For a download that was cancelled. */

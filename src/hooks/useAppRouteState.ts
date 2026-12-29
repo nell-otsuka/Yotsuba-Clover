@@ -1,7 +1,7 @@
 import type { MutableRefObject } from 'react';
 import { useMemo, useRef } from 'react';
 import type { MediaItem } from '../types';
-import { findCollection, withGenresOf } from '../utils/collections';
+import { findCollection } from '../utils/collections';
 import type { AppRoute } from '../utils/routes';
 import { homeRoute, resolveRouteItem, routeForTab, routeToActiveTab } from '../utils/routes';
 import type { AppDataState } from './useAppData';
@@ -112,10 +112,6 @@ export function useResolvedRouteState(
   );
   const { collections } = data.features;
   const itemCollection = findCollection(resolvedItem, collections, lastCollectionRef.current);
-  const shownItem = useMemo(
-    () => resolvedItem && withGenresOf(resolvedItem, itemCollection),
-    [resolvedItem, itemCollection]
-  );
 
   const itemHome = useMemo(
     () => (itemCollection ? routeForTab(itemCollection.id) : homeRoute(data.features)),
@@ -125,8 +121,8 @@ export function useResolvedRouteState(
   return {
     resolvedItem,
     openedCollection,
-    selectedItem: route.kind === 'title' ? shownItem : null,
-    watchingItem: route.kind === 'watch' ? shownItem : null,
+    selectedItem: route.kind === 'title' ? resolvedItem : null,
+    watchingItem: route.kind === 'watch' ? resolvedItem : null,
     itemHome,
     activeTab: routeToActiveTab(route, itemCollection?.id),
   };

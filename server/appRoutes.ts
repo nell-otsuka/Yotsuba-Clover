@@ -66,7 +66,7 @@ function registerMediaRoutes(app: Express, s: AppServices): void {
     createSubtitlesRoutes({ bazarr, titles, jellyfin, subtitleVisibility, subtitleFits, subtitleGuard, requireAdmin })
   );
   app.use('/api/anime', createAnimeRoutes({
-    jellyfin, animeIds, animeSeries, links, library: ownAnime, getLibraryUses, requireAuth, requireAdmin,
+    jellyfin, animeIds, animeSeries, links, library: ownAnime, seerr, getLibraryUses, requireAuth, requireAdmin,
   }));
   app.use(
     '/api/discover',
@@ -98,6 +98,7 @@ function registerAdminAndIntegrationRoutes(app: Express, config: ServerConfig, s
     '/api/settings',
     createSettingsRoutes({
       settings, services, jellyfin, libraries, titles, bazarr, requireAuth, requireAdmin,
+      prepareAnime: s.animeMove.prepare,
       getOpenSubtitlesApiKey: () => config.openSubtitlesApiKey,
     })
   );

@@ -34,7 +34,15 @@ function createSonarr() {
       const { episodeIds, monitored } = opts!.body as { episodeIds: number[]; monitored: boolean };
       state.episodes.filter((ep) => episodeIds.includes(ep.id)).forEach((ep) => (ep.monitored = monitored));
     }
-    if (url === 'series/7' && opts?.method === 'PUT') Object.assign(state.series[0], opts.body);
+    if (url === 'series/7' && opts?.method === 'PUT') {
+      const next = structuredClone(opts.body) as (typeof state.series)[0];
+      // Sonarr changes the episodes together with their season
+      for (const { seasonNumber, monitored } of next.seasons) {
+        if (state.series[0].seasons.find((s) => s.seasonNumber === seasonNumber)?.monitored === monitored) continue;
+        state.episodes.filter((ep) => ep.seasonNumber === seasonNumber).forEach((ep) => (ep.monitored = monitored));
+      }
+      Object.assign(state.series[0], next);
+    }
     return structuredClone(url === 'series/7' ? state.series[0] : state.series);
   });
   const watched = () => state.episodes.filter((ep) => ep.monitored).map((ep) => ep.episodeNumber);
@@ -127,5 +135,34 @@ describe('AnimeFollower', () => {
     expect(await create().follow(7, 1, null)).toBeNull();
     sonarr.state.series[0] = { id: 7, tvdbId: 5, monitored: true, seasons: [{ seasonNumber: 1, monitored: true }] };
     expect(await create().follow(7, 1, null)).toBeNull();
+  });
+
+  describe('with a season that is followed whole', () => {
+    beforeEach(() => {
+      sonarr.add(3);
+      sonarr.add(4);
+      sonarr.state.series[0] = { id: 7, tvdbId: 5, monitored: true, seasons: [{ seasonNumber: 1, monitored: true }] };
+      // The first was turned off by hand, the second still has no file
+      sonarr.state.episodes.forEach((ep) => (ep.monitored = ep.episodeNumber !== 1));
+    });
+
+    it('goes on by episode and waits for the same ones', async () => {
+      const follower = create();
+      await follower.leaveSeasons();
+      expect(sonarr.watched()).toEqual([2, 3, 4]);
+      expect(sonarr.state.series[0]).toMatchObject({ monitored: true, seasons: [{ monitored: false }] });
+      sonarr.add(5);
+      await create().check();
+      expect(sonarr.watched()).toEqual([2, 3, 4, 5]);
+    });
+
+    it('is left alone when an episode belongs to no entry, or the series is no anime', async () => {
+      sonarr.state.episodes.push({ ...sonarr.state.episodes[0], id: 200, episodeNumber: 0 });
+      await create().leaveSeasons();
+      expect(sonarr.state.series[0].seasons).toEqual([{ seasonNumber: 1, monitored: true }]);
+      sonarr.state.series[0].tvdbId = 6;
+      await create().leaveSeasons();
+      expect(sonarr.state.series[0].seasons).toEqual([{ seasonNumber: 1, monitored: true }]);
+    });
   });
 });

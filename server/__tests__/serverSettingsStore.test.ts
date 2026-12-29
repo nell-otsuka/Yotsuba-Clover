@@ -31,8 +31,8 @@ describe('ServerSettingsStore', () => {
       checkSubtitles: true,
       libraries: {},
       collections: null,
-      animeSeries: 'tmdb',
-      animeMovies: 'tmdb',
+      animeSeries: 'anilist',
+      animeMovies: 'anilist',
       anilistSignIn: false,
       appAddress: '',
       setupDone: false,
@@ -45,6 +45,15 @@ describe('ServerSettingsStore', () => {
 
     reloaded.update({ bannerRotationSec: 0 });
     expect(new ServerSettingsStore(dir).get()).toMatchObject({ bannerRotationSec: 0, keepSeeding: true });
+  });
+
+  it('keeps the titles of a library that was in use before, until an admin moves it over', () => {
+    const dir = makeDir();
+    fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ quality: 720 }));
+    const store = new ServerSettingsStore(dir);
+    expect(store.get()).toMatchObject({ animeSeries: 'tmdb', animeMovies: 'tmdb', setupDone: true });
+    store.update({ animeSeries: 'anilist' });
+    expect(new ServerSettingsStore(dir).get()).toMatchObject({ animeSeries: 'anilist', animeMovies: 'tmdb' });
   });
 
   it('only takes the bare address of the app', () => {

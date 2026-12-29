@@ -131,3 +131,21 @@ export class UserJsonStore<T> {
     fs.rmSync(this.fileOf(userId), { force: true });
   }
 }
+
+/** Where copies go, next to the data itself. */
+const COPIES = 'copies';
+
+/**
+ * Copies everything this app has saved into a new folder and returns its path. Only for moments
+ * when a big change comes. Whatever else a host keeps in the data folder is left out.
+ */
+export function copyData(dataDir: string, now = new Date()): string {
+  const folder = path.join(dataDir, COPIES, now.toISOString().replace(/[:.]/g, '-'));
+  // It holds the same sign-in tokens as the data
+  fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
+  for (const entry of fs.readdirSync(dataDir, { withFileTypes: true })) {
+    const isOwn = entry.isDirectory() ? OWN_FOLDERS.includes(entry.name) : entry.name.endsWith('.json');
+    if (isOwn) fs.cpSync(path.join(dataDir, entry.name), path.join(folder, entry.name), { recursive: true });
+  }
+  return folder;
+}

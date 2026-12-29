@@ -59,3 +59,14 @@ export async function loadLibraries(
     return { library: libraries[i], items: [], episodesBySeries: new Map(), isUnread: true };
   });
 }
+
+/** Every library with anime. Throws when one cannot be read, for what needs all of them. */
+export async function loadAnimeLibraries(
+  jellyfin: LibraryReader,
+  user: { userId: string; jellyfinToken: string },
+  uses: Record<string, LibraryUse>
+): Promise<LoadedLibrary[]> {
+  const libraries = await loadLibraries(jellyfin, user, uses, ({ use }) => use === 'anime');
+  if (libraries.some((library) => library.isUnread)) throw new Error('Jellyfin does not answer');
+  return libraries;
+}

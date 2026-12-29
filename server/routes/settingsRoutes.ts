@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import type { RequestHandler, Response } from 'express';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
+import type { AnimeMove } from '../services/animeMove.js';
 import type { BazarrClient } from '../services/bazarrClient.js';
 import type { ArrTitles } from '../services/downloads/arrTitles.js';
 import { JellyfinError } from '../services/jellyfinClient.js';
@@ -29,6 +30,8 @@ interface SettingsRoutesDeps {
   jellyfin?: Pick<JellyfinClient, 'listBoxSets' | 'getLibraryItems'>;
   libraries: LibraryManager;
   titles?: Pick<ArrTitles, 'listFolders'>;
+  /** Moves what is saved over before anime gets a card for each AniList entry. */
+  prepareAnime?: AnimeMove['prepare'];
   requireAuth: RequestHandler;
   requireAdmin: RequestHandler;
 }
@@ -227,7 +230,7 @@ function registerLibraryRoutes(router: Router, deps: SettingsRoutesDeps): void {
 }
 
 function registerCollectionAndGeneralRoutes(router: Router, deps: SettingsRoutesDeps): void {
-  const { settings, jellyfin, titles, requireAuth, requireAdmin } = deps;
+  const { settings, jellyfin, titles, prepareAnime, requireAuth, requireAdmin } = deps;
 
   /** What a collection can be filled from and where its downloads can go. */
   router.get('/collections', requireAdmin, async (req: AuthenticatedRequest, res) => {
@@ -267,9 +270,16 @@ function registerCollectionAndGeneralRoutes(router: Router, deps: SettingsRoutes
     res.json(req.session?.isAdmin ? general : { ...general, collections: null });
   });
 
-  router.put('/general', requireAdmin, (req, res) => {
+  router.put('/general', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    const patch = (req.body ?? {}) as Record<string, unknown>;
     try {
-      res.json(settings.update((req.body ?? {}) as Record<string, unknown>));
+      await prepareAnime?.(req.session!, patch);
+    } catch (err) {
+      res.status(502).json({ error: err instanceof Error ? err.message : 'Could not move the anime over' });
+      return;
+    }
+    try {
+      res.json(settings.update(patch));
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Not a valid setting' });
     }

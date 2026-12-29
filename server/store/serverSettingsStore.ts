@@ -89,6 +89,10 @@ export class ServerSettingsStore {
 
   constructor(dataDir: string) {
     this.filePath = path.join(dataDir, 'settings.json');
+    // Servers from before a setting existed
+    const isUsed = ['settings.json', 'users.json'].some((f) => fs.existsSync(path.join(dataDir, f)));
+    // An admin moves a library that is in use over, after a look at what will change
+    const animeSource: AnimeSource = isUsed ? 'tmdb' : 'anilist';
     this.settings = {
       bannerRotationSec: DEFAULT_BANNER_ROTATION_SEC,
       keepSeeding: false,
@@ -97,12 +101,11 @@ export class ServerSettingsStore {
       checkSubtitles: true,
       libraries: {},
       collections: null,
-      animeSeries: 'tmdb',
-      animeMovies: 'tmdb',
+      animeSeries: animeSource,
+      animeMovies: animeSource,
       anilistSignIn: false,
       appAddress: '',
-      // Servers that were used before this setting existed need no first setup
-      setupDone: ['settings.json', 'users.json'].some((f) => fs.existsSync(path.join(dataDir, f))),
+      setupDone: isUsed,
     };
     const saved = readJsonFile(this.filePath);
     if (!saved || typeof saved !== 'object') return;

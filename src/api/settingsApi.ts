@@ -2,6 +2,8 @@ import type { Collection } from '../utils/collections';
 import type { OptionalService } from '../utils/features';
 import { apiFetch } from './client';
 
+export type AnimeSource = 'anilist' | 'tmdb';
+
 export interface GeneralSettings {
   bannerRotationSec: number;
   keepSeeding: boolean;
@@ -12,6 +14,9 @@ export interface GeneralSettings {
   libraries: Record<string, LibraryUse>;
   /** What an admin set up, or null for the usual ones. */
   collections: Collection[] | null;
+  /** Whether anime is a card for each AniList entry, or the titles of TMDB. */
+  animeSeries: AnimeSource;
+  animeMovies: AnimeSource;
   /** People connect AniList by signing in there. Otherwise they copy and paste a token. */
   anilistSignIn: boolean;
   /** Where people open the app. Blank until it is needed. */

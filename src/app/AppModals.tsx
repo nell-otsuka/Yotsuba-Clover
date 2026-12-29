@@ -4,6 +4,7 @@ import { ConfirmDialog } from '../components/modals/ConfirmDialog';
 import { ReleasePickerModal } from '../components/modals/ReleasePickerModal';
 import { RewatchDialog } from '../components/modals/RewatchDialog';
 import { SubtitlesModal } from '../components/modals/SubtitlesModal';
+import { TitleLinkDialog } from '../components/modals/TitleLinkDialog';
 import { UpdateDialog } from '../components/modals/UpdateDialog';
 import { ToastStack } from '../components/ui/ToastStack';
 import { TitleCollectionsDialog } from '../features/collections/TitleCollectionsDialog';
@@ -45,6 +46,14 @@ export function AppModals({ controller, currentUser }: AppModalsProps) {
         saving={data.general.saving}
         onSave={(collections) => void data.general.updateSettings({ collections })}
         onClose={() => modals.setCollectionsItem(null)}
+      />
+
+      <TitleLinkDialog
+        item={modals.linkItem}
+        onClose={() => modals.setLinkItem(null)}
+        onChanged={(item) =>
+          void data.library.refreshLibrary().then(() => data.library.loadItemDetail(item))
+        }
       />
 
       <SubtitlesModal

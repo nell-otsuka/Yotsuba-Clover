@@ -6,7 +6,7 @@ import { ScheduleView } from '../features/schedule/ScheduleView';
 import type { AppController } from '../hooks/useAppController';
 import type { MediaItem, UserAccount } from '../types';
 import { findSequel } from '../utils/animeCards';
-import { isInCollection, withGenresOf } from '../utils/collections';
+import { isInCollection } from '../utils/collections';
 import { isMovieFormat } from '../utils/format';
 import type { AppRoute, CollectionQuery } from '../utils/routes';
 import { AdminViews } from './AppAdminViews';
@@ -124,6 +124,7 @@ function renderDetailRoute(
         onOpenReleases: (it: MediaItem, season?: number, ep?: number) =>
           void ctrl.itemActions.openReleases(it, season, ep),
         onOpenArtwork: isAdmin ? (it: MediaItem) => ctrl.modals.setArtworkItem(it) : undefined,
+        onChangeLink: isAdmin ? (it: MediaItem) => ctrl.modals.setLinkItem(it) : undefined,
         onEditCollections: isAdmin
           ? (it: MediaItem) => ctrl.modals.setCollectionsItem(it)
           : undefined,
@@ -151,9 +152,7 @@ function CollectionRoute({ ctrl, currentUser, route }: CollectionRouteProps) {
   const items = useMemo(
     () =>
       openedCollection
-        ? data.allVisibleItems
-            .filter((i) => isInCollection(i, openedCollection))
-            .map((i) => withGenresOf(i, openedCollection))
+        ? data.allVisibleItems.filter((i) => isInCollection(i, openedCollection))
         : [],
     [data.allVisibleItems, openedCollection]
   );

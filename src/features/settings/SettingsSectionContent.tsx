@@ -5,6 +5,7 @@ import { CollectionsList } from '../collections';
 import { LibrariesList } from '../libraries';
 import { ServicesList } from '../services';
 import { AniListSection } from './AniListSection';
+import { AnimeSettings } from './AnimeSettings';
 import { DesktopAppSection } from './DesktopAppSection';
 import { ExternalPlayerSection } from './ExternalPlayerSection';
 import { BannerSettings, DownloadSettings } from './HostSettings';
@@ -113,6 +114,11 @@ export function SettingsSectionContent({
             choices={app.hostChoices}
             onUpdate={app.onUpdateGeneral}
             onChanged={app.onLibrariesChanged}
+          />
+          <AnimeSettings
+            settings={app.generalSettings}
+            saving={app.generalSaving}
+            onUpdate={app.onUpdateGeneral}
           />
           <CollectionsList
             settings={app.generalSettings}

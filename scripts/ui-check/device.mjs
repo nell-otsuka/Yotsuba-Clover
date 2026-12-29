@@ -142,7 +142,7 @@ export async function device(kind, base, out) {
     tap: async (l, tries = 15) => {
       const find = () =>
         js(
-          `(()=>{const find=root=>[...root?.querySelectorAll('button,a,input,[role=button]')??[]].filter(b=>b.getClientRects().length).find(b=>new RegExp(${JSON.stringify(l)}).test(b.getAttribute('aria-label')||b.textContent.trim()));const e=find([...document.querySelectorAll('[aria-modal=true]')].at(-1))??find(document);if(!e)return null;e.scrollIntoView({block:'nearest'});const r=e.getBoundingClientRect();return[r.x+r.width/2,r.y+r.height/2]})()`
+          `(()=>{const find=root=>[...root?.querySelectorAll('button,a,input,[role=button]')??[]].filter(b=>b.getClientRects().length).find(b=>new RegExp(${JSON.stringify(l)}).test(b.getAttribute('aria-label')||b.textContent.trim()));const e=find([...document.querySelectorAll('[aria-modal=true],[role=listbox]')].at(-1))??find(document);if(!e)return null;e.scrollIntoView({block:'nearest'});const r=e.getBoundingClientRect();return[r.x+r.width/2,r.y+r.height/2]})()`
         );
       let b = await find();
       // The page may still be loading

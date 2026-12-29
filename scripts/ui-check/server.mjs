@@ -780,11 +780,30 @@ export const startServer = ({ dist, video, port = 0 }) =>
               checkSubtitles: true,
               libraries: {},
               collections,
+              animeSeries: 'tmdb',
+              animeMovies: 'anilist',
               anilistSignIn: signsIn,
               appAddress: signsIn ? 'https://yotsuba.example.com' : '',
               setupDone: true,
             });
           }
+          if (p === '/api/anime/report')
+            return j(r, {
+              series: items.slice(0, 9).map(({ title }, i) => ({
+                title,
+                entries: i === 4 ? [] : Array.from({ length: (i % 3) + 1 }, (_, k) => k + 1),
+                unplaced: i === 2 ? [{ season: 0, number: 3 }, { season: 2, number: 13 }] : [],
+                doubled: i === 5 ? [{ season: 1, number: 12 }] : [],
+              })),
+              movies: [],
+            });
+          if (p === '/api/anime/titles')
+            return j(r, {
+              titles: items.slice(0, 8).map(({ title, year, poster, tmdbId }, i) => ({
+                key: `tv:${tmdbId}`, isMovie: i % 3 === 1, title, year, poster,
+              })),
+            });
+          if (/^\/api\/anime\/\d+\/link$/.test(p)) return j(r, { link: { key: 'tv:1', source: 'admin' } });
           if (p === '/api/settings/collections')
             return j(r, {
               boxSets: ['Harbour Stories', 'Winter Films'].map((name, i) => ({ id: `b${i}`, name })),
