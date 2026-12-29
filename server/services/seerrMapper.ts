@@ -137,17 +137,16 @@ export function resolveCategoryAndFormat(
 
 /** TMDB cannot filter a search, so its results are filtered here. */
 export function matchesSearchFilters(
-  { genres, releaseDate, format, releaseStatus }: DiscoverMediaDto,
-  { genre, status = 'all', season }: SearchFilters,
+  { releaseDate, format, releaseStatus }: DiscoverMediaDto,
+  { status = 'all', season }: Omit<SearchFilters, 'tab'>,
   today = new Date().toISOString().slice(0, 10)
 ): boolean {
-  if (genre && genre !== 'All' && !genres.includes(genre)) return false;
   const range = seasonRange(season);
   if (range && !(releaseDate >= range.from && releaseDate <= range.to)) return false;
   if (status === 'all') return true;
   if (status === 'upcoming') return releaseDate ? releaseDate > today : releaseStatus === 'Upcoming';
   if (!releaseDate || releaseDate > today) return false;
-  if (format !== 'movie') return releaseStatus === (status === 'releasing' ? 'Releasing' : 'Finished');
+  if (format !== 'movie' && format !== 'anime-movie') return releaseStatus === (status === 'releasing' ? 'Releasing' : 'Finished');
   return status === 'finished' || releaseDate >= shiftIsoDays(today, -45);
 }
 
@@ -156,7 +155,7 @@ export function mapSeerrItem(
   fallbackType: 'movie' | 'tv',
   statusHint?: string
 ): DiscoverMediaDto | null {
-  if (raw.mediaType === 'person') return null;
+  if (raw.mediaType === 'person' || raw.mediaType === 'collection') return null;
   const mediaType = raw.mediaType || fallbackType;
   const { category, format } = resolveCategoryAndFormat(mediaType, raw);
   const releaseDate = (raw.releaseDate || raw.firstAirDate || '').trim().slice(0, 10);

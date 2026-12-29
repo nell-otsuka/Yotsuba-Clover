@@ -1,12 +1,13 @@
 import type { AniListHistory } from './anilistHistory.js';
 import type { AniListStatus } from './anilistProgress.js';
-import { listAnimeGenres } from './animeDiscover.js';
 import type { AnimeDiscover } from './animeDiscover.js';
 import type { JellyfinClient } from './jellyfinClient.js';
-import { readLibraries } from './mediaLibraries.js';
+import type { AnimeIds } from './animeIds.js';
+import { listCategories, readLibraries } from './mediaLibraries.js';
 import type { LibraryUse } from './mediaLibraries.js';
 import type {
   DiscoverMediaDto,
+  DiscoverPageDto,
   DiscoverSortMode,
   DiscoverStatusFilter,
   DiscoverTab,
@@ -15,10 +16,12 @@ import type {
 } from './seerrClient.js';
 import { catalogMediaType, tmdbMediaKey } from '../store/catalogStore.js';
 import type { CatalogStore } from '../store/catalogStore.js';
+import { KeptAnswers } from '../utils/keptAnswers.js';
 
 export interface DiscoverQueryDeps {
   seerr: SeerrClient;
-  anime?: AnimeDiscover;
+  anime: AnimeDiscover;
+  animeIds: Pick<AnimeIds, 'load' | 'has'>;
   history?: Pick<AniListHistory, 'listIds'>;
   jellyfin?: JellyfinClient;
   catalog?: CatalogStore;
@@ -28,7 +31,6 @@ export interface DiscoverQueryDeps {
 export interface ParsedDiscoverQuery {
   tab: DiscoverTab;
   q: string;
-  genre: string;
   sort: DiscoverSortMode;
   dir: SortDirection | undefined;
   status: DiscoverStatusFilter;
@@ -51,10 +53,11 @@ const LIST_STATUSES = new Set<unknown>([
   'DROPPED',
   'REPEATING',
 ]);
-const DISCOVER_TABS = new Set<DiscoverTab>(['all', 'anime', 'movies', 'tv']);
+const DISCOVER_TABS = new Set<DiscoverTab>(['anime', 'movies', 'tv', 'titles']);
 const DISCOVER_SORTS = new Set<DiscoverSortMode>(['newest', 'popular', 'rating']);
 const DISCOVER_STATUSES = new Set<DiscoverStatusFilter>(['all', 'upcoming', 'releasing', 'finished']);
 const INSTALLED_KEYS_TTL_MS = 15_000;
+const CATEGORIES_TTL_MS = 60_000;
 
 function pickEnum<T extends string>(raw: unknown, allowed: Set<T>, fallback: T): T {
   const value = String(raw ?? '');
@@ -68,12 +71,11 @@ function readOptionalDir(raw: unknown): SortDirection | undefined {
 
 export function parseDiscoverQuery(raw: Record<string, unknown>): ParsedDiscoverQuery {
   return {
-    tab: pickEnum(raw.tab || 'all', DISCOVER_TABS, 'all'),
+    tab: pickEnum(raw.tab, DISCOVER_TABS, 'movies'),
     q: String(raw.q || '').trim(),
-    genre: String(raw.genre || '').trim(),
-    sort: pickEnum(raw.sort || 'newest', DISCOVER_SORTS, 'newest'),
+    sort: pickEnum(raw.sort, DISCOVER_SORTS, 'popular'),
     dir: readOptionalDir(raw.dir),
-    status: pickEnum(raw.status || 'all', DISCOVER_STATUSES, 'all'),
+    status: pickEnum(raw.status, DISCOVER_STATUSES, 'all'),
     season: String(raw.season || ''),
     onlyNotInLibrary: String(raw.library || 'all') === 'not-in-library',
     list: LIST_STATUSES.has(raw.list) ? (raw.list as AniListStatus) : undefined,
@@ -83,6 +85,7 @@ export function parseDiscoverQuery(raw: Record<string, unknown>): ParsedDiscover
 
 export class LibraryKeyCache {
   private readonly cache = new Map<string, { at: number; keys: Set<string> }>();
+  private readonly anime = new KeptAnswers<boolean>();
 
   constructor(
     private readonly jellyfin?: JellyfinClient,
@@ -106,6 +109,18 @@ export class LibraryKeyCache {
       for (const key of fresh) keys.add(key);
     }
     return keys;
+  }
+
+  /** Without an anime library, anime stays with the movies and TV shows. */
+  async hasAnime({ userId, jellyfinToken }: DiscoverSession): Promise<boolean> {
+    const { jellyfin } = this;
+    if (!jellyfin) return true;
+    return this.anime
+      .get(userId, CATEGORIES_TTL_MS, async () => {
+        const views = await jellyfin.getUserViews(userId, jellyfinToken);
+        return listCategories(readLibraries(views, this.getLibraryUses?.())).includes('anime');
+      })
+      .catch(() => true);
   }
 
   private readCatalogKeys(): Set<string> {
@@ -151,61 +166,58 @@ export class LibraryKeyCache {
   }
 }
 
-function buildExcludeFilter(libraryKeys: Set<string>): ((item: DiscoverMediaDto) => boolean) | undefined {
-  if (libraryKeys.size === 0) return undefined;
+const mediaTypeOf = ({ format }: DiscoverMediaDto) =>
+  format === 'movie' || format === 'anime-movie' ? 'movie' : 'tv';
+
+/** What does not belong to the open tab, or is in the library already. */
+function buildHidden(
+  tab: DiscoverTab,
+  libraryKeys: Set<string>,
+  isAnime: ((key: string, item: DiscoverMediaDto) => boolean) | undefined
+): (item: DiscoverMediaDto) => boolean {
+  const wanted = tab === 'movies' ? 'movie' : tab === 'tv' ? 'tv' : undefined;
   return (item) => {
-    const mediaType =
-      item.format === 'movie' || item.format === 'anime-movie' ? 'movie' : 'tv';
-    return libraryKeys.has(tmdbMediaKey(mediaType, item.tmdbId));
+    const type = mediaTypeOf(item);
+    const key = tmdbMediaKey(type, item.tmdbId);
+    return (
+      (wanted !== undefined && type !== wanted) ||
+      libraryKeys.has(key) ||
+      Boolean(isAnime?.(key, item))
+    );
   };
 }
 
-function shouldUseAniList(query: ParsedDiscoverQuery, hasIds: boolean): boolean {
-  if (query.tab !== 'anime') return false;
-  if (hasIds) return true;
-  if (query.genre && query.genre !== 'All') return true;
-  return Boolean(query.q && (query.season || query.status !== 'all'));
+type QueryDeps = Pick<DiscoverQueryDeps, 'seerr' | 'anime' | 'animeIds' | 'history'>;
+
+async function listAnime(
+  { anime, history }: QueryDeps,
+  libraryKeys: Set<string>,
+  { page, q, list, ...options }: ParsedDiscoverQuery,
+  userId: string
+): Promise<DiscoverPageDto> {
+  const [ids, withoutIds] = await Promise.all([
+    list ? history?.listIds(userId, list) : undefined,
+    libraryKeys.size > 0 ? anime.findEntries(libraryKeys) : undefined,
+  ]);
+  return anime.list(page, { ...options, query: q, ids, withoutIds });
 }
 
+/** AniList knows anime, TMDB everything else. They are never in one list. */
 export async function executeDiscoverQuery(
-  deps: Pick<DiscoverQueryDeps, 'seerr' | 'anime' | 'history'>,
+  deps: QueryDeps,
   keyCache: LibraryKeyCache,
   query: ParsedDiscoverQuery,
   session: DiscoverSession
-) {
-  const exclude = query.onlyNotInLibrary
-    ? buildExcludeFilter(await keyCache.load(session))
-    : undefined;
-  // A search stays in the open tab
-  const isHidden =
-    query.tab === 'all'
-      ? exclude
-      : (item: DiscoverMediaDto) => item.category !== query.tab || Boolean(exclude?.(item));
-  const ids =
-    query.list && query.tab === 'anime'
-      ? await deps.history?.listIds(session.userId, query.list)
-      : undefined;
-  const options = {
-    genre: query.genre,
-    sort: query.sort,
-    dir: query.dir,
-    status: query.status,
-    season: query.season,
-    exclude,
-    ids,
-  };
-  let result;
-  if (shouldUseAniList(query, Boolean(ids)) && deps.anime) {
-    result = await deps.anime.list(query.page, query.q ? { ...options, query: query.q } : options);
-  } else if (query.q) {
-    result = await deps.seerr.search(query.q, query.page, isHidden, {
-      tab: query.tab,
-      genre: query.genre,
-      status: query.status,
-      season: query.season,
-    });
-  } else {
-    result = await deps.seerr.discover(query.tab, query.page, options);
-  }
-  return query.tab === 'anime' ? { ...result, genres: listAnimeGenres(query.genre) } : result;
+): Promise<DiscoverPageDto> {
+  const { tab, q, page, sort, dir, status, season } = query;
+  const libraryKeys = query.onlyNotInLibrary ? await keyCache.load(session) : new Set<string>();
+  if (tab === 'anime') return listAnime(deps, libraryKeys, query, session.userId);
+
+  const [hasAnime] = await Promise.all([keyCache.hasAnime(session), deps.animeIds.load()]);
+  const isAnime = (key: string, item: DiscoverMediaDto) =>
+    item.category === 'anime' || deps.animeIds.has(key);
+  const exclude = buildHidden(tab, libraryKeys, hasAnime ? isAnime : undefined);
+  if (q) return deps.seerr.search(q, page, exclude, { tab, status, season });
+  if (tab === 'titles') return { items: [], page: 1, totalPages: 1 };
+  return deps.seerr.discover(tab, page, { sort, dir, status, season, exclude });
 }

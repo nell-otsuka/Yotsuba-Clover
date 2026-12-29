@@ -7,7 +7,7 @@ export { canAccessRoute, parseTmdbItemId, resolveRouteItem } from './routeAccess
 export { DEFAULT_ROUTE, formatRoute, parseRoute } from './routeParser';
 export type { AppRoute, ParsedRoute, SettingsSectionId } from './routeParser';
 export { DEFAULT_COLLECTION_QUERY, DEFAULT_DISCOVER_QUERY } from './routeQuery';
-export type { CollectionQuery, DiscoverQuery, DiscoverTab } from './routeQuery';
+export type { CollectionQuery, DiscoverQuery } from './routeQuery';
 
 /** The start page: the first collection. */
 export function homeRoute({ collections }: Features): AppRoute {

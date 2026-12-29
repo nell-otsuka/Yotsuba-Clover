@@ -10,6 +10,7 @@ import {
   getHeroSlides,
   getLibraryItems,
   isUnreleasedTitle,
+  withLibraryTitles,
 } from '../mediaFilters';
 import { ScheduleEvent } from '../../types';
 import { createDownload, createItem } from './fixtures';
@@ -62,10 +63,10 @@ describe('media filtering utilities', () => {
     expect(
       filterDiscoverInLibrary(
         library,
-        { tab: 'all', genre: 'All', season: 'all', release: 'all', list: 'all', sort: 'rating', dir: 'desc', query: '' },
+        { tab: 'anime', genre: 'All', season: 'all', release: 'all', list: 'all', sort: 'rating', dir: 'desc', query: '' },
         '2026-12-15'
       )
-    ).toEqual([releasedAnime, upcomingMovie]);
+    ).toEqual([releasedAnime]);
 
     expect(
       filterDiscoverInLibrary(
@@ -78,7 +79,7 @@ describe('media filtering utilities', () => {
     expect(
       filterDiscoverInLibrary(
         library,
-        { tab: 'all', genre: 'All', season: 'all', release: 'all', list: 'all', sort: 'newest', dir: 'desc', query: 'gollum' },
+        { tab: 'movies', genre: 'All', season: 'all', release: 'all', list: 'all', sort: 'newest', dir: 'desc', query: 'gollum' },
         '2026-12-15'
       )
     ).toEqual([upcomingMovie]);
@@ -141,10 +142,34 @@ describe('media filtering utilities', () => {
     expect(
       filterDiscoverInLibrary(
         [upcomingMovie, releasedAnime, sciFiMovie],
-        { tab: 'all', genre: 'Drama', season: 'all', release: 'releasing', list: 'all', sort: 'newest', dir: 'desc', query: '' },
+        { tab: 'anime', genre: 'Drama', season: 'all', release: 'releasing', list: 'all', sort: 'newest', dir: 'desc', query: '' },
         '2026-12-15'
       )
     ).toEqual([releasedAnime]);
+  });
+
+  it('gives a card of AniList the state of its title, but not its name', () => {
+    const own = createItem({ id: 'jf', tmdbId: 9, title: 'Paper Fox', libraryStatus: 'ready' });
+    const card = (id: number, isShared: boolean, titleKey?: string) =>
+      createItem({
+        id: `anilist-${id}`,
+        tmdbId: 0,
+        title: `Paper Fox ${id}`,
+        poster: `cover-${id}`,
+        libraryStatus: 'discover',
+        anilist: { id, isShared, titleKey },
+      });
+    const [single, shared, movie, unlinked] = withLibraryTitles(
+      [card(1, false, 'tv:9'), card(2, true, 'tv:9'), card(3, false, 'movie:9'), card(4, false)],
+      [own]
+    );
+    expect(single).toMatchObject({
+      id: 'anilist-1', title: 'Paper Fox 1', poster: 'cover-1', tmdbId: 9, libraryStatus: 'ready',
+    });
+    // Nobody knows which season is installed, only that the series is in the library
+    expect(shared).toMatchObject({ title: 'Paper Fox 2', libraryStatus: 'saved', inWatchlist: true });
+    expect(movie.libraryStatus).toBe('discover');
+    expect(unlinked.libraryStatus).toBe('discover');
   });
 
   it('filters by Installed and Not Installed', () => {

@@ -18,9 +18,9 @@ export type ListStatusFilter = 'all' | AniListStatus;
 export type SortDirection = 'asc' | 'desc';
 
 export interface DiscoverBrowseParams {
-  tab: 'all' | CategoryTab;
+  /** `titles` is Movies and TV Shows in one. */
+  tab: 'titles' | CategoryTab;
   query?: string;
-  genre?: string;
   sort?: DiscoverSortMode;
   dir?: SortDirection;
   status?: DiscoverStatusFilter;
@@ -35,7 +35,6 @@ export interface DiscoverBrowseResponse {
   items: MediaItem[];
   page: number;
   totalPages: number;
-  genres: string[];
 }
 
 function setOptionalParam(
@@ -53,8 +52,7 @@ function buildDiscoverParams(input: DiscoverBrowseParams): URLSearchParams {
   const page = input.page && input.page > 1 ? String(input.page) : undefined;
   const entries: [string, string | undefined, string?][] = [
     ['q', input.query?.trim()],
-    ['genre', input.genre, 'All'],
-    ['sort', input.sort, 'newest'],
+    ['sort', input.sort, 'popular'],
     ['dir', input.dir],
     ['status', input.status, 'all'],
     ['season', input.season, 'all'],
@@ -71,6 +69,9 @@ function buildDiscoverParams(input: DiscoverBrowseParams): URLSearchParams {
 export const discoverApi = {
   browse: (input: DiscoverBrowseParams) =>
     apiFetch<DiscoverBrowseResponse>(`/api/discover?${buildDiscoverParams(input).toString()}`),
+  /** The title an AniList entry belongs to, null when nobody knows. */
+  findAnimeTitle: (id: number) =>
+    apiFetch<{ titleKey: string | null }>(`/api/discover/anime/${id}/title`),
 };
 
 export const scheduleApi = {

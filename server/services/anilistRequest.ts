@@ -23,6 +23,18 @@ interface AniListRequest {
   token?: string;
   /** For what the user saves: it waits until AniList allows it, instead of failing. */
   isPatient?: boolean;
+  /** For looking around: it leaves a part of the limit for everything else. */
+  isBrowsing?: boolean;
+}
+
+const MINUTE_MS = 60_000;
+/** AniList allows at least 30 in a minute. */
+const MAX_WHILE_BROWSING = 20;
+let sentAt: number[] = [];
+
+function isBrowsingFull(): boolean {
+  sentAt = sentAt.filter((at) => Date.now() - at < MINUTE_MS);
+  return sentAt.length >= MAX_WHILE_BROWSING;
 }
 
 /** After a break, others who waited can use it up again. */
@@ -42,6 +54,7 @@ export async function fetchAniList(request: AniListRequest, breaks = 0): Promise
     await sleep(busyUntil - Date.now());
     return fetchAniList(request, breaks + 1);
   }
+  if (request.isBrowsing && isBrowsingFull()) throw busy();
   const isRead = !request.query.trimStart().startsWith('mutation');
   let answer = await send(request);
   if (isRead && canRetry(answer)) {
@@ -67,18 +80,23 @@ const canRetry = (answer: Response | Error | 'busy') =>
 const MAX_AT_ONCE = 2;
 let running = 0;
 const waiting: (() => void)[] = [];
+const saves: (() => void)[] = [];
 
 async function send({
   query,
   variables,
   timeoutMs,
   token,
+  isPatient,
 }: AniListRequest): Promise<Response | Error | 'busy'> {
-  if (running >= MAX_AT_ONCE) await new Promise<void>((start) => waiting.push(start));
-  else running += 1;
+  if (running >= MAX_AT_ONCE) {
+    // What is saved goes before everything that is only read
+    await new Promise<void>((start) => (isPatient ? saves : waiting).push(start));
+  } else running += 1;
   try {
     // The break may have started while this one was waiting
     if (Date.now() < busyUntil) return 'busy';
+    sentAt.push(Date.now());
     const answer = await fetch(ANILIST_ENDPOINT, {
       method: 'POST',
       headers: {
@@ -98,7 +116,7 @@ async function send({
     return err instanceof Error ? err : new Error(String(err));
   } finally {
     // The place goes to the next one
-    const next = waiting.shift();
+    const next = saves.shift() ?? waiting.shift();
     if (next) next();
     else running -= 1;
   }
@@ -107,4 +125,5 @@ async function send({
 /** Only for tests, since the break counts for the whole server. */
 export function endAniListBreak(): void {
   busyUntil = 0;
+  sentAt = [];
 }

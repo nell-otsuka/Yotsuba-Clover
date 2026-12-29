@@ -77,6 +77,34 @@ describe('fetchAniList', () => {
     expect(answer).toHaveBeenCalledTimes(2);
   });
 
+  it('stops looking around before the limit, so that saving still works', async () => {
+    const browse = { ...read, isBrowsing: true };
+    for (let i = 0; i < 20; i++) await fetchAniList(browse);
+    await expect(fetchAniList(browse)).rejects.toMatchObject({ status: 429 });
+    expect(answer).toHaveBeenCalledTimes(20);
+    expect((await fetchAniList(save)).ok).toBe(true);
+    expect((await fetchAniList(read)).ok).toBe(true);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect((await fetchAniList(browse)).ok).toBe(true);
+  });
+
+  it('saves before everything that only wants to read', async () => {
+    const open: (() => void)[] = [];
+    const order: string[] = [];
+    answer.mockImplementation((_url, init) => {
+      order.push((JSON.parse((init as { body: string }).body) as { query: string }).query);
+      return new Promise((done) => open.push(() => done(ok())));
+    });
+    const all = [read, read, read, save].map((request) => fetchAniList(request));
+    await vi.advanceTimersByTimeAsync(0);
+    while (open.length > 0) {
+      open.shift()!();
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    await Promise.all(all);
+    expect(order).toEqual([read.query, read.query, save.query, read.query]);
+  });
+
   it('needs one question to rate a title that is open', async () => {
     const media = { id: 7, episodes: 12, title: { romaji: 'Paper Fox' }, format: 'TV' };
     answer.mockImplementation(async (_url, init) => {

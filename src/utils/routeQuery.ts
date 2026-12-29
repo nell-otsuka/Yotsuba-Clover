@@ -19,8 +19,6 @@ import type {
 } from './mediaFilters';
 import { parseSeasonFilter } from './releaseSeasons';
 
-export type DiscoverTab = 'all' | CategoryTab;
-
 export interface CollectionQuery extends MediaFilters {
   status: LibraryStatusFilter;
   sort: LibrarySortMode;
@@ -29,7 +27,8 @@ export interface CollectionQuery extends MediaFilters {
 }
 
 export interface DiscoverQuery extends MediaFilters {
-  tab: DiscoverTab;
+  /** Missing in an address without one. Then the first one this server has is open. */
+  tab?: CategoryTab;
   sort: DiscoverSortMode;
   dir: SortDirection;
   q: string;
@@ -46,9 +45,8 @@ export const DEFAULT_COLLECTION_QUERY: CollectionQuery = {
 };
 
 export const DEFAULT_DISCOVER_QUERY: DiscoverQuery = {
-  tab: 'all',
   ...NO_FILTERS,
-  sort: 'newest',
+  sort: 'popular',
   dir: 'desc',
   q: '',
   library: 'all',
@@ -86,8 +84,8 @@ function parseSortDir(params: URLSearchParams, fallback: SortDirection): SortDir
   return dirRaw === 'asc' || dirRaw === 'desc' ? dirRaw : fallback;
 }
 
-function parseDiscoverTab(raw: string | null): DiscoverTab {
-  return raw === 'anime' || raw === 'movies' || raw === 'tv' ? raw : 'all';
+function parseDiscoverTab(raw: string | null): CategoryTab | undefined {
+  return raw === 'anime' || raw === 'movies' || raw === 'tv' ? raw : undefined;
 }
 
 function parseDiscoverLibrary(params: URLSearchParams): DiscoverLibraryFilter {
@@ -105,7 +103,7 @@ function parseLibrarySort(raw: string | null): LibrarySortMode {
 }
 
 function parseDiscoverSort(raw: string | null): DiscoverSortMode {
-  return raw === 'popular' || raw === 'rating' ? raw : 'newest';
+  return raw === 'newest' || raw === 'rating' ? raw : 'popular';
 }
 
 export function parseCollectionQuery(params: URLSearchParams): CollectionQuery {
@@ -123,7 +121,6 @@ export function parseCollectionQuery(params: URLSearchParams): CollectionQuery {
 
 export function parseDiscoverQuery(params: URLSearchParams): DiscoverQuery {
   const tab = parseDiscoverTab(params.get('tab'));
-  const genre = parseGenreParam(params);
   const sort = parseDiscoverSort(params.get('sort'));
   const release = parseReleaseStatus(params.get('release') ?? params.get('status'));
   const season = parseSeasonFilter(params.get('season'));
@@ -133,7 +130,8 @@ export function parseDiscoverQuery(params: URLSearchParams): DiscoverQuery {
   const library = parseDiscoverLibrary(params);
   const page = parsePositiveInt(params.get('page')) ?? 1;
 
-  return { tab, genre, season, release, list, sort, dir, q, library, page };
+  const { genre } = NO_FILTERS;
+  return { ...(tab ? { tab } : {}), genre, season, release, list, sort, dir, q, library, page };
 }
 
 function appendSharedFilters(params: URLSearchParams, query: MediaFilters): void {
@@ -155,9 +153,9 @@ export function formatCollectionQuery(query: CollectionQuery): string {
 
 export function formatDiscoverQuery(query: DiscoverQuery): string {
   const params = new URLSearchParams();
-  if (query.tab !== 'all') params.set('tab', query.tab);
+  if (query.tab) params.set('tab', query.tab);
   appendSharedFilters(params, query);
-  if (query.sort !== 'newest') params.set('sort', query.sort);
+  if (query.sort !== 'popular') params.set('sort', query.sort);
   if (query.dir !== defaultDiscoverSortDir(query.sort, query.release)) {
     params.set('dir', query.dir);
   }

@@ -51,63 +51,6 @@ afterEach(() => {
 });
 
 describe('SeerrClient discover and search pagination', () => {
-  it('packs anime TV and movie streams into exact 60-item pages with zero duplicates', async () => {
-    const requestedUrls: string[] = [];
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = String(input);
-      requestedUrls.push(url);
-      if (url.includes('/discover/tv')) {
-        const page = Number(new URL(url).searchParams.get('page'));
-        const start = (page - 1) * 20 + 1;
-        return jsonResponse({
-          page,
-          totalPages: 4,
-          results: Array.from({ length: 20 }, (_, i) => makeRawResult(start + i, 'tv', true)),
-        });
-      }
-      if (url.includes('/discover/movies')) {
-        const page = Number(new URL(url).searchParams.get('page'));
-        if (page > 2) {
-          return jsonResponse({ page, totalPages: 2, results: [] });
-        }
-        const start = (page - 1) * 20 + 1001;
-        return jsonResponse({
-          page,
-          totalPages: 2,
-          results: Array.from({ length: 20 }, (_, i) => makeRawResult(start + i, 'movie', true)),
-        });
-      }
-      return jsonResponse({ results: [] }, 404);
-    });
-
-    const client = new SeerrClient('http://seerr.test', makeKeyLoader());
-    const seen = new Set<string>();
-
-    // 80 TV + 40 Movie = 120 unique titles -> exactly 2 full 60-item pages
-    const p1 = await client.discover('anime', 1, { sort: 'rating' });
-    expect(p1.page).toBe(1);
-    expect(p1.items).toHaveLength(DISCOVER_PAGE_SIZE);
-    expect(requestedUrls.some((u) => u.includes('genre=16&') && u.includes('language=ja'))).toBe(
-      true
-    );
-    expect(requestedUrls.some((u) => u.includes('sortBy=vote_average.desc'))).toBe(true);
-
-    for (const item of p1.items) {
-      expect(seen.has(item.id)).toBe(false);
-      seen.add(item.id);
-    }
-
-    const p2 = await client.discover('anime', 2, { sort: 'rating' });
-    expect(p2.page).toBe(2);
-    expect(p2.totalPages).toBe(2);
-    expect(p2.items).toHaveLength(DISCOVER_PAGE_SIZE);
-    for (const item of p2.items) {
-      expect(seen.has(item.id)).toBe(false);
-      seen.add(item.id);
-    }
-    expect(seen.size).toBe(120);
-  });
-
   it('packs ragged search pages while filtering people and keeping posterless titles', async () => {
     // 5 upstream pages of 20 raw results, each containing actors and posterless items:
     // valid movie counts per upstream page: 17 total movies (14 with poster + 3 without poster) + 3 people
@@ -148,7 +91,22 @@ describe('SeerrClient discover and search pagination', () => {
     expect(all.filter((i) => i.poster === '')).toHaveLength(15);
   });
 
-  it('packs 20-item movie pages to 60 items, caps totalPages, and forwards genre and newest sort', async () => {
+  it('asks once for the same words, and leaves collections out', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      jsonResponse({
+        page: 1,
+        totalPages: 1,
+        results: [{ ...makeRawResult(1, 'movie'), mediaType: 'collection' }, makeRawResult(2, 'movie')],
+      })
+    );
+    const client = new SeerrClient('http://seerr.test', makeKeyLoader());
+    const found = await client.search('Rocky  Road', 1);
+    expect(found.items.map((item) => item.tmdbId)).toEqual([2]);
+    await client.search(' rocky road', 1);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('packs 20-item movie pages to 60 items, caps totalPages, and forwards the newest sort', async () => {
     const requestedUrls: string[] = [];
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
@@ -164,17 +122,16 @@ describe('SeerrClient discover and search pagination', () => {
     });
 
     const client = new SeerrClient('http://seerr.test', makeKeyLoader());
-    const res = await client.discover('movies', 1, { genre: 'Action', sort: 'newest' });
+    const res = await client.discover('movies', 1, { sort: 'newest' });
     expect(res.items).toHaveLength(DISCOVER_PAGE_SIZE);
     expect(res.totalPages).toBeLessThanOrEqual(500);
     expect(res.totalPages).toBeGreaterThan(100);
-    expect(requestedUrls[0]).toContain('genre=28');
     expect(requestedUrls[0]).toContain('sortBy=primary_release_date.desc');
     expect(requestedUrls[0]).toContain('primaryReleaseDateLte=');
 
     // Jumping directly to a distant page fills 60 items without fetching every page in between
     const beforeJump = requestedUrls.length;
-    const far = await client.discover('movies', 40, { genre: 'Action', sort: 'newest' });
+    const far = await client.discover('movies', 40, { sort: 'newest' });
     expect(far.page).toBe(40);
     expect(far.items).toHaveLength(DISCOVER_PAGE_SIZE);
     expect(requestedUrls.length - beforeJump).toBeLessThanOrEqual(6);
@@ -183,7 +140,7 @@ describe('SeerrClient discover and search pagination', () => {
   it('propagates errors instead of returning empty results when Seerr is unreachable', async () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('ECONNREFUSED'));
     const client = new SeerrClient('http://seerr.test', makeKeyLoader());
-    await expect(client.discover('anime', 1)).rejects.toThrow('Seerr does not answer');
+    await expect(client.search('rocky', 1)).rejects.toThrow('Seerr does not answer');
     await expect(client.discover('movies', 1)).rejects.toThrow('Seerr does not answer');
   });
 
@@ -215,7 +172,7 @@ describe('SeerrClient discover and search pagination', () => {
     expect(upcoming.items[0].releaseStatus).toBe('Upcoming');
 
     requestedUrls.length = 0;
-    await client.discover('anime', 1, { sort: 'newest', status: 'releasing' });
+    await client.discover('tv', 1, { sort: 'newest', status: 'releasing' });
     expect(requestedUrls).toHaveLength(1);
     expect(requestedUrls[0]).toContain('/discover/tv');
     expect(requestedUrls[0]).toContain('status=0');
@@ -346,10 +303,9 @@ describe('matchesSearchFilters', () => {
   const today = '2025-06-01';
   const matches = (filters: object, item = show) => matchesSearchFilters(item, filters, today);
 
-  it('filters by genre, season and status together', () => {
+  it('filters by season and status together', () => {
     expect(matches({})).toBe(true);
-    expect(matches({ genre: 'Drama', season: '2025-spring', status: 'releasing' })).toBe(true);
-    expect(matches({ genre: 'Comedy' })).toBe(false);
+    expect(matches({ season: '2025-spring', status: 'releasing' })).toBe(true);
     expect(matches({ season: '2025-winter' })).toBe(false);
     expect(matches({ status: 'finished' })).toBe(false);
   });
@@ -457,37 +413,6 @@ describe('Seerr canonical genre map and detail cache', () => {
     expect(signals).toHaveLength(2);
     expect(signals.every(Boolean)).toBe(true);
     expect(warnSpy).toHaveBeenCalledOnce();
-  });
-
-  it('throws on partial anime stream failures instead of truncating pagination', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = String(input);
-      if (url.includes('/discover/tv')) {
-        return jsonResponse({
-          page: 1,
-          totalPages: 5,
-          results: [makeRawResult(1, 'tv', true)],
-        });
-      }
-      return new Response('Movie stream down', { status: 500 });
-    });
-
-    const client = new SeerrClient('http://seerr.test', makeKeyLoader());
-    await expect(client.discover('anime', 1)).rejects.toThrow('Seerr has a problem (500)');
-
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = String(input);
-      if (url.includes('/discover/movies')) {
-        return jsonResponse({
-          page: 1,
-          totalPages: 3,
-          results: [makeRawResult(2, 'movie', true)],
-        });
-      }
-      return new Response('TV stream down', { status: 503 });
-    });
-
-    await expect(client.discover('anime', 1)).rejects.toThrow('Seerr has a problem (503)');
   });
 
   it('preserves sNum fallback for episodes missing seasonNumber and only returns null on 404', async () => {

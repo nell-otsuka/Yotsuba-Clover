@@ -5,21 +5,20 @@ import {
 import type { ServiceKeyLoader } from './serviceKeyLoader.js';
 import type { RelatedVideo } from './trailers.js';
 import { normalizeTitleWords, type SpecialMovieHint } from './specialsClassifier.js';
+import { LIST_TTL_MS, normalizeSearch, SEARCH_TTL_MS } from '../utils/keptAnswers.js';
 import { Live, readLive } from '../utils/live.js';
 import { TitleAnswers } from '../utils/titleAnswers.js';
 import {
   deleteSeerrMediaRecord, fetchMediaDetail, isSeerrInitialized, mapArtworkDetail, pingSeerr,
 } from './seerrDetail.js';
 import {
-  buildDiscoverEndpoint, fetchAnimeUpstreamPage, matchRelatedMovieResults, statusHintFor,
+  buildDiscoverEndpoint, matchRelatedMovieResults, statusHintFor,
 } from './seerrDiscover.js';
 import {
   countReleased, defaultDiscoverSortDir, isSeerrItemAnime, mapSeerrItem,
   matchesSearchFilters, readRating, resolveReleaseStatus, seasonRange, usualRuntime,
 } from './seerrMapper.js';
-import {
-  getDiscoverGenres, MOVIE_DISCOVER_GENRES, SeerrError, TMDB_GENRES, TV_DISCOVER_GENRES,
-} from './seerrTypes.js';
+import { SeerrError, TMDB_GENRES } from './seerrTypes.js';
 import type {
   DiscoverMediaDto, DiscoverOptions, DiscoverPageDto, DiscoverSortMode, DiscoverStatusFilter,
   DiscoverTab, SearchFilters, SeerrArrServer, SeerrArtworkRaw, SeerrResultDto, SortDirection,
@@ -28,7 +27,7 @@ import type {
 
 export {
   countReleased, defaultDiscoverSortDir, isSeerrItemAnime, matchesSearchFilters,
-  readRating, resolveReleaseStatus, seasonRange, SeerrError, TMDB_GENRES, usualRuntime,
+  readRating, resolveReleaseStatus, SeerrError, TMDB_GENRES, usualRuntime,
 };
 export type {
   DiscoverMediaDto, DiscoverOptions, DiscoverPageDto, DiscoverSortMode, DiscoverStatusFilter,
@@ -39,6 +38,8 @@ const MAX_DISCOVER_PAGES = MAX_UPSTREAM_PAGES;
 const MAX_DETAIL_CACHE = 200;
 const RELATED_MOVIES_TTL_MS = 24 * 60 * 60_000;
 
+const toPage = (page: number) => Math.min(MAX_DISCOVER_PAGES, Math.max(1, Math.floor(page) || 1));
+
 function findDefault(servers: SeerrArrServer[]): SeerrArrServer {
   const server = servers.find((s) => s.isDefault && !s.is4k) ?? servers.find((s) => !s.is4k);
   if (!server) throw new Error('Seerr is not connected to this service');
@@ -48,21 +49,27 @@ function findDefault(servers: SeerrArrServer[]): SeerrArrServer {
 export class SeerrClient {
   private detailCache = new Map<string, { at: number; data: TmdbDetailDto }>();
   private relatedMovies = new TitleAnswers<SpecialMovieHint[]>(RELATED_MOVIES_TTL_MS);
-  private paginator: DiscoverPaginator<DiscoverMediaDto>;
+  private lists!: DiscoverPaginator<DiscoverMediaDto>;
+  private searches!: DiscoverPaginator<DiscoverMediaDto>;
 
   constructor(
     private readonly address: Live<string>,
     private readonly keyLoader: ServiceKeyLoader,
     private readonly pageSize = DISCOVER_PAGE_SIZE
   ) {
-    this.paginator = new DiscoverPaginator<DiscoverMediaDto>(pageSize);
+    this.forgetPages();
   }
 
   /** After a service was added, changed or removed. Answers still on their way are not kept. */
   forget(): void {
     this.detailCache = new Map();
     this.relatedMovies = new TitleAnswers(RELATED_MOVIES_TTL_MS);
-    this.paginator = new DiscoverPaginator(this.pageSize);
+    this.forgetPages();
+  }
+
+  private forgetPages(): void {
+    this.lists = new DiscoverPaginator(this.pageSize, LIST_TTL_MS);
+    this.searches = new DiscoverPaginator(this.pageSize, SEARCH_TTL_MS);
   }
 
   private get baseUrl(): string {
@@ -111,68 +118,47 @@ export class SeerrClient {
     return { items, totalPages, rawCount: rawResults.length };
   }
 
-  async discover(tab: DiscoverTab, page = 1, options: DiscoverOptions = {}): Promise<DiscoverPageDto> {
-    const safePage = Math.min(MAX_DISCOVER_PAGES, Math.max(1, Math.floor(page) || 1));
-    const sort: DiscoverSortMode = options.sort || 'newest';
-    const status: DiscoverStatusFilter = options.status || 'all';
-    const dir: SortDirection = options.dir || defaultDiscoverSortDir(sort, status);
-    const season = seasonRange(options.season) ? options.season! : '';
-    const genreName = options.genre && options.genre !== 'All' ? options.genre.trim() : '';
-    const genres = getDiscoverGenres(tab);
-    const exclude = options.exclude;
-
-    if (tab === 'movies' || tab === 'tv') {
-      const mediaType = tab === 'movies' ? 'movie' : 'tv';
-      const genreId = genreName ? (mediaType === 'movie' ? MOVIE_DISCOVER_GENRES : TV_DISCOVER_GENRES)[genreName] : undefined;
-      const packed = await this.paginator.getPage(
-        `${tab}:${genreName}:${sort}:${dir}:${status}:${season}`,
-        safePage,
-        (u) =>
-          this.fetchPage(
-            buildDiscoverEndpoint({ mediaType, page: u, genreIds: genreId ? [genreId] : [], sort, dir, status, season }),
-            mediaType, u, statusHintFor(mediaType, status)
-          ),
-        exclude
-      );
-      return { ...packed, genres };
-    }
-
-    if (tab === 'anime') {
-      const packed = await this.paginator.getPage(
-        `anime:${sort}:${dir}:${status}:${season}`,
-        safePage,
-        (u) => fetchAnimeUpstreamPage({ upstreamPage: u, sort, dir, status, season }, (ep, ft, pg, h) => this.fetchPage(ep, ft, pg, h)),
-        exclude
-      );
-      return { ...packed, genres };
-    }
-
-    const packed = await this.paginator.getPage(
-      'trending', safePage, (u) => this.fetchPage(`/api/v1/discover/trending?page=${u}`, 'movie', u), exclude
+  async discover(
+    tab: 'movies' | 'tv',
+    page = 1,
+    { sort = 'popular', status = 'all', dir, season = '', exclude }: DiscoverOptions = {}
+  ): Promise<DiscoverPageDto> {
+    const mediaType = tab === 'movies' ? 'movie' : 'tv';
+    const wanted = {
+      mediaType,
+      sort,
+      status,
+      dir: dir ?? defaultDiscoverSortDir(sort, status),
+      season: seasonRange(season) ? season : '',
+    } as const;
+    return this.lists.getPage(
+      Object.values(wanted).join(':'),
+      toPage(page),
+      (u) =>
+        this.fetchPage(buildDiscoverEndpoint({ ...wanted, page: u }), mediaType, u, statusHintFor(mediaType, status)),
+      exclude
     );
-    return { ...packed, genres: [] };
   }
 
+  /** Everything TMDB has with this name. `exclude` decides what belongs to the open tab. */
   async search(
     query: string,
     page = 1,
     exclude?: (item: DiscoverMediaDto) => boolean,
-    { tab = 'all', ...filters }: SearchFilters = {}
+    { tab, ...filters }: SearchFilters = {}
   ): Promise<DiscoverPageDto> {
-    const safePage = Math.min(MAX_DISCOVER_PAGES, Math.max(1, Math.floor(page) || 1));
-    const trimmed = query.trim();
+    const name = normalizeSearch(query);
     const needsStatus = tab === 'tv' && (filters.status === 'releasing' || filters.status === 'finished');
-    const q = encodeURIComponent(trimmed);
-    const packed = await this.paginator.getPage(
-      `search:${needsStatus ? 'status:' : ''}${trimmed.toLowerCase()}`,
-      safePage,
+    const q = encodeURIComponent(name);
+    return this.searches.getPage(
+      `${needsStatus ? 'status:' : ''}${name}`,
+      toPage(page),
       async (u) => {
         const found = await this.fetchPage(`/api/v1/search?query=${q}&page=${u}`, 'movie', u, undefined, false);
         return needsStatus ? { ...found, items: await this.withStatus(found.items) } : found;
       },
       (item) => Boolean(exclude?.(item)) || !matchesSearchFilters(item, filters)
     );
-    return { ...packed, genres: getDiscoverGenres(tab) };
   }
 
   /** The results of a search do not say whether a show is still running. */

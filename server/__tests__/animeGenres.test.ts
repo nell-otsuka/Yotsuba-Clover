@@ -3,7 +3,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { areNamesClose } from '../services/anilistPublic.js';
-import { AnimeDiscover, buildAnimeFilters, listAnimeGenres } from '../services/animeDiscover.js';
 import {
   AnimeGenreStore,
   readGenres,
@@ -278,107 +277,5 @@ describe('Names of the same anime', () => {
     expect(areNamesClose('Harbor Lights', 'The Lamp Diaries')).toBe(false);
     expect(areNamesClose('', 'The Lamp Diaries')).toBe(false);
     expect(areNamesClose(null, undefined)).toBe(false);
-  });
-});
-
-describe('Discover by the genres of anime', () => {
-  afterEach(() => vi.unstubAllGlobals());
-
-  it('asks AniList for genres, tags, days and status', () => {
-    const today = '2026-04-10';
-    expect(buildAnimeFilters({ genre: 'Mecha', sort: 'popular' }, today)).toEqual({
-      genre: 'Mecha',
-      sort: 'POPULARITY_DESC',
-    });
-    expect(buildAnimeFilters({ genre: 'Isekai' }, today)).toEqual({
-      tag: 'Isekai',
-      minimumTagRank: 75,
-      sort: 'START_DATE_DESC',
-      startDate_lesser: 20260411,
-    });
-    expect(buildAnimeFilters({ genre: 'Isekai', status: 'upcoming' }, today)).toMatchObject({
-      sort: 'START_DATE',
-      status: 'NOT_YET_RELEASED',
-    });
-    expect(buildAnimeFilters({ genre: 'Drama', season: '2025' }, today)).toMatchObject({
-      startDate_greater: 20241231,
-      startDate_lesser: 20260101,
-    });
-    // A list is shown whole, with what is not out yet and what few people know
-    expect(buildAnimeFilters({ ids: [4, 5], sort: 'newest' }, today)).toEqual({
-      id_in: [4, 5],
-      sort: 'START_DATE_DESC',
-    });
-    expect(buildAnimeFilters({ ids: [4], genre: 'All', sort: 'rating' }, today)).toEqual({
-      id_in: [4],
-      sort: 'SCORE_DESC',
-    });
-  });
-
-  it('offers a genre that was chosen elsewhere too', () => {
-    expect(listAnimeGenres('Rakugo')).toContain('Rakugo');
-    expect(listAnimeGenres('Drama').filter((g) => g === 'Drama')).toHaveLength(1);
-    expect(listAnimeGenres('All')).not.toContain('All');
-  });
-
-  it('shows a title once, in the season it began, and goes on page by page', async () => {
-    const at = (id: number, year: number, format = 'TV') => ({
-      id,
-      format,
-      title: { romaji: `Name ${id}`, english: null, native: null },
-      startDate: { year, month: 1, day: 5 },
-    });
-    const pages = [
-      [at(1, 2020), at(2, 2020), at(3, 2020, 'OVA'), at(7, 2020)],
-      [at(4, 2020), at(5, 2020)],
-      [at(6, 2020)],
-    ];
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (_url: string, init?: { body?: string }) => {
-        const page = Number(variablesOf(init).page);
-        return answer(pages[page - 1], page < pages.length);
-      })
-    );
-    // 2 is a later season, 3 is an extra, 7 has no link, 4 is the same title as 1
-    const titleOf: Record<number, string> = {
-      1: 'tv:1',
-      2: 'tv:2',
-      4: 'tv:1',
-      5: 'tv:5',
-      6: 'movie:6',
-    };
-    const getTitle = vi.fn(
-      async (type: string, id: number) =>
-        ({
-          id: `tmdb-${type}-${id}`,
-          poster: 'p',
-          releaseDate: id === 2 ? '2015-01-01' : '2020-01-07',
-        }) as never
-    );
-    const animeIds = { load: async () => {}, findTitle: (id: number) => titleOf[id] };
-    const search = vi.fn(async () => ({
-      items: [
-        { id: 'other', format: 'anime-series', title: 'Name 70', poster: 'p', releaseDate: '' },
-        { id: 'new', format: 'anime-series', title: 'name 7!', poster: 'p', releaseDate: '' },
-      ],
-    }));
-    const discover = new AnimeDiscover({ getTitle, search: search as never }, animeIds, 1);
-    const first = await discover.list(1, { genre: 'Drama', sort: 'newest' });
-    expect(first).toMatchObject({ page: 1, totalPages: 3, items: [{ id: 'tmdb-tv-1' }] });
-    expect(await discover.list(2, { genre: 'Drama' })).toMatchObject({ items: [{ id: 'new' }] });
-    expect(search).toHaveBeenCalledTimes(1);
-    const last = await discover.list(4, { genre: 'Drama', sort: 'newest' });
-    expect(last).toMatchObject({ page: 4, totalPages: 4, items: [{ id: 'tmdb-movie-6' }] });
-    const beyond = await discover.list(9, { genre: 'Drama', sort: 'newest' });
-    expect(beyond).toMatchObject({ page: 4, items: [{ id: 'tmdb-movie-6' }] });
-    expect(getTitle.mock.calls.filter(([, id]) => id === 1)).toHaveLength(1);
-
-    // On a list, a later season counts as well
-    const planned = await discover.list(2, { ids: [1, 2], sort: 'newest' });
-    expect(planned).toMatchObject({ items: [{ id: 'tmdb-tv-2' }] });
-    vi.mocked(fetch).mockClear();
-    expect(await discover.list(1, { ids: [] })).toMatchObject({ items: [], totalPages: 1 });
-    expect(fetch).not.toHaveBeenCalled();
   });
 });

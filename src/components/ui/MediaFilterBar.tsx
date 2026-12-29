@@ -27,12 +27,6 @@ const LIBRARY_OPTIONS: { value: DiscoverLibraryFilter; label: string }[] = [
   { value: 'in-library', label: 'In Library' },
 ];
 
-const INLINE_LIBRARY_OPTIONS: { value: DiscoverLibraryFilter; label: string }[] = [
-  { value: 'all', label: 'All Titles' },
-  { value: 'not-in-library', label: 'Not in Library' },
-  { value: 'in-library', label: 'In Library' },
-];
-
 const STATUS_OPTIONS: { value: DiscoverStatusFilter; label: string }[] = [
   { value: 'all', label: 'Any' },
   { value: 'upcoming', label: 'Upcoming' },
@@ -73,7 +67,6 @@ export interface MediaFilterLibraryProps {
 }
 
 export interface MediaFilterConfig {
-  show?: boolean;
   showList?: boolean;
   isMoviesOnly?: boolean;
   firstYear?: number;
@@ -84,7 +77,8 @@ export interface MediaFilterBarProps<T extends string, S extends string> {
   sortControl: MediaFilterSortProps<S>;
   libraryControl?: MediaFilterLibraryProps;
   filterConfig?: MediaFilterConfig;
-  genres: string[];
+  /** Without them, there is no filter for genres. */
+  genres?: string[];
   filters: MediaFilters;
   onChangeFilters: (patch: Partial<MediaFilters>) => void;
   onReset: () => void;
@@ -93,18 +87,17 @@ export interface MediaFilterBarProps<T extends string, S extends string> {
 
 function countActiveFilters(
   library: DiscoverLibraryFilter,
-  showFilters: boolean,
   showListFilter: boolean,
   filters: MediaFilters,
   isSortChanged: boolean
 ): number {
   return [
     library !== 'all',
-    showFilters && filters.genre !== 'All',
-    showFilters && filters.season !== 'all',
-    showFilters && filters.release !== 'all',
-    showFilters && showListFilter && filters.list !== 'all',
-    showFilters && isSortChanged,
+    filters.genre !== 'All',
+    filters.season !== 'all',
+    filters.release !== 'all',
+    showListFilter && filters.list !== 'all',
+    isSortChanged,
   ].filter(Boolean).length;
 }
 
@@ -193,7 +186,7 @@ interface FilterPanelContentProps<S extends string> {
   showListFilter: boolean;
   isMoviesOnly: boolean;
   firstYear: number;
-  shownGenres: string[];
+  shownGenres?: string[];
   filters: MediaFilters;
   onChangeFilters: (patch: Partial<MediaFilters>) => void;
   onReset: () => void;
@@ -232,20 +225,22 @@ function FilterPanelContent<S extends string>({
         columnsClass={isMoviesOnly ? 'grid-cols-2' : 'grid-cols-2 min-[380px]:grid-cols-4'}
         onChange={(release) => onChangeFilters({ release })}
       />
-      <FilterField label="Genre">
-        <SelectMenu
-          isField
-          searchable
-          ariaLabel="Genre"
-          align="left"
-          value={filters.genre}
-          options={shownGenres.map((value) => ({
-            value,
-            label: value === 'All' ? 'Any Genre' : value,
-          }))}
-          onChange={(genre) => onChangeFilters({ genre })}
-        />
-      </FilterField>
+      {shownGenres && (
+        <FilterField label="Genre">
+          <SelectMenu
+            isField
+            searchable
+            ariaLabel="Genre"
+            align="left"
+            value={filters.genre}
+            options={shownGenres.map((value) => ({
+              value,
+              label: value === 'All' ? 'Any Genre' : value,
+            }))}
+            onChange={(genre) => onChangeFilters({ genre })}
+          />
+        </FilterField>
+      )}
       {showListFilter && (
         <FilterField label="AniList Status">
           <SelectMenu
@@ -278,20 +273,18 @@ export function MediaFilterBar<T extends string, S extends string>({
   onReset,
   search,
 }: MediaFilterBarProps<T, S>) {
-  const showFilters = filterConfig?.show ?? true;
   const showListFilter = filterConfig?.showList ?? false;
   const isMoviesOnly = filterConfig?.isMoviesOnly ?? false;
   const firstYear = filterConfig?.firstYear ?? 1950;
   const library = libraryControl?.value ?? 'all';
   const count = countActiveFilters(
     library,
-    showFilters,
     showListFilter,
     filters,
     sortControl.isChanged
   );
   // The genre in the address may be missing in this list
-  const shownGenres = [...new Set(['All', ...genres, filters.genre])];
+  const shownGenres = genres && [...new Set(['All', ...genres, filters.genre])];
 
   return (
     <div
@@ -305,30 +298,19 @@ export function MediaFilterBar<T extends string, S extends string>({
 
       <div className={`flex items-center gap-2 ${search ? 'sm:flex-1 sm:justify-end' : ''}`}>
         {search}
-        {showFilters ? (
-          <FilterPanelContent
-            count={count}
-            isIconOnPhones={!search}
-            sortControl={sortControl}
-            libraryControl={libraryControl}
-            showListFilter={showListFilter}
-            isMoviesOnly={isMoviesOnly}
-            firstYear={firstYear}
-            shownGenres={shownGenres}
-            filters={filters}
-            onChangeFilters={onChangeFilters}
-            onReset={onReset}
-          />
-        ) : (
-          libraryControl && (
-            <SelectMenu<DiscoverLibraryFilter>
-              ariaLabel="Library"
-              value={libraryControl.value}
-              options={INLINE_LIBRARY_OPTIONS}
-              onChange={libraryControl.onSelect}
-            />
-          )
-        )}
+        <FilterPanelContent
+          count={count}
+          isIconOnPhones={!search}
+          sortControl={sortControl}
+          libraryControl={libraryControl}
+          showListFilter={showListFilter}
+          isMoviesOnly={isMoviesOnly}
+          firstYear={firstYear}
+          shownGenres={shownGenres}
+          filters={filters}
+          onChangeFilters={onChangeFilters}
+          onReset={onReset}
+        />
       </div>
     </div>
   );

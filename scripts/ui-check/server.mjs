@@ -516,6 +516,32 @@ const FROM_DISCOVER = {
   resumeEpisode: undefined,
 };
 
+/** Anime are entries of AniList: in the library alone or with other seasons, elsewhere, or unknown. */
+const linkEntry = (items, k) => {
+  const own = items[k];
+  const type = /movie/.test(own.format) ? 'movie' : 'tv';
+  const titleKey = [`${type}:${own.tmdbId}`, `${type}:${own.tmdbId}`, `tv:${7000 + k}`, undefined][k % 4];
+  return { id: 900 + k, titleKey, isShared: k % 4 === 1 };
+};
+const listDiscover = (items, params) => {
+  const tab = params.get('tab');
+  const isAnime = tab === 'anime';
+  return items
+    .map((x, k) => ({
+      ...x,
+      ...FROM_DISCOVER,
+      id: isAnime ? `anilist-${900 + k}` : `tmdb-${k}`,
+      ...(isAnime ? { anilist: linkEntry(items, k) } : {}),
+      tmdbId: 7000 + k,
+      category: isAnime ? 'anime' : tab === 'movies' || (tab === 'titles' && k % 2) ? 'movies' : 'tv',
+      format: isAnime ? x.format : tab === 'movies' || (tab === 'titles' && k % 2) ? 'movie' : 'tv',
+      poster: `/art/${k + 30}/p`,
+      backdrop: `/art/${k + 30}/b`,
+      title: T[(k * 5) % 28][0] + (isAnime && k % 4 === 1 ? ' Season 2' : ''),
+    }))
+    .slice(params.get('list') ? 14 : 0);
+};
+
 export const startServer = ({ dist, video, port = 0 }) =>
   new Promise((done) => {
     const server = http
@@ -631,21 +657,12 @@ export const startServer = ({ dist, video, port = 0 }) =>
               })),
               providers: ['TheMovieDb'],
             });
+          if (/^\/api\/discover\/anime\/\d+\/title$/.test(p)) return j(r, { titleKey: null });
           if (p === '/api/discover')
             return j(r, {
-              items: items.slice(u.searchParams.get('list') ? 14 : 0).map((x, k) => ({
-                ...x,
-                id: 'tmdb-' + k,
-                jellyfinId: undefined,
-                tmdbId: 7000 + k,
-                poster: `/art/${k + 30}/p`,
-                backdrop: `/art/${k + 30}/b`,
-                title: T[(k * 5) % 28][0],
-                ...FROM_DISCOVER,
-              })),
+              items: listDiscover(items, u.searchParams),
               page: 1,
               totalPages: 9,
-              genres: ['Action', 'Drama', 'Fantasy', 'Mystery', 'Comedy'],
             });
           if (p === '/api/schedule') return j(r, { events: sched, isComplete: true });
           if (p === '/api/downloads')

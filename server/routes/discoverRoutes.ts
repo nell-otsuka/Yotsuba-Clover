@@ -29,5 +29,19 @@ export function createDiscoverRoutes(deps: DiscoverRoutesDeps): Router {
     }
   });
 
+  /** The title on TMDB that an AniList entry belongs to. Null when nobody knows. */
+  router.get('/anime/:id/title', deps.requireAdminOrMod, async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ error: 'This is not an anime' });
+      return;
+    }
+    try {
+      res.json({ titleKey: await deps.anime.findTitle(id) });
+    } catch (err) {
+      res.status(502).json({ error: err instanceof Error ? err.message : 'AniList does not answer' });
+    }
+  });
+
   return router;
 }

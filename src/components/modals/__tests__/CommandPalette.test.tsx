@@ -98,20 +98,46 @@ describe('CommandPalette', () => {
     expectSelected('Alpha');
   });
 
-  it('lists Discover titles after the library, without repeating a title that is in both', async () => {
-    const found = createItem({ id: 'tmdb-9', tmdbId: 9, title: 'Alphabet', libraryStatus: 'discover' });
-    vi.spyOn(discoverApi, 'browse').mockResolvedValue({
-      items: [createItem({ id: 'tmdb-1', tmdbId: 1, title: 'Alpha' }), found],
-    } as never);
+  it('lists the library, then anime, movies and shows, without repeating a title', async () => {
+    const found = (id: number, title: string, format: 'movie' | 'tv') =>
+      createItem({ id: `tmdb-${id}`, tmdbId: id, title, format, libraryStatus: 'discover' });
+    const anime = createItem({
+      id: 'anilist-5', tmdbId: 0, title: 'Alpha Two', libraryStatus: 'discover', anilist: { id: 5, isShared: false },
+    });
+    const own = { ...anime, id: 'anilist-6', title: 'Alpha One', anilist: { id: 6, isShared: false, titleKey: 'tv:1' } };
+    const film = found(8, 'Alphabet Film', 'movie');
+    const browse = vi.spyOn(discoverApi, 'browse').mockImplementation(async ({ tab }) =>
+      ({ items: tab === 'anime' ? [own, anime] : [found(7, 'Alphabet Show', 'tv'), film] }) as never
+    );
     const { user, onOpenItem } = renderPalette();
-    await user.type(searchBox(), 'alpha');
+    await user.type(searchBox(), 'alpha{Enter}');
+    expect(onOpenItem).toHaveBeenCalledExactlyOnceWith(items[0]);
 
-    const discovered = await screen.findByRole('option', { name: /Alphabet/ });
-    const options = screen.getAllByRole('option');
-    expect(options).toHaveLength(2);
-    expect(options[1]).toBe(discovered);
-    await user.click(discovered);
-    expect(onOpenItem).toHaveBeenCalledExactlyOnceWith(found);
+    await screen.findByRole('option', { name: /Alphabet Show/ });
+    const names = screen.getAllByRole('option').map((option) => option.textContent);
+    expect(names).toHaveLength(4);
+    ['Alpha', 'Alpha Two', 'Alphabet Film', 'Alphabet Show'].forEach((name, i) =>
+      expect(names[i]).toContain(name)
+    );
+    expect(browse).toHaveBeenCalledTimes(2);
+    await user.click(screen.getByRole('option', { name: /Alphabet Film/ }));
+    expect(onOpenItem).toHaveBeenLastCalledWith(film);
+  });
+
+  it('shows the movies when AniList does not answer, and searches at once on Enter', async () => {
+    const film = createItem({ id: 'tmdb-8', tmdbId: 8, title: 'Zebra', format: 'movie', libraryStatus: 'discover' });
+    const browse = vi.spyOn(discoverApi, 'browse').mockImplementation(async ({ tab }) => {
+      if (tab === 'anime') throw new Error('AniList does not answer');
+      return { items: [film] } as never;
+    });
+    const { user } = renderPalette();
+    await user.type(searchBox(), 'ze');
+    expect(browse).not.toHaveBeenCalled();
+    await user.keyboard('{Enter}');
+    expect(browse).toHaveBeenCalledTimes(2);
+    expect(await screen.findByRole('option', { name: /Zebra/ })).toBeInTheDocument();
+    expect(screen.getByText(/Could not search Anime/)).toBeInTheDocument();
+    expect(screen.queryByText('No titles match your search')).not.toBeInTheDocument();
   });
 
   it('closes on Escape', async () => {

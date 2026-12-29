@@ -88,17 +88,17 @@ describe('parseRoute & formatRoute', () => {
     });
   });
 
-  it('parses and formats discover routes with tab, genre, sort, dir, status, query, library, and page', () => {
+  it('parses and formats discover routes with tab, sort, dir, status, query, library, and page', () => {
     const parsed = parseRoute(
       '/discover',
-      '?tab=anime&genre=Drama&season=2027&release=upcoming&sort=rating&dir=asc&q=frieren&library=not-in-library&page=2'
+      '?tab=anime&season=2027&release=upcoming&sort=rating&dir=asc&q=frieren&library=not-in-library&page=2'
     );
     expect(parsed.canonical).toBe(true);
     expect(parsed.route).toEqual({
       kind: 'discover',
       query: {
         tab: 'anime',
-        genre: 'Drama',
+        genre: 'All',
         season: '2027',
         release: 'upcoming',
         list: 'all',
@@ -110,7 +110,7 @@ describe('parseRoute & formatRoute', () => {
       },
     });
     expect(formatRoute(parsed.route)).toBe(
-      '/discover?tab=anime&genre=Drama&season=2027&release=upcoming&sort=rating&dir=asc&q=frieren&library=not-in-library&page=2'
+      '/discover?tab=anime&season=2027&release=upcoming&sort=rating&dir=asc&q=frieren&library=not-in-library&page=2'
     );
 
     const legacy = parseRoute('/discover', '?hideInLibrary=1');
@@ -120,7 +120,15 @@ describe('parseRoute & formatRoute', () => {
       query: { ...DEFAULT_DISCOVER_QUERY, library: 'not-in-library' },
     });
 
-    expect(DEFAULT_DISCOVER_QUERY.sort).toBe('newest');
+    // Addresses from before: the genre is gone, and `all` is no tab any more
+    expect(parseRoute('/discover', '?tab=all&genre=Drama').route).toEqual({
+      kind: 'discover',
+      query: DEFAULT_DISCOVER_QUERY,
+    });
+    expect(formatRoute(parseRoute('/discover', '?tab=tv&sort=newest').route)).toBe(
+      '/discover?tab=tv&sort=newest'
+    );
+    expect(DEFAULT_DISCOVER_QUERY.sort).toBe('popular');
     expect(DEFAULT_DISCOVER_QUERY.dir).toBe('desc');
     expect(DEFAULT_DISCOVER_QUERY.release).toBe('all');
   });

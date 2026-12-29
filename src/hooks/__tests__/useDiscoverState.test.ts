@@ -8,14 +8,16 @@ import { browseDiscover } from '../useDiscoverSearch';
 import { useDiscoverState } from '../useDiscoverState';
 import { createDeferred } from './watchFixtures';
 
-vi.mock('../useDiscoverSearch', () => ({ browseDiscover: vi.fn() }));
+vi.mock('../useDiscoverSearch', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  browseDiscover: vi.fn(),
+}));
 
 const browse = vi.mocked(browseDiscover);
 const answer = (totalPages: number, tmdbId = 1): DiscoverBrowseResponse => ({
   items: [createItem({ tmdbId, libraryStatus: 'discover' })],
   page: 1,
   totalPages,
-  genres: [],
 });
 
 function renderDiscover(query: Partial<DiscoverQuery>) {
@@ -25,6 +27,7 @@ function renderDiscover(query: Partial<DiscoverQuery>) {
     (props: Partial<DiscoverQuery>) =>
       useDiscoverState({
         query: { ...DEFAULT_DISCOVER_QUERY, ...props },
+        categories: ['anime', 'movies', 'tv'],
         onQueryChange,
         items,
         downloads: items,
@@ -77,6 +80,41 @@ describe('useDiscoverState', () => {
     rerender({ library: 'in-library' });
     rerender({});
     expect(result.current).toMatchObject({ loading: true, loadFailed: false });
+  });
+
+  it('opens the first tab of the server when the address has none', async () => {
+    browse.mockResolvedValue(answer(1));
+    const { result, onQueryChange } = renderDiscover({});
+    expect(result.current.query.tab).toBe('anime');
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(browse).toHaveBeenCalledWith(expect.objectContaining({ tab: 'anime', sort: 'popular' }));
+    act(() => result.current.handlers.onPageChange(2));
+    expect(onQueryChange).toHaveBeenCalledWith(expect.objectContaining({ tab: 'anime', page: 2 }));
+  });
+
+  it('searches half a second after the last letter, and right away on Enter', () => {
+    vi.useFakeTimers();
+    try {
+      browse.mockReturnValue(new Promise(() => {}));
+      const { result, onQueryChange } = renderDiscover({});
+      act(() => result.current.setInputValue('fo'));
+      act(() => void vi.advanceTimersByTime(2000));
+      expect(onQueryChange).not.toHaveBeenCalled();
+      act(() => result.current.onSearch());
+      expect(onQueryChange).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'fo' }));
+      onQueryChange.mockClear();
+      act(() => result.current.setInputValue('fox'));
+      act(() => void vi.advanceTimersByTime(499));
+      expect(onQueryChange).not.toHaveBeenCalled();
+      act(() => void vi.advanceTimersByTime(1));
+      expect(onQueryChange).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'fox' }));
+      onQueryChange.mockClear();
+      act(() => result.current.setInputValue('狐火'));
+      act(() => void vi.advanceTimersByTime(500));
+      expect(onQueryChange).toHaveBeenLastCalledWith(expect.objectContaining({ q: '狐火' }));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('stays on the page after an error and tries again', async () => {

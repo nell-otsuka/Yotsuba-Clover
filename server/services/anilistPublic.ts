@@ -22,9 +22,10 @@ const TIMEOUT_MS = 8000;
 /** One page of anime. */
 export async function askAniList<T>(
   query: string,
-  variables: Record<string, unknown>
+  variables: Record<string, unknown>,
+  isBrowsing = false
 ): Promise<{ media: T[]; hasMore: boolean }> {
-  const res = await fetchAniList({ query, variables, timeoutMs: TIMEOUT_MS });
+  const res = await fetchAniList({ query, variables, timeoutMs: TIMEOUT_MS, isBrowsing });
   if (!res.ok) throw new Error(`AniList error (${res.status})`);
   const json = (await res.json()) as {
     data?: { Page?: { media?: T[]; pageInfo?: { hasNextPage?: boolean } } };

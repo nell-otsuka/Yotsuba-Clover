@@ -76,19 +76,15 @@ describe('MediaFilterBar', () => {
     return { user: userEvent.setup(), onChangeFilters };
   }
 
-  it('has only a Library menu where the other filters do not work', async () => {
-    const onSelect = vi.fn();
-    const { user } = renderBar({ filterConfig: { show: false }, libraryControl: { value: 'all', onSelect } });
-    expect(screen.queryByRole('button', { name: 'Filters' })).not.toBeInTheDocument();
-    const library = screen.getByRole('button', { name: 'Library' });
-    expect(library).toHaveTextContent('All Titles');
-    await user.click(library);
-    await user.click(screen.getByRole('option', { name: 'In Library' }));
-    expect(onSelect).toHaveBeenCalledExactlyOnceWith('in-library');
+  it('has a filter for genres only where genres are known', async () => {
+    const { user } = renderBar({ genres: undefined });
+    await user.click(screen.getByRole('button', { name: 'Filters' }));
+    expect(screen.getByText('Status')).toBeInTheDocument();
+    expect(screen.queryByText('Genre')).not.toBeInTheDocument();
   });
 
   it('keeps every filter behind one button and closes it on Escape', async () => {
-    const { user, onChangeFilters } = renderBar({ filterConfig: { show: true } });
+    const { user, onChangeFilters } = renderBar({});
     expect(screen.queryByRole('button', { name: 'Library' })).not.toBeInTheDocument();
     const trigger = screen.getByRole('button', { name: 'Filters' });
     await user.click(trigger);
