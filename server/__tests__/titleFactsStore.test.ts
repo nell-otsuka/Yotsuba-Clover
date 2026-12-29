@@ -121,6 +121,20 @@ describe('TitleFactsStore', () => {
       ...patch,
     }) as TmdbDetailDto;
 
+  it('knows when a special comes', async () => {
+    const special = {
+      season: 0, number: 4, title: 'The Mountain', overview: '', durationMin: 0,
+      airDate: '2999-12-31', still: '', downloaded: false as const, watched: false as const,
+    };
+    const store = new TitleFactsStore(dir, {
+      getMediaDetail: vi.fn().mockResolvedValue(detail({ episodes: [special] })),
+    });
+    await store.refresh([title], 1000);
+    expect(findUpcoming(store.get(title))).toEqual([
+      { label: 'S0 E4 The Mountain', airDate: '2999-12-31' },
+    ]);
+  });
+
   it('loads a title once and still knows it after a restart', async () => {
     const getMediaDetail = vi.fn().mockResolvedValue(detail());
     const store = new TitleFactsStore(dir, { getMediaDetail });

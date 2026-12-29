@@ -5,6 +5,7 @@ import { createItem } from './fixtures';
 it('reads the episode out of a release', () => {
   expect(splitSubtitle('S2 E1 The Bell')).toEqual({ code: 'S2 Episode 1', name: 'The Bell' });
   expect(splitSubtitle('S2 E1 The Bell', true).code).toBe('S2 Ep 1');
+  expect(splitSubtitle('S0 E4 The Mountain')).toEqual({ code: 'Special 4', name: 'The Mountain' });
   expect(splitSubtitle('E12')).toEqual({ code: 'Episode 12', name: '' });
   expect(splitSubtitle('In Cinemas')).toEqual({ code: '', name: 'In Cinemas' });
 });
@@ -48,6 +49,14 @@ describe('mergeSchedule', () => {
     const saved = createItem({ id: 'tmdb-tv-2', tmdbId: 2, format: 'anime-series', upcoming });
     const merged = mergeSchedule([event('tmdb-tv-1', false)], [known, saved]);
     expect(merged.map((e) => e.mediaId)).toEqual(['tmdb-tv-2', 'tmdb-tv-1']);
+  });
+
+  it('shows the special of a title in the library', () => {
+    const special = { label: 'S0 E4 The Mountain', airDate: '2026-12-31' };
+    const saved = createItem({ id: 'tmdb-tv-3', tmdbId: 3, format: 'anime-series', upcoming: [special] });
+    const fromSonarr = { ...event('tmdb-tv-3', false), subtitle: special.label };
+    expect(mergeSchedule([], [saved])[0].subtitle).toBe(special.label);
+    expect(mergeSchedule([fromSonarr], [saved]).map((e) => e.subtitle)).toEqual([special.label]);
   });
 
   it('leaves out what nobody asked for and nobody has', () => {

@@ -84,7 +84,8 @@ export function FilterButton({
           className={`overflow-y-auto overscroll-contain rounded-2xl border ${OVERLAY_SURFACE_CLASS}`}
         >
           <div role="dialog" aria-label="Filters" className="flex flex-col">
-            <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] px-4 py-3">
+            {/* A set height, so it stays the same when Reset shows up */}
+            <div className="flex h-11 items-center justify-between gap-2 border-b border-white/[0.08] px-4">
               <h2 className="font-display text-sm font-bold text-white">Filters</h2>
               {reset}
             </div>

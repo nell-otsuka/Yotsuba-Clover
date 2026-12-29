@@ -198,7 +198,8 @@ function createVideoHandlers(p: HandlerParams) {
       // The page itself first says that it is paused, and only then stops the video
       const isByViewer = refs.isPlayingRef.current && e.currentTarget.paused && !e.currentTarget.ended;
       if (isByViewer) p.onViewerPause?.(true, e.currentTarget.currentTime);
-      onPlayingStateChange(false);
+      // The end also pauses. What comes next is up to onEnded, and a room goes on playing
+      if (!playbackInfo || !e.currentTarget.ended) onPlayingStateChange(false);
       if (!playbackInfo || e.currentTarget.ended || !canFlushNow(refs, e.currentTarget.currentTime)) return;
       refs.lastTimeRef.current = e.currentTarget.currentTime;
       noteReported(refs.lastTimeRef.current);

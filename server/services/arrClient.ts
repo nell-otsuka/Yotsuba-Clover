@@ -66,8 +66,6 @@ function findPosterUrl(images?: { coverType: string; remoteUrl?: string }[]): st
 function mapSonarrEvent(ep: SonarrCalendarEntry): LiveScheduleEventDto | null {
   const tmdbId = ep.series?.tmdbId;
   if (!tmdbId || tmdbId <= 0 || !ep.airDateUtc) return null;
-  // Specials nobody asked for are only noise
-  if (!ep.monitored && ep.seasonNumber === 0) return null;
   const isAnime = (ep.series?.path || '').toLowerCase().includes('anime');
   return {
     id: `sonarr-ep-${ep.id}`,

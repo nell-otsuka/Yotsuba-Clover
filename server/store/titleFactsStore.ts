@@ -23,7 +23,7 @@ const RETRY_AFTER_FAILURE_MS = HOUR_MS / 4;
 /** Facts that stay the same only get a new date in the file this often. */
 const SAVE_AGAIN_MS = HOUR_MS;
 const PARALLEL_TITLES = 3;
-export const SPECIALS_VERSION = 3;
+export const SPECIALS_VERSION = 4;
 
 /** What TMDB knows about a whole title, also about seasons that are not installed. */
 export interface TitleFacts {
@@ -119,12 +119,10 @@ export function listStartDates(episodes: { season: number; airDate: string }[]):
 
 function listReleases(detail: TmdbDetailDto): UpcomingRelease[] {
   if (detail.mediaType === 'movie') return [{ label: 'Release', airDate: detail.releaseDate }];
-  return detail.episodes
-    .filter((ep) => ep.season > 0)
-    .map((ep) => ({
-      label: describeEpisode(ep.season, ep.number, ep.title),
-      airDate: ep.airDate,
-    }));
+  return detail.episodes.map((ep) => ({
+    label: describeEpisode(ep.season, ep.number, ep.title),
+    airDate: ep.airDate,
+  }));
 }
 
 /** Keeps the facts of every title in the library, so lists never wait for one request per title. */

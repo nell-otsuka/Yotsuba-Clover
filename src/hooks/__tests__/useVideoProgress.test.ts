@@ -67,8 +67,11 @@ describe('useVideoProgress', () => {
     options.isPlaying = true;
     view.rerender();
     act(() => view.result.current.handlers.onPlaying(event()));
+    vi.mocked(options.onPlayingStateChange).mockClear();
     act(() => view.result.current.handlers.onPause(event({ paused: true, ended: true })));
     expect(onViewerPause).toHaveBeenCalledTimes(2);
+    // The next episode would start paused for the whole room
+    expect(options.onPlayingStateChange).not.toHaveBeenCalled();
   });
 
   it('stops a video that media keys started while the room waits', () => {

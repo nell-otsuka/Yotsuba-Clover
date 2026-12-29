@@ -32,6 +32,10 @@ describe('homeserver arr helpers', () => {
     expect(dates('2027-01-01', '2026-12-28', '2027-04-02')).toEqual(['2026-12-28', '2027-01-01']);
     expect(dates('2027-04-09', '2027-04-02')).toEqual(['2027-04-02']);
     expect(dates()).toEqual([]);
+
+    const special = { label: 'S0 E4 The Mountain', airDate: '2026-12-31' };
+    const season = { label: 'S2 E1', airDate: '2027-04-02' };
+    expect(pickUpcoming([season, special], now)).toEqual([special, season]);
   });
 
   it('reads the posters of seasons, and asks again after a failure', async () => {
@@ -162,6 +166,18 @@ describe('homeserver arr helpers', () => {
     const { events } = await client.getCalendar();
     expect(events).toHaveLength(1);
     expect(events[0].mediaId).toBe('tmdb-tv-777');
+  });
+
+  it('keeps specials, also when Sonarr does not monitor them', async () => {
+    const keys = { getKeys: () => ({ sonarr: 'sk' }) } as unknown as ServiceKeyLoader;
+    const client = new ArrClient({ sonarr: 'http://sonarr', radarr: '', prowlarr: '' }, keys);
+    const special = {
+      id: 1, seasonNumber: 0, episodeNumber: 4, title: 'The Mountain', monitored: false,
+      airDateUtc: '2026-12-31T12:30:00Z', series: { tmdbId: 777, title: 'Harbor' },
+    };
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json([special])));
+    const { events } = await client.getCalendar();
+    expect(events.map((e) => e.subtitle)).toEqual(['S0 E4 The Mountain']);
   });
 
   it('sorts combined Sonarr and Radarr calendar events chronologically by airDate ascending', async () => {
