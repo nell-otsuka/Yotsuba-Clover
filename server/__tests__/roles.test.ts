@@ -6,6 +6,8 @@ import path from 'node:path';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createAnimeRoutes } from '../routes/animeRoutes.js';
+import type { AnimeIds } from '../services/animeIds.js';
 import { createAuthMiddleware, SESSION_COOKIE } from '../middleware/auth.js';
 import { createAuthRoutes } from '../routes/authRoutes.js';
 import { createDiscoverRoutes } from '../routes/discoverRoutes.js';
@@ -175,6 +177,12 @@ describe('role permissions', () => {
     });
     app.use('/api/auth', createAuthRoutes({ jellyfin, sessions, profiles, keyLoader, readHost }));
     app.use('/api/users', createUserRoutes({ jellyfin, sessions, profiles, keyLoader, ...guards }));
+    app.use('/api/anime', createAnimeRoutes({
+      jellyfin: { getUserViews: async () => [] } as unknown as JellyfinClient,
+      animeIds: { load: async () => undefined } as unknown as AnimeIds,
+      getLibraryUses: () => ({}),
+      ...guards,
+    }));
     app.use('/api/discover', createDiscoverRoutes({
         seerr,
         anime: { list: async () => ({ items: [], page: 1, totalPages: 1 }) } as unknown as AnimeDiscover,
@@ -306,6 +314,7 @@ describe('role permissions', () => {
   });
 
   it.each([
+    '/api/anime/report',
     '/api/settings/subtitles',
     '/api/settings/services',
     '/api/settings/services/found',

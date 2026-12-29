@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { readJsonFile, writeJsonFile } from '../store/jsonFile.js';
 import { readAnimeList } from './animeList.js';
-import type { ListedAnime, ListedPlace, RawAnimeList } from './animeList.js';
+import type { ListedAnime, ListedPlace, ListSite, RawAnimeList } from './animeList.js';
 
 /** Kept up by volunteers and new every day. */
 const SOURCE =
@@ -34,6 +34,11 @@ interface Index {
 interface Saved extends Partial<Index> {
   savedAt: string;
   entries?: Record<string, ListedAnime>;
+}
+
+export interface ShowEntry {
+  id: number;
+  places: ListedPlace[];
 }
 
 const firstOf = (place: ListedPlace) => Math.min(...place.spans.map((span) => span.entry[0]));
@@ -89,12 +94,23 @@ export function indexAnimeList(entries: Record<string, ListedAnime>): Index {
   return index;
 }
 
+function groupByShow(entries: Record<string, ListedAnime>): Map<string, ShowEntry[]> {
+  const shows = new Map<string, ShowEntry[]>();
+  for (const [id, { places }] of Object.entries(entries)) {
+    for (const key of new Set(places.map(({ site, show }) => `${site}:${show}`))) {
+      shows.set(key, [...(shows.get(key) ?? []), { id: Number(id), places }]);
+    }
+  }
+  return shows;
+}
+
 /** Links AniList and TMDB by their ids, so nothing has to be guessed from names. */
 export class AnimeIds {
   private readonly filePath: string;
   private savedAt = 0;
   private index: Index | null = null;
   private keys = new Map<number, string>();
+  private shows = new Map<string, ShowEntry[]>();
   private loading: Promise<void> | null = null;
   private failedAt = 0;
 
@@ -121,6 +137,11 @@ export class AnimeIds {
     return this.index?.titles[key] ?? [];
   }
 
+  /** The entries of a series with the episodes each of them has, as far as the list is loaded. */
+  listByShow(site: ListSite, show: number): ShowEntry[] {
+    return this.shows.get(`${site}:${show}`) ?? [];
+  }
+
   /** The title an AniList entry belongs to. */
   findTitle(anilistId: number): string | undefined {
     return this.keys.get(anilistId);
@@ -136,6 +157,7 @@ export class AnimeIds {
     this.keys = new Map(
       Object.entries(this.index.titles).flatMap(([key, ids]) => ids.map((id) => [id, key] as const))
     );
+    this.shows = groupByShow(entries ?? {});
   }
 
   /** Only the very first time has to be waited for. An older list is used until the new one is in. */

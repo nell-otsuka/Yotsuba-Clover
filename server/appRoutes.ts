@@ -6,6 +6,7 @@ import type { AppServices } from './appServices.js';
 import type { ServerConfig } from './config.js';
 import { handleRequestError, unknownApiRoute } from './middleware/requestSafety.js';
 import { createAniListRoutes } from './routes/anilistRoutes.js';
+import { createAnimeRoutes } from './routes/animeRoutes.js';
 import { createAuthRoutes } from './routes/authRoutes.js';
 import { createDiscoverRoutes } from './routes/discoverRoutes.js';
 import { createDownloadsRoutes } from './routes/downloadsRoutes.js';
@@ -62,6 +63,7 @@ function registerMediaRoutes(app: Express, s: AppServices): void {
     '/api/subtitles',
     createSubtitlesRoutes({ bazarr, titles, jellyfin, subtitleVisibility, subtitleFits, subtitleGuard, requireAdmin })
   );
+  app.use('/api/anime', createAnimeRoutes({ jellyfin, animeIds, getLibraryUses, requireAdmin }));
   app.use(
     '/api/discover',
     createDiscoverRoutes({
