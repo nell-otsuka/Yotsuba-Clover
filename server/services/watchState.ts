@@ -298,6 +298,8 @@ export interface SavedWatchState extends WatchState {
   id: string;
   /** Watched state of every episode, for a series. */
   episodes?: { jellyfinEpisodeId: string; watched: boolean; progressPct?: number }[];
+  /** The same for every card of a series that is shown as several. */
+  cards?: ({ id: string } & WatchState)[];
 }
 
 type WatchStateReader = Pick<JellyfinClient, 'getItem' | 'getSeriesEpisodes'>;
@@ -306,6 +308,15 @@ export interface ReadWatchStateOptions {
   thresholds?: WatchThresholds;
   rewatches?: Pick<Rewatches, 'view'>;
   missing?: Pick<MissingEpisodes, 'list'>;
+  /** The cards a series is shown as, or null when it is one. */
+  readCards?: (input: CardsInput) => { id: string; state: WatchState }[] | null;
+}
+
+interface CardsInput {
+  series: JellyfinItemDto;
+  files: JellyfinItemDto[];
+  thresholds?: WatchThresholds;
+  rewatch?: RewatchView;
 }
 
 /** Reads back what Jellyfin saved for the movie or series that `itemId` belongs to. */
@@ -328,9 +339,10 @@ export async function readSavedWatchState(
 
   const [saved, series] = await Promise.all([
     jellyfin.getSeriesEpisodes(userId, token, seriesId),
-    item.Type === 'Series' || !missing ? item : jellyfin.getItem(userId, token, seriesId),
+    item.Type === 'Series' || !(missing || options.readCards) ? item : jellyfin.getItem(userId, token, seriesId),
   ]);
   const { items: episodes, rewatch } = show(seriesId, saved);
+  const cards = options.readCards?.({ series, files: episodes, thresholds, rewatch });
   return {
     id: `jf-${seriesId}`,
     ...titleWatchState(
@@ -340,6 +352,7 @@ export async function readSavedWatchState(
       rewatch,
       missing?.list(userId, series, saved)
     ),
+    ...(cards ? { cards: cards.map(({ id, state }) => ({ id, ...state })) } : {}),
     episodes: episodes.map((ep) => ({
       jellyfinEpisodeId: ep.Id,
       watched: Boolean(ep.UserData?.Played),

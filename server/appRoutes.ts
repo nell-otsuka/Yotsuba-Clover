@@ -42,12 +42,13 @@ function registerMediaRoutes(app: Express, s: AppServices): void {
   const { arr, jellyfin, catalog, artwork, addedDates, titleFacts: facts, anilistHistory: history } = s;
   const { rewatches, marks, profiles, missing, sessions, seerr, animeIds, animeGenres: genres } = s;
   const { keyLoader, getLibraryUses, downloads, subtitleVisibility, subtitleFits, getSubtitleLanguage } = s;
-  const { bazarr, titles, subtitleGuard, animeDiscover: anime, animeSeries, animeLinks: links } = s;
+  const { bazarr, titles, subtitleGuard } = s;
+  const { animeLibrary: ownAnime, animeLinks: links, animeSeries, animeDiscover: anime } = s;
   app.use(
     '/api/library',
     createLibraryRoutes({
       arr, jellyfin, catalog, artwork, addedDates, facts, history, rewatches, marks, profiles,
-      missing, sessions, seerr, animeIds, genres, keyLoader, getLibraryUses, requireAuth, requireAdmin,
+      missing, sessions, seerr, animeIds, anime: ownAnime, links, genres, keyLoader, getLibraryUses, requireAuth, requireAdmin,
       canDiscover: ({ userId, isAdmin }) => profiles.getRole(userId, isAdmin) !== 'member',
       isReplacementActive: (mediaType, tmdbId) => downloads.isReplacing(mediaType, tmdbId),
     })
@@ -55,6 +56,7 @@ function registerMediaRoutes(app: Express, s: AppServices): void {
   app.use(
     '/api/playback',
     createPlaybackRoutes({
+      readCards: (userId) => ownAnime.createStateReader(userId, (id) => s.titleFacts.getEpisodes(id)),
       jellyfin, rewatches, missing, sessions, subtitleVisibility, subtitleFits,
       keyLoader, getSubtitleLanguage, requireAuth,
     })

@@ -1,7 +1,10 @@
 import { type Request, type RequestHandler, type Response, Router } from 'express';
 import { type AuthenticatedRequest, SESSION_COOKIE } from '../middleware/auth.js';
 import type { AniListHistory } from '../services/anilistHistory.js';
+import { loadAnimeCard } from '../services/animeCardDetail.js';
 import type { AnimeIds } from '../services/animeIds.js';
+import type { AnimeLibrary } from '../services/animeLibrary.js';
+import type { AnimeLinks } from '../services/animeLinks.js';
 import type { ArrClient } from '../services/arrClient.js';
 import {
   type ExternalArtworkFetcher,
@@ -74,6 +77,8 @@ interface LibraryRoutesDeps {
   sessions?: SessionStore;
   seerr: SeerrClient;
   animeIds?: AnimeIds;
+  anime?: AnimeLibrary;
+  links?: AnimeLinks;
   genres?: AnimeGenreStore;
   arr?: ArrClient;
   canDiscover?: (session: { userId: string; isAdmin: boolean }) => boolean;
@@ -142,6 +147,7 @@ function createSeenChanger(deps: LibraryRoutesDeps, sendError: ErrorSender): See
         ...(typeof changed === 'object' ? changed : {}),
         saved: await readSavedWatchState(deps.jellyfin, userId, jellyfinToken, itemId, {
           thresholds, rewatches: deps.rewatches, missing: deps.missing,
+          readCards: deps.anime?.createStateReader(userId, (id) => deps.facts?.getEpisodes(id)),
         }),
       });
     } catch (err) {
@@ -287,6 +293,16 @@ function registerWatchStateRoutes(
   sendError: ErrorSender,
   changeSeen: SeenChanger
 ): void {
+  router.get('/anime/:entryId', deps.requireAuth, async (req: AuthenticatedRequest, res) => {
+    const { anime, links } = deps;
+    const own = typeof req.query.jellyfinId === 'string' ? req.query.jellyfinId : undefined;
+    try {
+      const card = anime && links && await loadAnimeCard({ ...deps, anime, links }, req.session!, Number(req.params.entryId), own);
+      if (card) res.json(card);
+      else res.status(502).json({ error: 'AniList does not answer' });
+    } catch (err) { sendError(req, res, err, 'Failed to load item detail'); }
+  });
+
   router.get('/:jellyfinId/detail', deps.requireAuth, async (req: AuthenticatedRequest, res) => {
     try { res.json(await loadJellyfinItemDetail(deps, req.session!, String(req.params.jellyfinId))); }
     catch (err) { sendError(req, res, err, 'Failed to load item detail'); }

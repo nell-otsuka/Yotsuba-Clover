@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { ANIME_SOURCES, AnimeSource } from '../services/animeLibrary.js';
 import { areCollections, Collection } from '../services/collections.js';
 import { LIBRARY_USES, LibraryUse } from '../services/mediaLibraries.js';
 import { DEFAULT_LANGUAGE, LANGUAGES } from '../utils/languages.js';
@@ -23,6 +24,10 @@ export interface GeneralSettings {
   libraries: Record<string, LibraryUse>;
   /** The collections an admin set up, or null for the usual ones. */
   collections: Collection[] | null;
+  /** Whether anime series are one card for each AniList entry, or one for each series. */
+  animeSeries: AnimeSource;
+  /** The same for anime movies: what AniList or TMDB says about them. */
+  animeMovies: AnimeSource;
   /** People connect AniList by signing in there. Otherwise they copy and paste a token. */
   anilistSignIn: boolean;
   /** Where people open the app, like https://yotsuba.example.com. Blank until it is needed. */
@@ -41,6 +46,7 @@ function isAddress(value: unknown): boolean {
   return /^https?:/.test(value) && URL.canParse(value) && new URL(value).origin === value;
 }
 
+const isAnimeSource = (value: unknown) => ANIME_SOURCES.includes(value as AnimeSource);
 const isBoolean = (value: unknown) => typeof value === 'boolean';
 
 /** Every setting with its check and what to say when a value is wrong. */
@@ -68,6 +74,8 @@ const RULES: Record<keyof GeneralSettings, [check: (value: unknown) => boolean, 
     'Choose a category from the list',
   ],
   collections: [areCollections, 'At least one collection has to be for everyone'],
+  animeSeries: [isAnimeSource, 'Choose AniList or TMDB'],
+  animeMovies: [isAnimeSource, 'Choose AniList or TMDB'],
   anilistSignIn: [isBoolean, 'Choose how people connect AniList'],
   appAddress: [isAddress, 'Enter an address like https://yotsuba.example.com'],
   setupDone: [isBoolean, 'The setup must be done or not'],
@@ -89,6 +97,8 @@ export class ServerSettingsStore {
       checkSubtitles: true,
       libraries: {},
       collections: null,
+      animeSeries: 'tmdb',
+      animeMovies: 'tmdb',
       anilistSignIn: false,
       appAddress: '',
       // Servers that were used before this setting existed need no first setup

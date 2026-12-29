@@ -1,4 +1,5 @@
 import type { AniListHistory } from './anilistHistory.js';
+import type { AnimeLibrary, SeriesOf } from './animeLibrary.js';
 import {
   type JellyfinClient,
   type JellyfinItemDto,
@@ -59,6 +60,7 @@ export interface LibraryCatalogDeps {
   profiles?: Pick<UserProfileStore, 'getLeftTitles'>;
   missing?: MissingEpisodes;
   genres?: AnimeGenreStore;
+  anime?: AnimeLibrary;
   seerr?: Pick<SeerrClient, 'isOn' | 'findRelatedMovies'>;
   keyLoader?: ServiceKeyLoader;
   getLibraryUses?: () => Record<string, LibraryUse>;
@@ -126,6 +128,8 @@ interface InstalledItemContext {
   seasonsByItem: Map<string, Set<number>>;
   installedSpecialSeries: Map<string, { series: JellyfinItemDto; episodes: JellyfinItemDto[] }>;
   installedTmdbKeys: Set<string>;
+  /** What every installed anime series has, by the id of its item. */
+  animeSeries: Map<string, SeriesOf>;
 }
 
 function buildCatalogIndex(allCatalog: CatalogMediaEntry[]): Map<string, CatalogMediaEntry> {
@@ -188,6 +192,15 @@ function mapInstalledEntry(
       item.id,
       new Set(own.map((ep) => ep.ParentIndexNumber ?? 1).filter((s) => s > 0))
     );
+    if (lib.library.use === 'anime') {
+      ctx.animeSeries.set(item.id, {
+        series: jfItem,
+        files: own,
+        known: [],
+        thresholds: ctx.watchThresholds,
+        rewatch: ctx.running?.get(jfItem.Id),
+      });
+    }
     if (own.some((ep) => (ep.ParentIndexNumber ?? 1) === 0)) {
       ctx.installedSpecialSeries.set(item.id, { series: jfItem, episodes: own });
     }
@@ -207,7 +220,8 @@ function pruneInstalledCatalog(
   const kept: CatalogMediaEntry[] = [];
   for (const entry of allCatalog) {
     const key = tmdbMediaKey(catalogMediaType(entry.format), entry.tmdbId);
-    if (entry.tmdbId <= 0 || !installedTmdbKeys.has(key)) {
+    // Another entry of the same series can be the one that is installed
+    if (entry.entryId || entry.tmdbId <= 0 || !installedTmdbKeys.has(key)) {
       kept.push(entry);
       continue;
     }
@@ -297,6 +311,7 @@ export async function loadUnifiedLibrary(
     seasonsByItem: new Map(),
     installedSpecialSeries: new Map(),
     installedTmdbKeys: new Set(),
+    animeSeries: new Map(),
   };
 
   const installedItems = libraries.flatMap((lib) =>
@@ -320,8 +335,11 @@ export async function loadUnifiedLibrary(
   );
   const leftTitles = deps.profiles?.getLeftTitles(session.userId) ?? {};
   const findStatuses = await deps.history?.createStatusFinder(session.userId);
-  return {
-    items: listed.map((item) => {
+  for (const item of installedItems) {
+    const input = ctx.animeSeries.get(item.id);
+    if (input) input.known = deps.facts?.getEpisodes(item.tmdbId) ?? [];
+  }
+  const items = listed.map((item) => {
       const known = deps.facts?.get(refOf(item));
       const leftAt = leftTitles[item.id.replace(/^jf-/, '')];
       const lastPlayedAt = 'lastPlayedAt' in item ? item.lastPlayedAt : '';
@@ -337,6 +355,8 @@ export async function loadUnifiedLibrary(
       };
       const episodes = (catalogMediaType(item.format) === 'tv' && deps.facts?.getEpisodes(item.tmdbId)) || [];
       return withJoined(shown, findJoined(episodes, deps.genres?.getRuns(keyOf(item))));
-    }),
+    });
+  return {
+    items: (await deps.anime?.split(session.userId, items, ctx.animeSeries, FACTS_WAIT_MS)) ?? items,
   };
 }

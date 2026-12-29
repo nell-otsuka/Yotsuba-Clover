@@ -31,6 +31,8 @@ describe('ServerSettingsStore', () => {
       checkSubtitles: true,
       libraries: {},
       collections: null,
+      animeSeries: 'tmdb',
+      animeMovies: 'tmdb',
       anilistSignIn: false,
       appAddress: '',
       setupDone: false,

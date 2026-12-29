@@ -6,6 +6,8 @@ import { AniListFinder } from './services/anilistFinder.js';
 import { AniListHistory } from './services/anilistHistory.js';
 import { AniListSignIn } from './services/anilistSignIn.js';
 import { AnimeDiscover } from './services/animeDiscover.js';
+import { AnimeCards } from './services/animeCards.js';
+import { AnimeLibrary } from './services/animeLibrary.js';
 import { AnimeFollower } from './services/animeFollower.js';
 import { AnimeIds } from './services/animeIds.js';
 import { AnimeLinks } from './services/animeLinks.js';
@@ -157,7 +159,27 @@ function createAnimeStores({ dataDir }: ServerConfig, { seerr, titles }: CoreCli
   const animeFollower = new AnimeFollower(dataDir, {
     titles, ids: animeIds, series: animeSeries, facts: animeFacts,
   });
-  return { animeIds, animeFacts, animeLinks, animeSeries, animeFollower };
+  const animeCards = new AnimeCards({ series: animeSeries, facts: animeFacts });
+  return { animeCards, animeIds, animeFacts, animeLinks, animeSeries, animeFollower };
+}
+
+/** Which subtitles are hidden, and which of them fit the sound. */
+function createSubtitleStores(config: ServerConfig, clients: CoreClients) {
+  const subtitleVisibility = new SubtitleVisibilityStore(config.dataDir);
+  const subtitleFits = new SubtitleFitStore(config.dataDir);
+  const subtitleGuard = new SubtitleGuard({
+    isOn: () => Boolean(config.bazarrUrl) && clients.serverSettings.get().checkSubtitles,
+    bazarr: clients.bazarr,
+    jellyfin: clients.jellyfin,
+    keyLoader: clients.keyLoader,
+    fits: subtitleFits,
+  });
+  clients.forgetServices.push(() => subtitleGuard.forget());
+  const forgetSubtitles = (itemIds: string[]) => {
+    subtitleVisibility.removeItems(itemIds);
+    subtitleFits.removeItems(itemIds);
+  };
+  return { subtitleVisibility, subtitleFits, subtitleGuard, forgetSubtitles };
 }
 
 function createStoresAndTracking(config: ServerConfig, clients: CoreClients) {
@@ -173,20 +195,7 @@ function createStoresAndTracking(config: ServerConfig, clients: CoreClients) {
   const titleFacts: TitleFactsStore = new TitleFactsStore(config.dataDir, clients.seerr, (key) =>
     animeGenres.getMovies(key)
   );
-  const subtitleVisibility = new SubtitleVisibilityStore(config.dataDir);
-  const subtitleFits = new SubtitleFitStore(config.dataDir);
-  const subtitleGuard = new SubtitleGuard({
-    isOn: () => Boolean(config.bazarrUrl) && clients.serverSettings.get().checkSubtitles,
-    bazarr: clients.bazarr,
-    jellyfin: clients.jellyfin,
-    keyLoader: clients.keyLoader,
-    fits: subtitleFits,
-  });
-  clients.forgetServices.push(() => subtitleGuard.forget());
-  const forgetSubtitles = (itemIds: string[]) => {
-    subtitleVisibility.removeItems(itemIds);
-    subtitleFits.removeItems(itemIds);
-  };
+  const subtitles = createSubtitleStores(config, clients);
   const profiles = new UserProfileStore(config.dataDir, config);
   const anilistHistoryStore = new AniListHistoryStore(config.dataDir);
   const anilistHistory = new AniListHistory({
@@ -199,6 +208,10 @@ function createStoresAndTracking(config: ServerConfig, clients: CoreClients) {
     getListedIds: (key) => animeIds.listEntries(key),
   });
   const missing = new MissingEpisodes(titleFacts, anilistHistory);
+  const animeLibrary = new AnimeLibrary({
+    ids: animeIds, links: anime.animeLinks, facts: anime.animeFacts, cards: anime.animeCards,
+    history: anilistHistory, getSources: () => clients.serverSettings.get(),
+  });
   const rewatchStore = new RewatchStore(config.dataDir);
   const rewatches = new Rewatches({
     jellyfin: clients.jellyfin,
@@ -222,12 +235,10 @@ function createStoresAndTracking(config: ServerConfig, clients: CoreClients) {
     artwork,
     addedDates,
     ...anime,
+    animeLibrary,
     animeGenres,
     titleFacts,
-    subtitleVisibility,
-    subtitleFits,
-    subtitleGuard,
-    forgetSubtitles,
+    ...subtitles,
     profiles,
     anilistHistoryStore,
     anilistHistory,
