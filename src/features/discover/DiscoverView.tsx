@@ -3,11 +3,13 @@ import { MediaFilterBar } from '../../components/ui/MediaFilterBar';
 import { Pagination } from '../../components/ui/Pagination';
 import { PosterCard } from '../../components/ui/PosterCard';
 import { PosterGridSkeleton } from '../../components/ui/PosterGridSkeleton';
+import { useAnimeCards } from '../../hooks/useAnimeCards';
 import { useDiscoverState } from '../../hooks/useDiscoverState';
 import { useFeatures } from '../../hooks/useFeatures';
-import type { Download, MediaItem } from '../../types';
+import type { NotifyFn } from '../../hooks/useToasts';
+import type { CategoryTab, Download, MediaItem } from '../../types';
 import { CATEGORY_LABELS } from '../../utils/categories';
-import type { DiscoverQuery, DiscoverTab } from '../../utils/routes';
+import type { DiscoverQuery } from '../../utils/routes';
 import { DiscoverEmptyState, DiscoverLoadError } from './DiscoverEmptyState';
 import { DiscoverSearchField } from './DiscoverSearchField';
 
@@ -21,14 +23,15 @@ interface DiscoverViewProps {
   onOpenItem: (item: MediaItem) => void;
   onWatchItem: (item: MediaItem) => void;
   onDownload: (item: MediaItem) => void;
-  onToggleInCatalog: (item: MediaItem) => void;
+  onToggleInCatalog: (item: MediaItem) => Promise<void> | void;
+  notify: NotifyFn;
 }
 
 const GRID_COLUMNS =
   'grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 2xl:grid-cols-6';
 
 export function DiscoverView({
-  query,
+  query: address,
   onQueryChange,
   isAdmin,
   items,
@@ -38,22 +41,30 @@ export function DiscoverView({
   onWatchItem,
   onDownload,
   onToggleInCatalog,
+  notify,
 }: DiscoverViewProps) {
   const { categories } = useFeatures();
   const state = useDiscoverState({
-    query,
+    query: address,
+    categories,
     onQueryChange,
     items,
     downloads,
     aniListConnected,
   });
-  const { flags, handlers } = state;
+  const { query, flags, handlers } = state;
+  const cards = useAnimeCards(
+    items,
+    { onOpenItem, onWatchItem, onDownload, onToggleInCatalog },
+    notify
+  );
 
   const searchField = (
     <DiscoverSearchField
       value={state.inputValue}
       onChange={state.setInputValue}
       onClear={handlers.onClearSearch}
+      onSearch={state.onSearch}
     />
   );
 
@@ -61,12 +72,9 @@ export function DiscoverView({
     <div ref={state.gridTopRef} className="flex min-h-dvh flex-col gap-5 pb-14">
       <h1 className="sr-only">Discover</h1>
       <div className="flex flex-col gap-3">
-        <MediaFilterBar<DiscoverTab, DiscoverSortMode>
+        <MediaFilterBar<CategoryTab, DiscoverSortMode>
           tabControl={{
-            tabs: [
-              { id: 'all', label: flags.isInLibraryMode || flags.isSearching ? 'All' : 'Trending' },
-              ...categories.map((id) => ({ id, label: CATEGORY_LABELS[id] })),
-            ],
+            tabs: categories.map((id) => ({ id, label: CATEGORY_LABELS[id] })),
             activeTab: query.tab,
             onSelectTab: handlers.onSelectTab,
           }}
@@ -80,11 +88,9 @@ export function DiscoverView({
           }}
           libraryControl={{ value: query.library, onSelect: handlers.onSelectLibrary }}
           filterConfig={{
-            show: flags.hasFilters,
             showList: flags.hasListFilter,
             isMoviesOnly: query.tab === 'movies',
           }}
-          genres={state.effectiveGenres}
           filters={query}
           onChangeFilters={handlers.onChangeFilters}
           onReset={handlers.onReset}
@@ -102,12 +108,12 @@ export function DiscoverView({
             {state.visible.map((item) => (
               <PosterCard
                 key={item.id}
-                item={item}
+                item={cards.show(item)}
                 marksInstalled={!flags.isInLibraryMode}
                 onOpen={onOpenItem}
-                onWatch={onWatchItem}
-                onDownload={isAdmin ? onDownload : undefined}
-                onToggleInCatalog={isAdmin ? onToggleInCatalog : undefined}
+                onWatch={cards.onWatch}
+                onDownload={isAdmin ? cards.onDownload : undefined}
+                onToggleInCatalog={isAdmin && cards.canToggle(item) ? cards.onToggle : undefined}
               />
             ))}
           </div>

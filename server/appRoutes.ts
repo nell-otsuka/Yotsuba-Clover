@@ -64,7 +64,9 @@ function registerMediaRoutes(app: Express, s: AppServices): void {
   );
   app.use(
     '/api/discover',
-    createDiscoverRoutes({ seerr, anime, history, jellyfin, catalog, getLibraryUses, requireAdminOrMod })
+    createDiscoverRoutes({
+      seerr, anime, animeIds, history, jellyfin, catalog, getLibraryUses, requireAdminOrMod,
+    })
   );
 }
 

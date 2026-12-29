@@ -11,6 +11,7 @@ import { createAuthRoutes } from '../routes/authRoutes.js';
 import { createDiscoverRoutes } from '../routes/discoverRoutes.js';
 import { createDownloadsRoutes } from '../routes/downloadsRoutes.js';
 import { createSettingsRoutes } from '../routes/settingsRoutes.js';
+import type { AnimeDiscover } from '../services/animeDiscover.js';
 import { listCollections } from '../services/collections.js';
 import { ServiceSetup } from '../services/serviceSetup.js';
 import { createSystemRoutes } from '../routes/systemRoutes.js';
@@ -174,7 +175,12 @@ describe('role permissions', () => {
     });
     app.use('/api/auth', createAuthRoutes({ jellyfin, sessions, profiles, keyLoader, readHost }));
     app.use('/api/users', createUserRoutes({ jellyfin, sessions, profiles, keyLoader, ...guards }));
-    app.use('/api/discover', createDiscoverRoutes({ seerr, ...guards }));
+    app.use('/api/discover', createDiscoverRoutes({
+        seerr,
+        anime: { list: async () => ({ items: [], page: 1, totalPages: 1 }) } as unknown as AnimeDiscover,
+        animeIds: { load: async () => {}, has: () => false },
+        ...guards,
+      }));
     app.use(
       '/api/downloads',
       createDownloadsRoutes({

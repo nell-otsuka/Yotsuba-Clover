@@ -2,9 +2,11 @@ import type { MutableRefObject } from 'react';
 import { useCallback, useEffect, useRef } from 'react';
 import type { ServiceId } from '../api/settingsApi';
 import type { MediaItem, NavTab } from '../types';
+import { findTitle, readTitleKey } from '../utils/animeCards';
 import { restoreScroll } from '../utils/restoreScroll';
 import type { AppRoute, SettingsSectionId } from '../utils/routes';
 import { canAccessRoute, homeRoute, isEditableElement, routeForTab } from '../utils/routes';
+import { findTitleKey } from './useAnimeCards';
 import type { AppDataState } from './useAppData';
 import { detailHydrationKey, useRouteDetailHydration } from './useAppDetailHydration';
 import type { AppModalsState } from './useAppModals';
@@ -98,7 +100,8 @@ function buildRouteActions(
   data: AppDataState,
   modals: AppModalsState,
   router: AppRouterState,
-  hydratedDetailRef: MutableRefObject<string | null>
+  hydratedDetailRef: MutableRefObject<string | null>,
+  notify: NotifyFn
 ) {
   const primeItemDetail = (item: MediaItem) => {
     hydratedDetailRef.current = detailHydrationKey(item.id, item);
@@ -113,7 +116,30 @@ function buildRouteActions(
     modals.setOpenedExternalItem(null);
     router.pushRoute({ kind: 'settings', section });
   };
+  const openTitle = (key: string) => {
+    const own = findTitle(data.items, key);
+    if (own) openItem(own);
+    else {
+      modals.setOpenedExternalItem(null);
+      router.pushRoute({ kind: 'title', itemId: readTitleKey(key).itemId });
+    }
+  };
+  const openUnlinked = async (card: MediaItem) => {
+    const address = window.location.href;
+    try {
+      const key = await findTitleKey(card);
+      if (!key) notify('This Anime Cannot Be Opened Yet', 'TMDB does not know it yet', 'warning');
+      else if (address === window.location.href) openTitle(key);
+    } catch {
+      notify('Could Not Open This Title', 'Try again in a moment', 'warning');
+    }
+  };
   const openItem = (item: MediaItem) => {
+    if (item.anilist) {
+      if (item.anilist.titleKey) openTitle(item.anilist.titleKey);
+      else void openUnlinked(item);
+      return;
+    }
     modals.setOpenedExternalItem(item);
     primeItemDetail(item);
     router.pushRoute({ kind: 'title', itemId: item.id });
@@ -209,7 +235,7 @@ export function useAppNavigation({
     goUpTo,
   });
 
-  const actions = buildRouteActions(data, modals, router, hydratedDetailRef);
+  const actions = buildRouteActions(data, modals, router, hydratedDetailRef, notify);
   const waitingForRouteItem = computeWaitingForRouteItem(
     route, routeItemId, state.resolvedItem, isPatient, data, resolvingTitleId
   );

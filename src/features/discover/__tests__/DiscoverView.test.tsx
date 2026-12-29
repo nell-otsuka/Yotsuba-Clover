@@ -4,7 +4,8 @@ import { createItem } from '../../../utils/__tests__/fixtures';
 
 const browseDiscoverMock = vi.fn();
 
-vi.mock('../../../hooks/useDiscoverSearch', () => ({
+vi.mock('../../../hooks/useDiscoverSearch', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   browseDiscover: (...args: unknown[]) => browseDiscoverMock(...args),
 }));
 
@@ -33,7 +34,7 @@ const noop = () => {};
 describe('DiscoverView', () => {
   beforeEach(() => {
     browseDiscoverMock.mockReset();
-    browseDiscoverMock.mockResolvedValue({ items: [], totalPages: 1, genres: [] });
+    browseDiscoverMock.mockResolvedValue({ items: [], totalPages: 1 });
   });
 
   it('adds aria-label and password-manager ignore attributes to the search input', async () => {
@@ -49,6 +50,7 @@ describe('DiscoverView', () => {
         onWatchItem={noop}
         onDownload={noop}
         onToggleInCatalog={noop}
+        notify={noop}
       />
     );
     const input = await screen.findByRole('textbox', { name: 'Search discover' });
@@ -87,7 +89,6 @@ describe('DiscoverView', () => {
     browseDiscoverMock.mockResolvedValue({
       items: [remoteMovie, remoteSeries],
       totalPages: 1,
-      genres: [],
     });
 
     const onOpenItem = vi.fn();
@@ -103,6 +104,7 @@ describe('DiscoverView', () => {
         onWatchItem={noop}
         onDownload={noop}
         onToggleInCatalog={noop}
+        notify={noop}
       />
     );
 

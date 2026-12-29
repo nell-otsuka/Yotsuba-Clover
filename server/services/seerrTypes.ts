@@ -1,13 +1,13 @@
 import type { CastMemberDto, CategoryTab } from '../types.js';
 import type { SpecialKind } from './specialsClassifier.js';
 
-export type DiscoverTab = 'all' | CategoryTab;
+/** `titles` is Movies and TV Shows in one, for a search in both. */
+export type DiscoverTab = CategoryTab | 'titles';
 export type DiscoverSortMode = 'popular' | 'rating' | 'newest';
 export type DiscoverStatusFilter = 'all' | 'upcoming' | 'releasing' | 'finished';
 export type SortDirection = 'asc' | 'desc';
 
 export interface DiscoverOptions {
-  genre?: string;
   sort?: DiscoverSortMode;
   dir?: SortDirection;
   status?: DiscoverStatusFilter;
@@ -20,12 +20,11 @@ export interface DiscoverPageDto {
   items: DiscoverMediaDto[];
   page: number;
   totalPages: number;
-  genres: string[];
 }
 
 export interface SeerrResultDto {
   id: number;
-  mediaType?: 'movie' | 'tv' | 'person';
+  mediaType?: 'movie' | 'tv' | 'person' | 'collection';
   title?: string;
   name?: string;
   originalTitle?: string;
@@ -97,6 +96,14 @@ export interface TmdbDetailDto {
 
 export interface DiscoverMediaDto {
   id: string;
+  /** Set for a card that is an entry of AniList. */
+  anilist?: {
+    id: number;
+    /** The title it belongs to on TMDB, like `tv:123`. */
+    titleKey?: string;
+    /** Other entries belong to the same title. */
+    isShared: boolean;
+  };
   tmdbId: number;
   category: CategoryTab;
   format: 'anime-series' | 'anime-movie' | 'movie' | 'tv';
@@ -105,7 +112,8 @@ export interface DiscoverMediaDto {
   year: string;
   releaseDate: string;
   rating: number;
-  ratingVotes: number;
+  /** Set when the rating comes from TMDB. */
+  ratingVotes?: number;
   poster: string;
   backdrop: string;
   overview: string;
@@ -118,7 +126,7 @@ export interface DiscoverMediaDto {
   cast: [];
 }
 
-export type SearchFilters = Pick<DiscoverOptions, 'genre' | 'status' | 'season'> & {
+export type SearchFilters = Pick<DiscoverOptions, 'status' | 'season'> & {
   tab?: DiscoverTab;
 };
 
@@ -196,61 +204,33 @@ export class SeerrError extends Error {
   }
 }
 
-interface TmdbGenreDef {
-  name: string;
-  movieId?: number;
-  tvId?: number;
-  movieFilter?: boolean;
-  tvFilter?: boolean;
-}
-
-const CANONICAL_GENRES: readonly TmdbGenreDef[] = [
-  { name: 'Action', movieId: 28, tvId: 10759, movieFilter: true },
-  { name: 'Action & Adventure', tvId: 10759, tvFilter: true },
-  { name: 'Adventure', movieId: 12, tvId: 10759, movieFilter: true },
-  { name: 'Animation', movieId: 16, tvId: 16, movieFilter: true, tvFilter: true },
-  { name: 'Comedy', movieId: 35, tvId: 35, movieFilter: true, tvFilter: true },
-  { name: 'Crime', movieId: 80, tvId: 80, movieFilter: true, tvFilter: true },
-  { name: 'Documentary', movieId: 99, tvId: 99, movieFilter: true, tvFilter: true },
-  { name: 'Drama', movieId: 18, tvId: 18, movieFilter: true, tvFilter: true },
-  { name: 'Family', movieId: 10751, tvId: 10751, movieFilter: true, tvFilter: true },
-  { name: 'Fantasy', movieId: 14, tvId: 10765, movieFilter: true },
-  { name: 'History', movieId: 36, movieFilter: true },
-  { name: 'Horror', movieId: 27, movieFilter: true },
-  { name: 'Kids', tvId: 10762, tvFilter: true },
-  { name: 'Music', movieId: 10402, movieFilter: true },
-  { name: 'Mystery', movieId: 9648, tvId: 9648, movieFilter: true, tvFilter: true },
-  { name: 'News', tvId: 10763, tvFilter: true },
-  { name: 'Reality', tvId: 10764, tvFilter: true },
-  { name: 'Romance', movieId: 10749, movieFilter: true },
-  { name: 'Sci-Fi', movieId: 878, tvId: 10765, movieFilter: true },
-  { name: 'Sci-Fi & Fantasy', tvId: 10765, tvFilter: true },
-  { name: 'Soap', tvId: 10766, tvFilter: true },
-  { name: 'Talk', tvId: 10767, tvFilter: true },
-  { name: 'Thriller', movieId: 53, movieFilter: true },
-  { name: 'TV Movie', movieId: 10770, movieFilter: true },
-  { name: 'War', movieId: 10752, movieFilter: true },
-  { name: 'War & Politics', tvId: 10768, tvFilter: true },
-  { name: 'Western', movieId: 37, tvId: 37, movieFilter: true, tvFilter: true },
-];
-
-export const MOVIE_DISCOVER_GENRES: Record<string, number> = {};
-export const TV_DISCOVER_GENRES: Record<string, number> = {};
-export const TMDB_GENRES: Record<number, string> = {};
-
-for (const def of CANONICAL_GENRES) {
-  if (def.movieFilter && def.movieId !== undefined) {
-    MOVIE_DISCOVER_GENRES[def.name] = def.movieId;
-    TMDB_GENRES[def.movieId] = def.name;
-  }
-  if (def.tvFilter && def.tvId !== undefined) {
-    TV_DISCOVER_GENRES[def.name] = def.tvId;
-    TMDB_GENRES[def.tvId] = def.name;
-  }
-}
-
-export function getDiscoverGenres(tab: DiscoverTab): string[] {
-  if (tab === 'movies') return Object.keys(MOVIE_DISCOVER_GENRES);
-  if (tab === 'tv') return Object.keys(TV_DISCOVER_GENRES);
-  return [];
-}
+/** Movies first, then those only TV shows have. */
+export const TMDB_GENRES: Record<number, string> = {
+  28: 'Action',
+  12: 'Adventure',
+  16: 'Animation',
+  35: 'Comedy',
+  80: 'Crime',
+  99: 'Documentary',
+  18: 'Drama',
+  10751: 'Family',
+  14: 'Fantasy',
+  36: 'History',
+  27: 'Horror',
+  10402: 'Music',
+  9648: 'Mystery',
+  10749: 'Romance',
+  878: 'Sci-Fi',
+  53: 'Thriller',
+  10770: 'TV Movie',
+  10752: 'War',
+  37: 'Western',
+  10759: 'Action & Adventure',
+  10762: 'Kids',
+  10763: 'News',
+  10764: 'Reality',
+  10765: 'Sci-Fi & Fantasy',
+  10766: 'Soap',
+  10767: 'Talk',
+  10768: 'War & Politics',
+};

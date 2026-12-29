@@ -12,7 +12,7 @@ export function detailHydrationKey(routeItemId: string, item: MediaItem): string
   return `${routeItemId}:${item.id}:${item.libraryStatus}:${item.installedEpisodes ?? 0}`;
 }
 
-function buildHydratedDiscoverItem(
+export function buildHydratedDiscoverItem(
   routeItemId: string,
   tmdbId: number,
   detail: TmdbDetailResponse

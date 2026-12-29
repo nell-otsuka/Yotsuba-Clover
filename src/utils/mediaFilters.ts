@@ -1,7 +1,8 @@
 import type { DiscoverSortMode, DiscoverStatusFilter, SortDirection } from '../api/arrApi';
 import type { CategoryTab, MediaItem, ScheduleEvent } from '../types';
 
-import { localTodayIso, mediaTypeOf } from './format';
+import { titleKeyOf, withStateOf } from './animeCards';
+import { localTodayIso } from './format';
 import { matchesFilters, NO_FILTERS, parseReleaseDateInfo } from './mediaFilterMatch';
 import type { MediaFilters } from './mediaFilterMatch';
 import { canWatch } from './watchAction';
@@ -30,12 +31,15 @@ export function isInLibrary(item: MediaItem): boolean {
 
 /** Discover results, each replaced by the library's own entry when there is one. */
 export function withLibraryTitles(found: MediaItem[], library: MediaItem[]): MediaItem[] {
-  const keyOf = (item: MediaItem) =>
-    `${mediaTypeOf(item.format)}:${item.tmdbId}`;
   const libraryByKey = new Map(
-    library.filter((item) => item.tmdbId > 0).map((item) => [keyOf(item), item])
+    library.filter((item) => item.tmdbId > 0).map((item) => [titleKeyOf(item), item])
   );
-  return found.map((item) => libraryByKey.get(keyOf(item)) ?? item);
+  return found.map((item) => {
+    const own = libraryByKey.get(item.anilist ? (item.anilist.titleKey ?? '') : titleKeyOf(item));
+    if (!own) return item;
+    if (!item.anilist) return own;
+    return isInLibrary(own) ? withStateOf(item, own) : item;
+  });
 }
 
 /** True when a title is not yet released and not already installed. */
@@ -62,7 +66,7 @@ export function filterDiscoverItems(
 }
 
 export interface InLibraryDiscoverFilter extends MediaFilters {
-  tab: 'all' | CategoryTab;
+  tab: CategoryTab;
   sort: DiscoverSortMode;
   dir: SortDirection;
   query: string;
@@ -76,7 +80,7 @@ export function filterDiscoverInLibrary(
 ): MediaItem[] {
   const q = filter.query.trim().toLowerCase();
   let list = items.filter(
-    (item) => isInLibrary(item) && (filter.tab === 'all' || item.category === filter.tab)
+    (item) => isInLibrary(item) && item.category === filter.tab
   );
 
   if (q) {

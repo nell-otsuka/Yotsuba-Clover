@@ -1,37 +1,14 @@
 import type { KeyboardEvent } from 'react';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { CLOSE_BUTTON_CLASS } from '../ui/buttonClasses';
 import { Z_CLASS } from '../ui/overlayClasses';
-import { useDiscoverSearch } from '../../hooks/useDiscoverSearch';
+import { usePaletteGroups } from '../../hooks/usePaletteGroups';
 import { usePresence } from '../../hooks/usePresence';
 import { useFeatures } from '../../hooks/useFeatures';
-import type { MediaItem } from '../../types';
-import { filterAndSortLibrary, NO_FILTERS, withLibraryTitles } from '../../utils/mediaFilters';
-import { renderCommandPaletteMatch } from './commandPaletteHelpers';
+import type { CategoryTab, MediaItem } from '../../types';
+import { CommandPaletteGroup } from './commandPaletteHelpers';
 import { ModalShell } from './ModalShell';
-
-function DiscoverSearchSkeleton() {
-  return (
-    <div aria-label="Searching Discover" className="flex flex-col gap-1">
-      <div
-        role="presentation"
-        className="px-2.5 pb-0.5 pt-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 first:pt-0"
-      >
-        Discover
-      </div>
-      {[0, 1, 2].map((row) => (
-        <div key={row} className="flex animate-pulse items-center gap-3 px-2.5 py-2">
-          <div className="h-12 w-8 shrink-0 rounded-md bg-white/[0.06]" />
-          <div className="flex flex-1 flex-col gap-2">
-            <div className="h-3 w-2/5 rounded bg-white/[0.06]" />
-            <div className="h-2.5 w-1/4 rounded bg-white/[0.06]" />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
 
 interface CommandPaletteProps {
   open: boolean;
@@ -41,10 +18,6 @@ interface CommandPaletteProps {
   onOpenItem: (item: MediaItem) => void;
 }
 
-/** How many titles each group lists. */
-const MAX_MATCHES = 10;
-const RECENT_COUNT = 8;
-
 function nextCommandIndex(key: string, current: number, count: number): number | null {
   if (key === 'ArrowDown') return (current + 1) % count;
   if (key === 'ArrowUp') return (current - 1 + count) % count;
@@ -53,21 +26,7 @@ function nextCommandIndex(key: string, current: number, count: number): number |
   return null;
 }
 
-function findLibraryMatches(searchableItems: MediaItem[], query: string): MediaItem[] {
-  const q = query.trim().toLowerCase();
-  if (!q) {
-    return filterAndSortLibrary(searchableItems, 'all', NO_FILTERS, 'added').slice(0, RECENT_COUNT);
-  }
-  return searchableItems.filter(
-    (i) =>
-      i.title.toLowerCase().includes(q) ||
-      (i.originalTitle?.toLowerCase().includes(q) ?? false) ||
-      i.studio.toLowerCase().includes(q) ||
-      (i.studios?.some((s) => s.toLowerCase().includes(q)) ?? false) ||
-      i.genres.some((g) => g.toLowerCase().includes(q)) ||
-      i.year.includes(q)
-  );
-}
+const NO_CATEGORIES: CategoryTab[] = [];
 
 export function CommandPalette({
   open,
@@ -76,7 +35,7 @@ export function CommandPalette({
   onClose,
   onOpenItem,
 }: CommandPaletteProps) {
-  const { discover: hasDiscover } = useFeatures();
+  const { discover: hasDiscover, categories } = useFeatures();
   const canDiscover = canViewAdmin && hasDiscover;
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
@@ -92,25 +51,12 @@ export function CommandPalette({
     }
   }, [open]);
 
-  const searchableItems = useMemo(
-    () => (canViewAdmin ? items : items.filter((i) => i.libraryStatus !== 'discover')),
-    [items, canViewAdmin]
-  );
-
-  const allLibraryMatches = useMemo(
-    () => findLibraryMatches(searchableItems, query),
-    [searchableItems, query]
-  );
-  const libraryMatches = allLibraryMatches.slice(0, MAX_MATCHES);
-  const moreInLibrary = allLibraryMatches.length - libraryMatches.length;
-
-  const discover = useDiscoverSearch(query, canDiscover && open);
-  const allDiscoverMatches = withLibraryTitles(discover.items, items).filter(
-    (item) => !allLibraryMatches.some((match) => match.id === item.id)
-  );
-  const discoverMatches = allDiscoverMatches.slice(0, MAX_MATCHES);
-  const matches = [...libraryMatches, ...discoverMatches];
-  const isSearching = query.trim().length > 0;
+  const { groups, searchNow } = usePaletteGroups(query, items, {
+    canViewAdmin,
+    categories: canDiscover && open ? categories : NO_CATEGORIES,
+  });
+  const matches = groups.flatMap((group) => group.items);
+  const isSettled = groups.every(({ loading, failed }) => !loading && !failed);
   const safeActiveIndex = matches.length > 0 ? Math.min(activeIndex, matches.length - 1) : -1;
   const getOptionId = (index: number) => `${listboxId}-option-${index}`;
 
@@ -125,7 +71,12 @@ export function CommandPalette({
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (matches.length === 0) return;
+    // While Japanese is typed, these keys belong to the keyboard
+    if (e.nativeEvent.isComposing) return;
+    if (matches.length === 0) {
+      if (e.key === 'Enter') searchNow();
+      return;
+    }
     const next = nextCommandIndex(e.key, safeActiveIndex, matches.length);
     if (next !== null) {
       e.preventDefault();
@@ -179,38 +130,26 @@ export function CommandPalette({
 
       {/* Always the same height, whatever is found */}
       <div className="h-[min(60dvh,36rem)] overflow-y-auto p-2.5">
-        {matches.length > 0 && (
-          <div
-            id={listboxId}
-            role="listbox"
-            aria-label="Matching titles"
-            className="flex flex-col gap-1"
-          >
-            {matches.map((item, index) =>
-              renderCommandPaletteMatch({
-                item,
-                index,
-                isActive: index === safeActiveIndex,
-                isSearching,
-                libraryCount: libraryMatches.length,
-                moreInLibrary,
-                totalMatches: matches.length,
-                hasMoreDiscover: allDiscoverMatches.length > discoverMatches.length,
-                optionId: getOptionId(index),
-                optionRefs,
-                onHover: setActiveIndex,
-                onSelect: selectItem,
-              })
-            )}
-          </div>
-        )}
-        {discover.loading && <DiscoverSearchSkeleton />}
-        {discover.failed && (
-          <p className="py-4 text-center text-xs text-zinc-500">
-            Could not search Discover. Try again in a moment.
-          </p>
-        )}
-        {isSearching && matches.length === 0 && !discover.loading && !discover.failed && (
+        <div
+          id={listboxId}
+          role={matches.length > 0 ? 'listbox' : undefined}
+          aria-label={matches.length > 0 ? 'Matching titles' : undefined}
+          className="flex flex-col gap-1"
+        >
+          {groups.map((group, i) => (
+            <CommandPaletteGroup
+              key={group.id}
+              group={group}
+              firstIndex={groups.slice(0, i).reduce((sum, { items: own }) => sum + own.length, 0)}
+              activeIndex={safeActiveIndex}
+              getOptionId={getOptionId}
+              optionRefs={optionRefs}
+              onHover={setActiveIndex}
+              onSelect={selectItem}
+            />
+          ))}
+        </div>
+        {query.trim() !== '' && matches.length === 0 && isSettled && (
           <p className="py-8 text-center text-xs text-zinc-500">No titles match your search</p>
         )}
       </div>

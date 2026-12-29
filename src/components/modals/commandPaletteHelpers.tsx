@@ -1,5 +1,6 @@
-import { Fragment } from 'react';
 import type { MutableRefObject, ReactNode } from 'react';
+import { MAX_FOUND } from '../../hooks/usePaletteGroups';
+import type { PaletteGroup } from '../../hooks/usePaletteGroups';
 import type { MediaItem } from '../../types';
 import { summarizeDownloads } from '../../utils/downloads';
 import { formatReadableType } from '../../utils/format';
@@ -41,96 +42,123 @@ function getCommandBadge(item: MediaItem): { label: string | null; tone: string 
   if (downloadSummary) {
     return { label: downloadSummary.label, tone: 'bg-white/15 text-white' };
   }
+  if (item.anilist?.isShared && item.libraryStatus === 'saved') {
+    return { label: 'In Library', tone: 'bg-white/[0.07] text-zinc-300' };
+  }
   return {
     label: item.libraryStatus === 'saved' ? 'Not Installed' : null,
     tone: 'bg-white/[0.07] text-zinc-300',
   };
 }
 
-export interface RenderMatchRowArgs {
+interface RowProps {
   item: MediaItem;
   index: number;
   isActive: boolean;
-  isSearching: boolean;
-  libraryCount: number;
-  moreInLibrary: number;
-  totalMatches: number;
-  hasMoreDiscover: boolean;
   optionId: string;
   optionRefs: MutableRefObject<(HTMLButtonElement | null)[]>;
   onHover: (index: number) => void;
   onSelect: (item: MediaItem) => void;
 }
 
-/** Returns flat JSX for a command palette match so test tree traversal sees option buttons. */
-export function renderCommandPaletteMatch({
+function CommandPaletteRow({
   item,
   index,
   isActive,
-  isSearching,
-  libraryCount,
-  moreInLibrary,
-  totalMatches,
-  hasMoreDiscover,
   optionId,
   optionRefs,
   onHover,
   onSelect,
-}: RenderMatchRowArgs) {
+}: RowProps) {
   const badge = getCommandBadge(item);
   return (
-    <Fragment key={item.id}>
-      {index === 0 &&
-        libraryCount > 0 &&
-        renderGroupLabel(isSearching ? 'Library' : 'Recently Added')}
-      {index === libraryCount && renderGroupLabel('Discover')}
-      <button
-        ref={(el) => {
-          optionRefs.current[index] = el;
-        }}
-        id={optionId}
-        type="button"
-        role="option"
-        aria-selected={isActive}
-        onMouseEnter={() => onHover(index)}
-        onClick={() => onSelect(item)}
-        className={`flex items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors ${
-          isActive ? 'bg-white/[0.11] text-white ring-1 ring-white/15' : 'hover:bg-white/[0.07]'
-        }`}
-      >
-        <MediaImage
-          src={item.poster}
-          className="h-12 w-8 shrink-0 rounded-md border border-white/10"
-        />
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-medium text-white">{item.title}</div>
-          <div className="flex items-center gap-3 text-[11px] text-zinc-400">
-            <span>{formatReadableType(item.format)}</span>
-            {item.year && <span>{item.year}</span>}
-            {item.rating > 0 && (
-              <RatingLabel
-                rating={item.rating}
-                votes={item.ratingVotes}
-                className="text-zinc-300"
-              />
-            )}
-          </div>
+    <button
+      ref={(el) => {
+        optionRefs.current[index] = el;
+      }}
+      id={optionId}
+      type="button"
+      role="option"
+      aria-selected={isActive}
+      onMouseEnter={() => onHover(index)}
+      onClick={() => onSelect(item)}
+      className={`flex items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors ${
+        isActive ? 'bg-white/[0.11] text-white ring-1 ring-white/15' : 'hover:bg-white/[0.07]'
+      }`}
+    >
+      <MediaImage
+        src={item.poster}
+        className="h-12 w-8 shrink-0 rounded-md border border-white/10"
+      />
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-sm font-medium text-white">{item.title}</div>
+        <div className="flex items-center gap-3 text-[11px] text-zinc-400">
+          <span>{formatReadableType(item.format)}</span>
+          {item.year && <span>{item.year}</span>}
+          {item.rating > 0 && (
+            <RatingLabel
+              rating={item.rating}
+              votes={item.ratingVotes}
+              className="text-zinc-300"
+            />
+          )}
         </div>
-        {badge.label && (
-          <span
-            className={`inline-flex shrink-0 items-center justify-center rounded-md px-2 py-0.5 text-center text-[10px] font-semibold tabular-nums whitespace-nowrap sm:min-w-28 ${badge.tone}`}
-          >
-            {badge.label}
-          </span>
-        )}
-      </button>
-      {isSearching &&
-        index === libraryCount - 1 &&
-        moreInLibrary > 0 &&
-        renderMoreNote(`${moreInLibrary} more, type more to narrow down`)}
-      {index === totalMatches - 1 &&
-        hasMoreDiscover &&
-        renderMoreNote('There are more, type more to narrow down')}
-    </Fragment>
+      </div>
+      {badge.label && (
+        <span
+          className={`inline-flex shrink-0 items-center justify-center rounded-md px-2 py-0.5 text-center text-[10px] font-semibold tabular-nums whitespace-nowrap sm:min-w-28 ${badge.tone}`}
+        >
+          {badge.label}
+        </span>
+      )}
+    </button>
+  );
+}
+
+function LoadingRows() {
+  return Array.from({ length: MAX_FOUND }, (_, row) => (
+    <div key={row} role="presentation" className="flex animate-pulse items-center gap-3 px-2.5 py-2">
+      <div className="h-12 w-8 shrink-0 rounded-md bg-white/[0.06]" />
+      <div className="flex flex-1 flex-col gap-2">
+        <div className="h-3 w-2/5 rounded bg-white/[0.06]" />
+        <div className="h-2.5 w-1/4 rounded bg-white/[0.06]" />
+      </div>
+    </div>
+  ));
+}
+
+interface CommandPaletteGroupProps extends Omit<RowProps, 'item' | 'index' | 'isActive' | 'optionId'> {
+  group: PaletteGroup;
+  /** Where its first title is among all that can be chosen. */
+  firstIndex: number;
+  activeIndex: number;
+  getOptionId: (index: number) => string;
+}
+
+export function CommandPaletteGroup({
+  group: { label, items, note, loading, failed },
+  firstIndex,
+  activeIndex,
+  getOptionId,
+  ...row
+}: CommandPaletteGroupProps) {
+  if (items.length === 0 && !loading && !failed) return null;
+  return (
+    <>
+      {renderGroupLabel(label)}
+      {items.map((item, i) => (
+        <CommandPaletteRow
+          key={item.id}
+          item={item}
+          index={firstIndex + i}
+          isActive={firstIndex + i === activeIndex}
+          optionId={getOptionId(firstIndex + i)}
+          {...row}
+        />
+      ))}
+      {loading && <LoadingRows />}
+      {failed && renderMoreNote(`Could not search ${label}, try again in a moment`)}
+      {note && renderMoreNote(note)}
+    </>
   );
 }

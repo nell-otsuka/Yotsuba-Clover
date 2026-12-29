@@ -1,22 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MutableRefObject } from 'react';
 import type { DiscoverSortMode, ListStatusFilter, SortDirection } from '../api/arrApi';
-import type { Download, MediaItem } from '../types';
+import type { CategoryTab, Download, MediaItem } from '../types';
 import { attachDownloads } from '../utils/downloads';
 import {
   defaultDiscoverSortDir,
-  extractTopGenres,
   filterDiscoverInLibrary,
   filterDiscoverItems,
-  isInLibrary,
   NO_FILTERS,
   withLibraryTitles,
 } from '../utils/mediaFilters';
 import type { MediaFilters } from '../utils/mediaFilters';
 import { getPageSlice } from '../utils/pagination';
 import { DEFAULT_DISCOVER_QUERY } from '../utils/routes';
-import type { DiscoverQuery, DiscoverTab } from '../utils/routes';
-import { browseDiscover } from './useDiscoverSearch';
+import type { DiscoverQuery } from '../utils/routes';
+import { browseDiscover, isLongEnough, SEARCH_DELAY_MS } from './useDiscoverSearch';
 
 const DISCOVER_IN_LIBRARY_PAGE_SIZE = 60;
 
@@ -26,8 +24,13 @@ const DISCOVER_SORT_OPTIONS: { value: DiscoverSortMode; label: string; direction
   { value: 'rating', label: 'Rating', directions: ['Lowest First', 'Highest First'] },
 ];
 
+/** With the tab that is open, also when the address does not say it. */
+type OpenQuery = DiscoverQuery & { tab: CategoryTab };
+
 export interface UseDiscoverStateParams {
   query: DiscoverQuery;
+  /** The tabs this server has. */
+  categories: CategoryTab[];
   onQueryChange: (next: DiscoverQuery) => void;
   items: MediaItem[];
   downloads: Download[];
@@ -37,7 +40,6 @@ export interface UseDiscoverStateParams {
 interface DiscoverFlags {
   sortMode: DiscoverSortMode;
   isSearching: boolean;
-  hasFilters: boolean;
   isByMatch: boolean;
   hasListFilter: boolean;
   list: ListStatusFilter;
@@ -51,28 +53,26 @@ interface RemoteResult {
   queryKey: string;
   items: MediaItem[];
   totalPages: number;
-  genres: string[];
   failed: boolean;
 }
 
-const NO_RESULT: RemoteResult = { queryKey: '', items: [], totalPages: 1, genres: [], failed: false };
+const NO_RESULT: RemoteResult = { queryKey: '', items: [], totalPages: 1, failed: false };
 
-function deriveDiscoverFlags(query: DiscoverQuery, aniListConnected: boolean): DiscoverFlags {
-  const { tab, genre, season, release, sort, dir, q, library } = query;
+function deriveDiscoverFlags(query: OpenQuery, aniListConnected: boolean): DiscoverFlags {
+  const { tab, season, release, sort, dir, q, library } = query;
   // Nobody knows how popular a title of the library is
   const sortMode = library === 'in-library' && sort === 'popular' ? 'newest' : sort;
   const isSearching = q.trim().length > 0;
-  const hasFilters = tab !== 'all';
   // Results of a search come best match first
   const isByMatch = isSearching && library !== 'in-library';
   const hasListFilter = aniListConnected && tab === 'anime';
   const list = hasListFilter ? query.list : 'all';
   const isInLibraryMode = library === 'in-library';
   const isFiltered =
-    library !== 'all' || genre !== 'All' || season !== 'all' || release !== 'all' || list !== 'all';
+    library !== 'all' || season !== 'all' || release !== 'all' || list !== 'all';
   const isSortChanged =
-    !isByMatch && (sortMode !== 'newest' || dir !== defaultDiscoverSortDir(sortMode, release));
-  return { sortMode, isSearching, hasFilters, isByMatch, hasListFilter, list, isInLibraryMode, isFiltered, isSortChanged };
+    !isByMatch && (sortMode !== (isInLibraryMode ? 'newest' : 'popular') || dir !== defaultDiscoverSortDir(sortMode, release));
+  return { sortMode, isSearching, isByMatch, hasListFilter, list, isInLibraryMode, isFiltered, isSortChanged };
 }
 
 function buildSortOptions(flags: DiscoverFlags) {
@@ -81,17 +81,16 @@ function buildSortOptions(flags: DiscoverFlags) {
   return DISCOVER_SORT_OPTIONS;
 }
 
-function buildBrowseParams(query: DiscoverQuery, flags: DiscoverFlags) {
-  const { hasFilters, isByMatch, sortMode, list } = flags;
+function buildBrowseParams(query: OpenQuery, flags: DiscoverFlags) {
+  const { isByMatch, sortMode, list } = flags;
   return {
     tab: query.tab,
     query: query.q,
-    genre: hasFilters ? query.genre : undefined,
-    season: hasFilters ? query.season : undefined,
-    sort: hasFilters && !isByMatch ? sortMode : undefined,
-    dir: hasFilters && !isByMatch ? query.dir : undefined,
-    status: hasFilters ? query.release : undefined,
-    list: hasFilters ? list : undefined,
+    season: query.season,
+    sort: isByMatch ? undefined : sortMode,
+    dir: isByMatch ? undefined : query.dir,
+    status: query.release,
+    list,
     library: query.library === 'not-in-library' ? ('not-in-library' as const) : undefined,
     page: query.page,
   };
@@ -103,7 +102,7 @@ function useSearchSync(
   setInputValue: (value: string) => void,
   refs: {
     lastPushedQueryRef: MutableRefObject<string>;
-    queryRef: MutableRefObject<DiscoverQuery>;
+    queryRef: MutableRefObject<OpenQuery>;
     onQueryChangeRef: MutableRefObject<(next: DiscoverQuery) => void>;
     searchDebounceRef: MutableRefObject<number | null>;
   }
@@ -119,11 +118,14 @@ function useSearchSync(
 
   useEffect(() => {
     if (inputValue === searchQuery) return;
+    // One or two letters find everything and nothing
+    const next = isLongEnough(inputValue) ? inputValue : '';
+    if (next === searchQuery) return;
     const timer = window.setTimeout(() => {
       searchDebounceRef.current = null;
-      lastPushedQueryRef.current = inputValue;
-      onQueryChangeRef.current({ ...queryRef.current, q: inputValue, page: 1 });
-    }, 280);
+      lastPushedQueryRef.current = next;
+      onQueryChangeRef.current({ ...queryRef.current, q: next, page: 1 });
+    }, SEARCH_DELAY_MS);
     searchDebounceRef.current = timer;
     return () => {
       window.clearTimeout(timer);
@@ -132,7 +134,7 @@ function useSearchSync(
   }, [inputValue, searchQuery, lastPushedQueryRef, queryRef, onQueryChangeRef, searchDebounceRef]);
 }
 
-function useRemoteDiscover(query: DiscoverQuery, flags: DiscoverFlags) {
+function useRemoteDiscover(query: OpenQuery, flags: DiscoverFlags) {
   const [result, setResult] = useState(NO_RESULT);
   const [retryNonce, setRetryNonce] = useState(0);
   const params = buildBrowseParams(query, flags);
@@ -150,12 +152,10 @@ function useRemoteDiscover(query: DiscoverQuery, flags: DiscoverFlags) {
     browseDiscover(paramsRef.current)
       .then((res) => {
         if (cancelled) return;
-        const genres = res.genres.length > 0 ? ['All', ...res.genres] : [];
-        setResult({ queryKey, items: res.items, totalPages: Math.max(1, res.totalPages), genres, failed: false });
+        setResult({ queryKey, items: res.items, totalPages: Math.max(1, res.totalPages), failed: false });
       })
       .catch(() => {
-        if (cancelled) return;
-        setResult(({ genres }) => ({ ...NO_RESULT, queryKey, genres, failed: true }));
+        if (!cancelled) setResult({ ...NO_RESULT, queryKey, failed: true });
       });
     return () => { cancelled = true; };
   }, [queryKey, isInLibraryMode]);
@@ -163,7 +163,6 @@ function useRemoteDiscover(query: DiscoverQuery, flags: DiscoverFlags) {
   const isAnswered = result.queryKey === queryKey;
   return {
     items: result.items,
-    genres: result.genres,
     // Until the answer is there, the page of the address counts
     totalPages: isAnswered ? result.totalPages : Math.max(result.totalPages, query.page),
     loading: !isInLibraryMode && !isAnswered,
@@ -172,7 +171,7 @@ function useRemoteDiscover(query: DiscoverQuery, flags: DiscoverFlags) {
   };
 }
 
-function useInLibraryDiscoverData(items: MediaItem[], downloads: Download[], query: DiscoverQuery, flags: DiscoverFlags) {
+function useInLibraryDiscoverData(items: MediaItem[], downloads: Download[], query: OpenQuery, flags: DiscoverFlags) {
   const { isInLibraryMode, list, sortMode } = flags;
   const { tab, genre, season, release, dir, q, page } = query;
   const matched = useMemo(() => {
@@ -180,16 +179,11 @@ function useInLibraryDiscoverData(items: MediaItem[], downloads: Download[], que
     const found = filterDiscoverInLibrary(items, { tab, genre, season, release, list, sort: sortMode, dir, query: q });
     return attachDownloads(found, downloads);
   }, [isInLibraryMode, items, downloads, tab, genre, season, release, list, sortMode, dir, q]);
-  const genres = useMemo(() => {
-    if (!isInLibraryMode || tab === 'all') return [];
-    return extractTopGenres(items.filter((item) => isInLibrary(item) && item.category === tab));
-  }, [isInLibraryMode, items, tab]);
-  const paged = useMemo(() => getPageSlice(matched, page, DISCOVER_IN_LIBRARY_PAGE_SIZE), [matched, page]);
-  return { genres, paged };
+  return useMemo(() => getPageSlice(matched, page, DISCOVER_IN_LIBRARY_PAGE_SIZE), [matched, page]);
 }
 
 function createDiscoverHandlers(
-  query: DiscoverQuery,
+  query: OpenQuery,
   onQueryChange: (next: DiscoverQuery) => void,
   flags: DiscoverFlags,
   clearLocalSearch: () => void,
@@ -198,10 +192,8 @@ function createDiscoverHandlers(
   const { sortMode } = flags;
   const { tab, dir, release, q, page } = query;
   return {
-    onSelectTab: (nextTab: DiscoverTab) => {
-      const nextSort = nextTab === 'all' ? 'newest' : sortMode;
-      onQueryChange({ ...query, tab: nextTab, ...NO_FILTERS, sort: nextSort, dir: defaultDiscoverSortDir(nextSort, 'all'), page: 1 });
-    },
+    onSelectTab: (nextTab: CategoryTab) =>
+      onQueryChange({ ...query, tab: nextTab, ...NO_FILTERS, dir: defaultDiscoverSortDir(query.sort, 'all'), page: 1 }),
     onSelectLibrary: (library: DiscoverQuery['library']) => onQueryChange({ ...query, library, page: 1 }),
     onChangeFilters: (patch: Partial<MediaFilters>) =>
       onQueryChange({ ...query, ...patch, dir: patch.release ? defaultDiscoverSortDir(sortMode, patch.release) : dir, page: 1 }),
@@ -225,7 +217,16 @@ function createDiscoverHandlers(
   };
 }
 
-export function useDiscoverState({ query, onQueryChange, items, downloads, aniListConnected }: UseDiscoverStateParams) {
+export function useDiscoverState({
+  query: address,
+  categories,
+  onQueryChange,
+  items,
+  downloads,
+  aniListConnected,
+}: UseDiscoverStateParams) {
+  const tab = address.tab && categories.includes(address.tab) ? address.tab : categories[0];
+  const query = useMemo(() => ({ ...address, tab }), [address, tab]);
   const [inputValue, setInputValue] = useState(query.q);
   const gridTopRef = useRef<HTMLDivElement>(null);
   const lastPushedQueryRef = useRef(query.q);
@@ -237,23 +238,23 @@ export function useDiscoverState({ query, onQueryChange, items, downloads, aniLi
 
   const flags = deriveDiscoverFlags(query, aniListConnected);
   useSearchSync(query.q, inputValue, setInputValue, { lastPushedQueryRef, queryRef, onQueryChangeRef, searchDebounceRef });
-  const { items: remoteItems, genres: remoteGenres, totalPages, loading, loadFailed, onRetry } = useRemoteDiscover(query, flags);
+  const { items: remoteItems, totalPages, loading, loadFailed, onRetry } = useRemoteDiscover(query, flags);
 
   // Overlay live library status (Installed / Not Installed / Downloading) onto Discover results
   const merged = useMemo(() => attachDownloads(withLibraryTitles(remoteItems, items), downloads), [remoteItems, items, downloads]);
   const inLibrary = useInLibraryDiscoverData(items, downloads, query, flags);
 
   useEffect(() => {
-    if (flags.isInLibraryMode && items.length > 0 && query.page > inLibrary.paged.totalPages) {
-      onQueryChange({ ...query, page: inLibrary.paged.totalPages });
+    if (flags.isInLibraryMode && items.length > 0 && query.page > inLibrary.totalPages) {
+      onQueryChange({ ...query, page: inLibrary.totalPages });
     } else if (!flags.isInLibraryMode && !loading && !loadFailed && query.page > totalPages) {
       onQueryChange({ ...query, page: totalPages });
     }
-  }, [flags.isInLibraryMode, items.length, loading, loadFailed, inLibrary.paged.totalPages, totalPages, query, onQueryChange]);
+  }, [flags.isInLibraryMode, items.length, loading, loadFailed, inLibrary.totalPages, totalPages, query, onQueryChange]);
 
   const visible = useMemo(
-    () => (flags.isInLibraryMode ? inLibrary.paged.items : filterDiscoverItems(merged, query.library)),
-    [flags.isInLibraryMode, inLibrary.paged.items, merged, query.library]
+    () => (flags.isInLibraryMode ? inLibrary.items : filterDiscoverItems(merged, query.library)),
+    [flags.isInLibraryMode, inLibrary.items, merged, query.library]
   );
 
   const clearLocalSearch = () => {
@@ -267,18 +268,21 @@ export function useDiscoverState({ query, onQueryChange, items, downloads, aniLi
 
   return {
     gridTopRef,
+    query,
     flags,
     sortOptions: buildSortOptions(flags),
     loading,
     loadFailed,
     visible,
     allAlreadyInLibrary: query.library === 'not-in-library' && merged.length > 0,
-    effectiveTotalPages: flags.isInLibraryMode ? inLibrary.paged.totalPages : totalPages,
-    effectivePage: flags.isInLibraryMode ? inLibrary.paged.page : Math.min(Math.max(1, query.page), totalPages),
-    effectiveGenres: flags.isInLibraryMode ? inLibrary.genres : remoteGenres,
+    effectiveTotalPages: flags.isInLibraryMode ? inLibrary.totalPages : totalPages,
+    effectivePage: flags.isInLibraryMode ? inLibrary.page : Math.min(Math.max(1, query.page), totalPages),
     inputValue,
     setInputValue,
     onRetry,
+    onSearch: () => {
+      if (inputValue !== query.q) onQueryChange({ ...query, q: inputValue, page: 1 });
+    },
     handlers: createDiscoverHandlers(query, onQueryChange, flags, clearLocalSearch, gridTopRef),
   };
 }

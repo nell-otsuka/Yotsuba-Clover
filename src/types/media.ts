@@ -73,6 +73,14 @@ export interface RelatedTitle {
 
 export interface MediaItem {
   id: string;
+  /** Set for a card in Discover that is an entry of AniList. */
+  anilist?: {
+    id: number;
+    /** The title it belongs to, like `tv:123`. Missing when the list of ids does not have it. */
+    titleKey?: string;
+    /** Other entries belong to the same title. */
+    isShared: boolean;
+  };
   jellyfinId?: string;
   tmdbId: number;
   category: CategoryTab;

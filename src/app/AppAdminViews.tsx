@@ -21,7 +21,8 @@ function renderDiscoverRoute(
       onOpenItem={nav.openItem}
       onWatchItem={(it) => watch.watchTitle(it)}
       onDownload={(it) => void itemActions.openReleases(it)}
-      onToggleInCatalog={(it) => void data.library.toggleInCatalog(it)}
+      onToggleInCatalog={data.library.toggleInCatalog}
+      notify={ctrl.notify}
     />
   );
 }

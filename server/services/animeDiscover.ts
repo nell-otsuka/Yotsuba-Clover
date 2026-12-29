@@ -1,128 +1,84 @@
-import { mapLimit } from '../utils/mapLimit.js';
-import { TitleAnswers } from '../utils/titleAnswers.js';
-import { MIN_TAG_RANK } from '../store/animeGenreStore.js';
 import type { AnimeIds } from './animeIds.js';
 import {
   ANILIST_PAGE,
   AnimeNode,
   askAniList,
-  DatedEntry,
   findUnlinkedTitle,
   NODE_FIELDS,
+  startOf,
   toDayNumber,
 } from './anilistPublic.js';
-import { DISCOVER_PAGE_SIZE, DiscoverPaginator, UpstreamPage } from './discoverPaginator.js';
 import {
   defaultDiscoverSortDir,
   DiscoverMediaDto,
   DiscoverOptions,
   DiscoverPageDto,
-  seasonRange,
   SeerrClient,
 } from './seerrClient.js';
+import { KeptAnswers, LIST_TTL_MS, normalizeSearch, SEARCH_TTL_MS } from '../utils/keptAnswers.js';
+import { TitleAnswers } from '../utils/titleAnswers.js';
 
-const GENRES = [
-  'Action',
-  'Adventure',
-  'Comedy',
-  'Drama',
-  'Ecchi',
-  'Fantasy',
-  'Horror',
-  'Mahou Shoujo',
-  'Mecha',
-  'Music',
-  'Mystery',
-  'Psychological',
-  'Romance',
-  'Sci-Fi',
-  'Slice of Life',
-  'Sports',
-  'Supernatural',
-  'Thriller',
-];
-/** The tags people look for. AniList has some hundred more. */
-const TAGS = [
-  'Coming of Age',
-  'Crime',
-  'Cyberpunk',
-  'Food',
-  'Found Family',
-  'Historical',
-  'Isekai',
-  'Iyashikei',
-  'Josei',
-  'Magic',
-  'Martial Arts',
-  'Military',
-  'Mythology',
-  'Post-Apocalyptic',
-  'Revenge',
-  'School',
-  'Seinen',
-  'Shoujo',
-  'Shounen',
-  'Space',
-  'Super Power',
-  'Survival',
-  'Time Loop',
-  'Travel',
-  'Urban Fantasy',
-  'Video Games',
-  'War',
-  'Youkai',
-  'Yuri',
-];
-/** What Discover can filter anime by, with the same names the titles have. */
-export function listAnimeGenres(chosen = ''): string[] {
-  const others = chosen && chosen !== 'All' ? [chosen] : [];
-  return [...new Set([...GENRES, ...TAGS, ...others])].sort((a, b) => a.localeCompare(b));
-}
-
-const KEPT_MS = 60 * 60_000;
-const TITLE_TTL_MS = 24 * 60 * 60_000;
-const PARALLEL_TITLES = 8;
+const LINK_TTL_MS = 24 * 60 * 60_000;
 /** With fewer people, a few votes make a title the best of all. */
 const MIN_POPULARITY_FOR_RATING = 5000;
-/** TMDB and AniList often disagree by some days, but never by a season. */
-const SAME_START_MS = 45 * 24 * 60 * 60_000;
-/** Everything else without a link is an extra of something. */
-const WITH_OWN_PAGE = new Set(['TV', 'TV_SHORT', 'ONA', 'MOVIE']);
 
 const STATUS = { releasing: 'RELEASING', finished: 'FINISHED', upcoming: 'NOT_YET_RELEASED' };
-const SORT = { popular: 'POPULARITY', rating: 'SCORE', newest: 'START_DATE' };
+const STATUS_NAMES: Record<string, string> = {
+  RELEASING: 'Releasing',
+  FINISHED: 'Finished',
+  NOT_YET_RELEASED: 'Upcoming',
+  CANCELLED: 'Canceled',
+  HIATUS: 'On Hiatus',
+};
 
-type Filters = Record<string, string | number | number[]>;
+type Filters = Record<string, string | number | number[] | string[]>;
+
+interface AnimeCardNode extends AnimeNode {
+  status: string | null;
+  averageScore: number | null;
+  genres: string[] | null;
+  coverImage: { extraLarge: string | null } | null;
+  bannerImage: string | null;
+}
 
 export interface AnimeDiscoverOptions extends DiscoverOptions {
   /** Only these entries, from the list of a user. */
   ids?: number[];
+  /** All but these entries. */
+  withoutIds?: number[];
   /** Only what matches this, best match first. */
   query?: string;
 }
 
-function buildGenreFilter(genre: string): Filters {
-  if (!genre || genre === 'All') return {};
-  return GENRES.includes(genre) ? { genre } : { tag: genre, minimumTagRank: MIN_TAG_RANK };
+function buildSort({ sort = 'popular', dir, status = 'all', query }: AnimeDiscoverOptions): string[] {
+  if (query) return ['SEARCH_MATCH'];
+  const isDown = (dir ?? defaultDiscoverSortDir(sort, status)) === 'desc';
+  const order = isDown ? '_DESC' : '';
+  if (sort === 'rating') return [`SCORE${order}`];
+  if (sort === 'newest') return [`START_DATE${order}`];
+  // Popular right now, as on TMDB. What nobody talks about any more goes by all people it has
+  return isDown ? ['TRENDING_DESC', 'POPULARITY_DESC'] : ['POPULARITY'];
 }
 
-function buildDateFilters(
-  options: AnimeDiscoverOptions,
-  order: string,
-  today: string
-): Filters {
-  const { sort = 'newest', status = 'all', season, ids, query } = options;
-  const range = seasonRange(season);
-  const isGlobalBrowse = !ids && !query;
-  // Without a season, the newest are those that are out. A list is always shown whole
-  const isOut = isGlobalBrowse && sort === 'newest' && !range && status !== 'upcoming';
-  const before = range ? toDayNumber(range.to, 1) : isOut ? toDayNumber(today, 1) : undefined;
-  const needsMinDate = isGlobalBrowse && !range && sort === 'newest' && order === '';
+function buildSeasonFilter(season = ''): Filters {
+  const [, year, name] = /^((?:19|20)\d{2})(?:-(winter|spring|summer|fall))?$/.exec(season) ?? [];
+  if (!year) return {};
+  return { seasonYear: Number(year), ...(name ? { season: name.toUpperCase() } : {}) };
+}
+
+/** What keeps entries nobody looks for out of the way. */
+function buildBrowseLimits(options: AnimeDiscoverOptions, today: string): Filters {
+  const { sort = 'popular', status = 'all', season, ids, query } = options;
+  // A list and a search are always shown whole
+  if (ids || query) return {};
+  const isUpcoming = status === 'upcoming';
+  if (sort === 'rating') return isUpcoming ? {} : { popularity_greater: MIN_POPULARITY_FOR_RATING };
+  if (sort !== 'newest' || season) return {};
   return {
-    ...(range ? { startDate_greater: toDayNumber(range.from, -1) } : {}),
-    // Entries without any date come first otherwise
-    ...(needsMinDate ? { startDate_greater: 19000101 } : {}),
-    ...(before ? { startDate_lesser: before } : {}),
+    // Sorted by day, entries without one come first otherwise, in both directions
+    startDate_greater: isUpcoming ? toDayNumber(today, -1) : 19000101,
+    ...(isUpcoming ? {} : { startDate_lesser: toDayNumber(today, 1) }),
+    ...(status === 'all' ? { status_in: ['RELEASING', 'FINISHED', 'HIATUS'] } : {}),
   };
 }
 
@@ -130,28 +86,27 @@ export function buildAnimeFilters(
   options: AnimeDiscoverOptions,
   today = new Date().toISOString().slice(0, 10)
 ): Filters {
-  const { genre = '', sort = 'newest', dir, status = 'all', ids, query } = options;
-  const order = (dir ?? defaultDiscoverSortDir(sort, status)) === 'asc' ? '' : '_DESC';
-  const needsMinPopularity = !ids && !query && sort === 'rating' && status !== 'upcoming';
+  const { status = 'all', season, ids, withoutIds, query } = options;
   return {
-    ...(query ? { search: query } : {}),
+    sort: buildSort(options),
+    ...(query ? { search: normalizeSearch(query) } : {}),
     ...(ids ? { id_in: ids } : {}),
-    ...buildGenreFilter(genre),
-    sort: query ? 'SEARCH_MATCH' : `${SORT[sort]}${order}`,
+    ...(withoutIds?.length ? { id_not_in: withoutIds } : {}),
     ...(status !== 'all' ? { status: STATUS[status] } : {}),
-    ...buildDateFilters(options, order, today),
-    ...(needsMinPopularity ? { popularity_greater: MIN_POPULARITY_FOR_RATING } : {}),
+    ...buildSeasonFilter(season),
+    ...buildBrowseLimits(options, today),
   };
 }
 
 const TYPES: Record<string, string> = {
   search: 'String',
   id_in: '[Int]',
-  genre: 'String',
-  tag: 'String',
-  minimumTagRank: 'Int',
+  id_not_in: '[Int]',
   sort: '[MediaSort]',
   status: 'MediaStatus',
+  status_in: '[MediaStatus]',
+  season: 'MediaSeason',
+  seasonYear: 'Int',
   startDate_greater: 'FuzzyDateInt',
   startDate_lesser: 'FuzzyDateInt',
   popularity_greater: 'Int',
@@ -164,79 +119,97 @@ function buildQuery(filters: Filters): string {
   return `query ($page: Int, ${types}) {
     Page(page: $page, perPage: ${ANILIST_PAGE}) {
       pageInfo { hasNextPage }
-      media(type: ANIME, isAdult: false, ${values}) { ${NODE_FIELDS} }
+      media(type: ANIME, isAdult: false, format_not: MUSIC, ${values}) {
+        ${NODE_FIELDS} status averageScore genres coverImage { extraLarge } bannerImage
+      }
     }
   }`;
 }
 
-/** A later season is its own entry on AniList, but the title is as old as its first one. */
-function isFirstPart(entry: Pick<DatedEntry, 'startDate'>, releaseDate: string): boolean {
-  const { year, month, day } = entry.startDate;
-  if (!year || !releaseDate) return true;
-  const start = Date.UTC(year, (month ?? 1) - 1, day ?? 1);
-  if (!month) return releaseDate.startsWith(String(year));
-  return Math.abs(start - Date.parse(releaseDate)) <= SAME_START_MS;
-}
+const nameOf = ({ english, romaji, native }: AnimeNode['title']) =>
+  english || romaji || native || 'Untitled';
 
-/** Discover for what only AniList knows: genres and tags of anime, and the list of a user. */
+/** Discover for anime. Every entry of AniList is a title of its own. */
 export class AnimeDiscover {
-  private readonly paginator: DiscoverPaginator<DiscoverMediaDto>;
-  private readonly titles = new TitleAnswers<DiscoverMediaDto | null>(TITLE_TTL_MS, 2000);
+  private readonly pages = new KeptAnswers<{ media: AnimeCardNode[]; hasMore: boolean }>();
+  private readonly links = new TitleAnswers<string | null>(LINK_TTL_MS, 2000);
 
   constructor(
-    private readonly seerr: Pick<SeerrClient, 'getTitle' | 'search'>,
-    private readonly animeIds: Pick<AnimeIds, 'load' | 'findTitle'>,
-    pageSize = DISCOVER_PAGE_SIZE
-  ) {
-    this.paginator = new DiscoverPaginator(pageSize, KEPT_MS);
-  }
+    private readonly seerr: Pick<SeerrClient, 'search'>,
+    private readonly animeIds: Pick<AnimeIds, 'load' | 'findTitle' | 'listEntries'>
+  ) {}
 
   async list(page: number, options: AnimeDiscoverOptions): Promise<DiscoverPageDto> {
-    const genres = listAnimeGenres(options.genre);
     // AniList would answer with everything
-    if (options.ids?.length === 0) return { items: [], page: 1, totalPages: 1, genres };
+    if (options.ids?.length === 0) return { items: [], page: 1, totalPages: 1 };
     const filters = buildAnimeFilters(options);
-    const isByDate = options.sort !== 'popular' && options.sort !== 'rating';
-    // On a list, a later season stands for the title as well
-    const needsFirst = !options.ids && !options.query && (isByDate || Boolean(options.season));
-    const packed = await this.paginator.getPage(
-      JSON.stringify(filters),
+    const query = buildQuery(filters);
+    const [{ media, hasMore }] = await Promise.all([
+      this.pages.get(
+        JSON.stringify([page, filters]),
+        options.query ? SEARCH_TTL_MS : LIST_TTL_MS,
+        () => askAniList<AnimeCardNode>(query, { ...filters, page }, true)
+      ),
+      this.animeIds.load(),
+    ]);
+    return {
+      items: media.map((entry) => this.toCard(entry)),
       page,
-      (upstream) => this.fetchPage(filters, upstream, needsFirst),
-      options.exclude
-    );
-    return { ...packed, genres };
+      totalPages: hasMore ? page + 1 : page,
+    };
   }
 
-  private async fetchPage(
-    filters: Filters,
-    page: number,
-    onlyFirstParts: boolean
-  ): Promise<UpstreamPage<DiscoverMediaDto>> {
+  /** The entries of titles, by `tv:<TMDB id>` or `movie:<TMDB id>`. */
+  async findEntries(titles: Iterable<string>): Promise<number[]> {
     await this.animeIds.load();
-    const { media, hasMore } = await askAniList<AnimeNode>(buildQuery(filters), {
-      ...filters,
-      page,
+    return [...titles].flatMap((key) => this.animeIds.listEntries(key)).sort((a, b) => a - b);
+  }
+
+  /** The title an entry belongs to on TMDB, by its name when no list has it. */
+  async findTitle(id: number): Promise<string | null> {
+    await this.animeIds.load();
+    const listed = this.animeIds.findTitle(id);
+    if (listed) return listed;
+    return this.links.get(String(id), async (forget) => {
+      const query = `query ($id: [Int]) {
+        Page(perPage: 1) { media(type: ANIME, id_in: $id) { ${NODE_FIELDS} } }
+      }`;
+      const { media } = await askAniList<AnimeNode>(query, { id: [id] }, true);
+      const found = media[0] ? await findUnlinkedTitle(this.seerr, media[0]) : null;
+      if (!found) forget();
+      return found ? `${found.format === 'anime-movie' ? 'movie' : 'tv'}:${found.tmdbId}` : null;
     });
-    const found = new Map<number, DiscoverMediaDto>();
-    await mapLimit(media, PARALLEL_TITLES, async (entry) => {
-      const key = this.animeIds.findTitle(entry.id);
-      if (!key && !WITH_OWN_PAGE.has(entry.format ?? '')) return;
-      const [type, id] = (key?.split(':') ?? []) as ['movie' | 'tv', string];
-      const item = await this.titles
-        .get(key ?? `anilist:${entry.id}`, () =>
-          key ? this.seerr.getTitle(type, Number(id)) : findUnlinkedTitle(this.seerr, entry)
-        )
-        .catch(() => null);
-      if (!item?.poster || (onlyFirstParts && !isFirstPart(entry, item.releaseDate))) return;
-      found.set(entry.id, item);
-    });
-    const inOrder = media.flatMap(({ id }) => found.get(id) ?? []);
+  }
+
+  private toCard(entry: AnimeCardNode): DiscoverMediaDto {
+    const { id, title, startDate, coverImage } = entry;
+    const titleKey = this.animeIds.findTitle(id);
+    const poster = coverImage?.extraLarge ?? '';
     return {
-      items: inOrder,
-      totalPages: hasMore ? page + 1 : page,
-      rawCount: media.length,
-      isOpenEnded: true,
+      id: `anilist-${id}`,
+      anilist: {
+        id,
+        ...(titleKey ? { titleKey } : {}),
+        isShared: Boolean(titleKey && this.animeIds.listEntries(titleKey).length > 1),
+      },
+      tmdbId: Number(titleKey?.split(':')[1] ?? 0),
+      category: 'anime',
+      format: entry.format === 'MOVIE' ? 'anime-movie' : 'anime-series',
+      title: nameOf(title),
+      originalTitle: title.native ?? undefined,
+      year: startDate.year ? String(startDate.year) : '',
+      releaseDate: startOf(entry),
+      rating: (entry.averageScore ?? 0) / 10,
+      poster,
+      backdrop: entry.bannerImage || poster,
+      overview: '',
+      genres: entry.genres ?? [],
+      runtimeMin: 0,
+      releaseStatus: STATUS_NAMES[entry.status ?? ''] ?? '',
+      studio: '',
+      libraryStatus: 'discover',
+      inWatchlist: false,
+      cast: [],
     };
   }
 }
