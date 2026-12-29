@@ -18,6 +18,12 @@ export class AnimeSeries {
     private readonly facts: Pick<AnimeFactsStore, 'get'>
   ) {}
 
+  /** Whether any entry belongs to a series, for what does not need to know its episodes. */
+  isLinked(site: ListSite, series: SeriesIds): boolean {
+    const own = this.links.listOwn(`tv:${series.tmdb ?? 0}`);
+    return own.length > 0 || this.listEntries(site, series, []).length > 0;
+  }
+
   /** `site` is whose numbers the episodes have. */
   place<Episode extends DatedEpisode>(
     site: ListSite,

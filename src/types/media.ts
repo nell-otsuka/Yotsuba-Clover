@@ -138,7 +138,7 @@ export interface MediaItem {
   /** A season that just started and is not installed, although the one before is. */
   newSeason?: number;
   /** What comes out next, also for titles that were never downloaded. */
-  upcoming?: { label: string; airDate: string }[];
+  upcoming?: { label: string; airDate: string; isInstalled?: boolean }[];
   releaseStatus: string;
   studio: string;
   studios?: string[];
@@ -194,6 +194,10 @@ export interface ScheduleEvent {
   airDate: string;
   poster: string;
   monitored: boolean;
+  tmdbId?: number;
+  /** The dates of AniList are there too, which count for anime. */
+  isLinked?: boolean;
+  isInstalled?: boolean;
 }
 
 /** `failed` only while there is nothing older to show. */

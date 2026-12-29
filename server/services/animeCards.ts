@@ -1,6 +1,7 @@
 import type { AnimeFacts, AnimeFactsStore } from '../store/animeFactsStore.js';
 import { TICKS_PER_MINUTE } from '../utils/ticks.js';
 import { type CardEpisode, type DividedCard, type DividedSeries, divideSeries, placeBest } from './animeDivider.js';
+import { listReleases } from './animeReleases.js';
 import type { AnimeSeries } from './animeSeries.js';
 import { type CardPlace, cardTitleOf } from './anilistCards.js';
 import type { LibraryEpisode, ListEntry } from './anilistLibraryMatch.js';
@@ -93,6 +94,16 @@ export function describeEntry(facts: AnimeFacts) {
   };
 }
 
+/** The numbers on AniList that are installed. One file can have several. */
+const listHeld = (episodes: Episode[]) =>
+  new Set(
+    episodes.flatMap(({ file, own }) => {
+      if (!file) return [];
+      const more = Math.max(0, (file.item.IndexNumberEnd ?? 0) - file.number);
+      return Array.from({ length: more + 1 }, (_, i) => own + i);
+    })
+  );
+
 /** Counted from 1 like AniList, so that the start of the next season is not the end of this one. */
 function readWatchState(
   series: JellyfinItemDto,
@@ -108,9 +119,7 @@ function readWatchState(
   });
   const items = episodes.filter((ep) => ep.file).map(renumber);
   const extras = specials.flatMap(({ file }) => file?.item ?? []);
-  const held = new Set(items.flatMap((item) =>
-    Array.from({ length: Math.max(1, (item.IndexNumberEnd ?? 0) - item.IndexNumber + 1) }, (_, i) => item.IndexNumber + i)
-  ));
+  const held = listHeld(episodes);
   const missing = episodes
     .filter((ep) => !held.has(ep.own))
     .map((ep): MissingEpisode => ({
@@ -166,10 +175,8 @@ function describeCard(input: SeriesInput, card: Card, facts: AnimeFacts, state: 
   const entry = getEntry?.(id);
   const files = [...episodes, ...specials].flatMap(({ file }) => file?.item ?? []);
   const ticks = files.find((item) => item.RunTimeTicks)?.RunTimeTicks ?? 0;
-  const today = new Date().toISOString().slice(0, 10);
-  const upcoming = episodes
-    .filter((ep) => !ep.file && (ep.known?.airDate ?? '') >= today)
-    .map((ep) => ({ label: `Episode ${ep.own}`, airDate: ep.known!.airDate! }));
+  const held = listHeld(episodes);
+  const upcoming = listReleases(facts, (episode) => held.has(episode));
   return {
     ...describeEntry(facts),
     id: cardIdOf(id),

@@ -48,6 +48,16 @@ describe('the cards of a series', () => {
     expect(second).toMatchObject({ id: 'al-2', nextMissing: { season: 1, episode: 5 }, listStatuses: ['CURRENT'] });
   });
 
+  it('has the dates of AniList, also for an episode that is installed early', async () => {
+    const airings = [{ episode: 2, at: '2099-01-02T10:00:00.000Z' }];
+    const library = create(HALVES, [facts(1), facts(2, { airings })]);
+    const cards = await split(library, [item({ upcoming: [{ label: 'S1 E6', airDate: '2099-01-10' }] })], input([file(1, 1), file(1, 5)]));
+    expect(cards[0].upcoming).toBeUndefined();
+    expect(cards[1].upcoming).toEqual([
+      { label: 'E2', airDate: '2099-01-02T10:00:00.000Z', isInstalled: true },
+    ]);
+  });
+
   it('divides a rewatch by the seasons of a card', async () => {
     const raw = { 'anilist:1': { 'tvdb_show:5:s1': { '1-2': '1-2' } }, 'anilist:2': { 'tvdb_show:5:s2': { '1-2': '1-2' } } };
     const cards = await split(create(raw, [facts(1), facts(2)]), [item()], input(

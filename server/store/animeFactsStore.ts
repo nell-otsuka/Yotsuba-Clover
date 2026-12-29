@@ -4,6 +4,8 @@ import { readJsonFile, writeJsonFile } from './jsonFile.js';
 
 const DAY_MS = 24 * 60 * 60_000;
 const WEEK_MS = 7 * DAY_MS;
+/** What aired just now is still on the schedule of today, whatever the time zone. */
+const AIRED_MS = 2 * DAY_MS;
 const RETRY_MS = 5 * 60_000;
 
 interface FuzzyDay {
@@ -31,6 +33,13 @@ interface FactsNode {
   relations: {
     edges: { relationType: string; node: { id: number; type: string; format: string | null; isAdult: boolean } }[];
   } | null;
+  /** What did not air yet. Missing when there is nothing. */
+  airingSchedule?: { nodes: { episode: number; airingAt: number }[] } | null;
+}
+
+export interface AnimeAiring {
+  episode: number;
+  at: string;
 }
 
 export interface AnimeRelation {
@@ -63,6 +72,8 @@ export interface AnimeFacts {
   poster: string;
   backdrop: string;
   relations: AnimeRelation[];
+  /** The next episodes, and those of the last two days. */
+  airings?: AnimeAiring[];
   refreshedAt: string;
 }
 
@@ -73,6 +84,7 @@ const QUERY = `query ($ids: [Int]) {
       title { romaji english native } startDate { year month day } endDate { year month day }
       coverImage { extraLarge } bannerImage studios(isMain: true) { nodes { name } }
       relations { edges { relationType(version: 2) node { id type format isAdult } } }
+      airingSchedule(notYetAired: true, perPage: 25) { nodes { episode airingAt } }
     }
   }
 }`;
@@ -111,7 +123,20 @@ function readNamesAndPictures({ title, coverImage, bannerImage }: FactsNode) {
   };
 }
 
-function readFacts(node: FactsNode): AnimeFacts {
+function readAirings({ airingSchedule }: FactsNode, before: AnimeAiring[] = []): AnimeAiring[] {
+  const now = Date.now();
+  const next = (airingSchedule?.nodes ?? []).map(({ episode, airingAt }) => ({
+    episode,
+    at: new Date(airingAt * 1000).toISOString(),
+  }));
+  const aired = before.filter(({ episode, at }) => {
+    const agoMs = now - Date.parse(at);
+    return agoMs >= 0 && agoMs < AIRED_MS && next.every((airing) => airing.episode !== episode);
+  });
+  return [...aired, ...next];
+}
+
+function readFacts(node: FactsNode, before?: AnimeFacts): AnimeFacts {
   return {
     id: node.id,
     ...readNamesAndPictures(node),
@@ -127,6 +152,7 @@ function readFacts(node: FactsNode): AnimeFacts {
     startDate: toDay(node.startDate),
     endDate: toDay(node.endDate),
     relations: readRelations(node),
+    airings: readAirings(node, before?.airings),
     refreshedAt: new Date().toISOString(),
   };
 }
@@ -173,7 +199,7 @@ export class AnimeFactsStore {
   private async load(ids: number[]): Promise<void> {
     try {
       const { media } = await askAniList<FactsNode>(QUERY, { ids });
-      for (const node of media) this.facts.set(node.id, readFacts(node));
+      for (const node of media) this.facts.set(node.id, readFacts(node, this.facts.get(node.id)));
       // An entry that is gone is not asked for again and again
       const found = new Set(media.map(({ id }) => id));
       for (const id of ids) if (!found.has(id)) this.retryAt.set(id, Date.now() + DAY_MS);

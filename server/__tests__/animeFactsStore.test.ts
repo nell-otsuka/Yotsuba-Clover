@@ -60,6 +60,28 @@ describe('AnimeFactsStore', () => {
     expect(JSON.parse(fetchMock.mock.calls[1][1].body).variables).toEqual({ ids: [2] });
   });
 
+  it('keeps what aired today when AniList only names what is still to come', async () => {
+    const airing = (...episodes: [number, string][]) =>
+      answer([node(2, {
+        status: 'RELEASING',
+        airingSchedule: { nodes: episodes.map(([episode, time]) => ({ episode, airingAt: Date.parse(time) / 1000 })) },
+      })]);
+    const store = new AnimeFactsStore(dir);
+    vi.useFakeTimers();
+    const read = async (now: string) => {
+      vi.setSystemTime(Date.parse(now));
+      await store.refresh([2]);
+      return store.get(2)?.airings?.map(({ episode }) => episode);
+    };
+    airing([4, '2026-04-10T15:00:00Z'], [5, '2026-04-17T15:00:00Z']);
+    expect(await read('2026-04-09T16:00:00Z')).toEqual([4, 5]);
+    // The next one was moved
+    airing([5, '2026-04-18T15:00:00Z']);
+    expect(await read('2026-04-10T17:00:00Z')).toEqual([4, 5]);
+    expect(store.get(2)?.airings?.[1].at).toBe('2026-04-18T15:00:00.000Z');
+    expect(await read('2026-04-13T17:00:00Z')).toEqual([5]);
+  });
+
   it('keeps what it has when AniList does not answer', async () => {
     answer([node(2, { status: 'RELEASING' })]);
     const store = new AnimeFactsStore(dir);

@@ -206,7 +206,19 @@ export class AnimeFollower {
     this.follows.set(tvdbId, { ...follow, seen: episodes.map(keyOf) });
   }
 
-  private async read(series: FollowedSeries) {
+  /** Every entry whose next episodes are downloaded as they air. */
+  listFollowed(): number[] {
+    return [...this.follows.values()].flatMap(({ entries }) => Object.keys(entries).map(Number));
+  }
+
+  /** The entries that Sonarr waits for an episode of. */
+  async listWaiting(series: Pick<FollowedSeries, 'id' | 'tvdbId' | 'tmdbId'>): Promise<number[]> {
+    const { episodes, ownerOf } = await this.read(series);
+    const waiting = episodes.filter((ep) => ep.monitored && !hasAired(ep));
+    return [...new Set(waiting.flatMap((ep) => ownerOf(ep) ?? []))];
+  }
+
+  private async read(series: Pick<FollowedSeries, 'id' | 'tvdbId' | 'tmdbId'>) {
     await this.deps.ids.load();
     const found = await this.deps.titles.getEpisodes(series.id);
     const episodes = found.map((ep): OwnEpisode => ({ ...ep, season: ep.seasonNumber, number: ep.episodeNumber }));

@@ -33,7 +33,7 @@ function registerCoreRoutes(app: Express, s: AppServices): void {
       requireAuth, requireAdmin, requireAdminOrMod,
     })
   );
-  app.use('/api/schedule', createScheduleRoutes({ arr, requireAuth }));
+  app.use('/api/schedule', createScheduleRoutes({ arr, animeSchedule: s.animeSchedule, requireAuth }));
   app.use('/api/watch-parties', createWatchPartyRoutes({ board: partyBoard, requireAuth }));
 }
 
