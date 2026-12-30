@@ -130,7 +130,7 @@ describe('the report of the library', () => {
       next();
     };
     const app = express();
-    const links = { get: () => null, listOwn: () => [], findStart: () => undefined, pick: () => {} };
+    const links = { get: () => null, listOwn: () => [], findStart: () => undefined, getStart: () => undefined, setStart: (_id: number, _site: unknown, start: never) => start, pick: () => {} };
     const animeSeries = new AnimeSeries(animeIds, links, { get: () => undefined });
     app.use(createAnimeRoutes({
       jellyfin, animeIds, animeSeries, links, getLibraryUses: () => ({ a: 'anime' }), requireAdmin,

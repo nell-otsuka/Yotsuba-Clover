@@ -153,6 +153,22 @@ export class AnimeIds {
     return [...votes].sort((a, b) => b[1] - a[1])[0]?.[0];
   }
 
+  /** The other way around. */
+  findTmdb(tvdbId: number): number | undefined {
+    const votes = new Map<number, number>();
+    for (const { id } of this.listByShow('tvdb', tvdbId)) {
+      const [kind, tmdbId] = (this.findTitle(id) ?? '').split(':');
+      if (kind === 'tv') votes.set(Number(tmdbId), (votes.get(Number(tmdbId)) ?? 0) + 1);
+    }
+    return [...votes].sort((a, b) => b[1] - a[1])[0]?.[0];
+  }
+
+  /** The series on TheTVDB an entry has regular episodes in. */
+  findShow(anilistId: number): number | undefined {
+    const place = findStart(this.entries[anilistId]?.places ?? [], 'tvdb');
+    return place && place.season > 0 ? place.show : undefined;
+  }
+
   /** The title an AniList entry belongs to. */
   findTitle(anilistId: number): string | undefined {
     return this.keys.get(anilistId);

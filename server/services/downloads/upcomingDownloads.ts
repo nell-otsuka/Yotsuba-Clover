@@ -2,6 +2,7 @@ import { mapLimit } from '../../utils/mapLimit.js';
 import type { AnimeFollower } from '../animeFollower.js';
 import { isMovieFormat } from '../arrRequest.js';
 import type { ArrEpisode, ArrTitles, DownloadTarget } from './arrTitles.js';
+import { waitUntilLoaded } from './arrLoading.js';
 import type { LibraryImporter } from './libraryImporter.js';
 import { hasAired } from './releaseReader.js';
 
@@ -22,11 +23,12 @@ interface OwnSeries {
   /** `all` when seasons that are listed later are downloaded too. */
   monitorNewItems?: string;
   status?: string;
+  nextAiring?: string;
   seasons: { seasonNumber: number; monitored: boolean }[];
 }
 
 interface UpcomingDownloadsDeps {
-  titles: Pick<ArrTitles, 'sources' | 'request' | 'getEpisodes' | 'findExisting' | 'addMovie' | 'findOrAddSeries'>;
+  titles: Pick<ArrTitles, 'sources' | 'request' | 'getEpisodes' | 'findExisting' | 'addMovie' | 'findOrAddSeries' | 'listSeries'>;
   importer: Pick<LibraryImporter, 'followUpcoming' | 'runForSeries'>;
   follower: Pick<AnimeFollower, 'listFollowed' | 'listWaiting' | 'want' | 'stopWaiting'>;
 }
@@ -40,16 +42,24 @@ export class UpcomingDownloads {
     const { titles, follower } = this.deps;
     const [movies, series] = await Promise.all([
       titles.sources.includes('radarr') ? titles.request<OwnMovie[]>('radarr', 'movie') : [],
-      titles.sources.includes('sonarr') ? titles.request<OwnSeries[]>('sonarr', 'series') : [],
+      titles.sources.includes('sonarr') ? titles.listSeries<OwnSeries>() : [],
     ]);
-    const ids = new Set(follower.listFollowed().map((id) => `al-${id}`));
+    // One that is off in Sonarr downloads nothing, whatever is followed
+    const isOn = new Set(series.flatMap(({ monitored, tvdbId }) => (monitored && tvdbId ? [tvdbId] : [])));
+    const ids = new Set(follower.listFollowed((tvdbId) => isOn.has(tvdbId)).map((id) => `al-${id}`));
     for (const { tmdbId, monitored, hasFile } of movies) {
       if (tmdbId && monitored && !hasFile) ids.add(`tmdb-movie-${tmdbId}`);
     }
-    const running = series.filter(({ monitored, status }) => monitored && status !== 'ended');
+    // TheTVDB calls some that still air ended
+    const running = series.filter(
+      ({ monitored, status, nextAiring, tvdbId }) =>
+        monitored && (status !== 'ended' || nextAiring || follower.listFollowed((id) => id === tvdbId).length > 0)
+    );
     await mapLimit(running, SERIES_AT_ONCE, async (own) => {
       const { isWaiting, entries } = await follower.listWaiting(own);
-      if (own.tmdbId && (isWaiting || own.monitorNewItems === 'all')) ids.add(`tmdb-tv-${own.tmdbId}`);
+      // The next season of a followed anime may not be listed yet
+      const isFollowed = follower.listFollowed((tvdbId) => tvdbId === own.tvdbId).length > 0;
+      if (own.tmdbId && (isWaiting || isFollowed || (own.status !== 'ended' && own.monitorNewItems === 'all'))) ids.add(`tmdb-tv-${own.tmdbId}`);
       for (const id of entries) ids.add(`al-${id}`);
     });
     return [...ids];
@@ -62,6 +72,7 @@ export class UpcomingDownloads {
       ? await titles.findOrAddSeries(target)
       : (await titles.findExisting('sonarr', target.tmdbId))?.id;
     if (!seriesId) return;
+    await waitUntilLoaded((...args) => titles.request(...args), 'sonarr', seriesId, false);
     const { entryId } = target;
     if (entryId) {
       return importer.runForSeries(seriesId, () =>
@@ -74,8 +85,10 @@ export class UpcomingDownloads {
 
   private async changeMovie(target: DownloadTarget, isOn: boolean): Promise<void> {
     const { titles } = this.deps;
-    const id = isOn ? await titles.addMovie(target) : (await titles.findExisting('radarr', target.tmdbId))?.id;
+    const existing = await titles.findExisting('radarr', target.tmdbId);
+    const id = existing?.id ?? (isOn ? await titles.addMovie(target) : undefined);
     if (!id) return;
+    await waitUntilLoaded((...args) => titles.request(...args), 'radarr', id, !existing);
     const movie = await titles.request<OwnMovie>('radarr', `movie/${id}`);
     await titles.request('radarr', `movie/${id}`, { method: 'PUT', body: { ...movie, monitored: isOn } });
   }
@@ -84,7 +97,16 @@ export class UpcomingDownloads {
   private async followShow(seriesId: number): Promise<void> {
     const { titles, importer } = this.deps;
     const episodes = await titles.getEpisodes(seriesId);
-    for (const season of listComing(episodes)) await importer.followUpcoming(seriesId, season);
+    const coming = listComing(episodes);
+    for (const season of coming) await importer.followUpcoming(seriesId, season);
+    // Those that were turned off in Sonarr before are wanted again now
+    const wanted = episodes.filter((ep) => coming.includes(ep.seasonNumber) && !hasAired(ep));
+    if (wanted.length > 0) {
+      await titles.request('sonarr', 'episode/monitor', {
+        method: 'PUT',
+        body: { episodeIds: wanted.map(({ id }) => id), monitored: true },
+      });
+    }
     await importer.runForSeries(seriesId, () =>
       this.save(seriesId, (series) => ({ ...series, monitored: true, monitorNewItems: 'all' }))
     );
@@ -118,7 +140,7 @@ export class UpcomingDownloads {
   }
 }
 
-/** The seasons that still get episodes. */
+/** The seasons that still get episodes. Nobody waits for the next special, and most without a day are old extras. */
 const listComing = (episodes: ArrEpisode[]) => [
-  ...new Set(episodes.filter((ep) => !hasAired(ep)).map(({ seasonNumber }) => seasonNumber)),
+  ...new Set(episodes.filter((ep) => ep.seasonNumber > 0 && !hasAired(ep)).map(({ seasonNumber }) => seasonNumber)),
 ];

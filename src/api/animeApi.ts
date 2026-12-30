@@ -23,7 +23,7 @@ export interface AnimeLink {
   /** `tv:<TMDB id>` or `movie:<TMDB id>`. */
   key: string;
   /** Who linked them. Only `admin` was done by hand. */
-  source: 'list' | 'sequel' | 'name' | 'admin';
+  source: 'list' | 'sequel' | 'name' | 'prequel' | 'show' | 'admin';
 }
 
 export interface LinkableTitle {

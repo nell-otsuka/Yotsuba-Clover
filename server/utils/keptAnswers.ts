@@ -45,3 +45,7 @@ export class KeptAnswers<T> {
     if (this.kept.size > this.maxAnswers) this.kept.delete(this.kept.keys().next().value as string);
   }
 }
+
+/** Seerr refuses these signs as they are, and `encodeURIComponent` leaves them. */
+export const encodeQuery = (text: string): string =>
+  encodeURIComponent(text).replace(/[!'()*]/g, (sign) => `%${sign.charCodeAt(0).toString(16).toUpperCase()}`);
