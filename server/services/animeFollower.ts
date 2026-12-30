@@ -24,6 +24,9 @@ interface FollowedSeries {
   tvdbId?: number;
   tmdbId?: number;
   monitored?: boolean;
+  /** `all` when Sonarr takes seasons that are listed later. */
+  monitorNewItems?: string;
+  status?: string;
   seasons: { seasonNumber: number; monitored?: boolean }[];
 }
 
@@ -34,6 +37,8 @@ export interface Followed {
 }
 
 type OwnEpisode = ArrEpisode & { season: number; number: number };
+
+const SEASON_FORMATS = new Set(['TV', 'ONA', 'TV_SHORT']);
 
 const keyOf = (ep: OwnEpisode) => `${ep.season}:${ep.number}`;
 
@@ -55,7 +60,7 @@ export class AnimeFollower {
     private readonly deps: {
       titles: Pick<ArrTitles, 'request' | 'getEpisodes' | 'sources'>;
       ids: Pick<AnimeIds, 'load'>;
-      series: Pick<AnimeSeries, 'place'>;
+      series: Pick<AnimeSeries, 'place' | 'listIds'>;
       facts: Pick<AnimeFactsStore, 'get' | 'refresh'>;
     }
   ) {
@@ -133,6 +138,7 @@ export class AnimeFollower {
     const all = await this.deps.titles.request<FollowedSeries[]>('sonarr', 'series');
     for (const series of all) {
       if (series.monitored && series.tvdbId) await this.leaveSeasonsOf(series, series.tvdbId);
+      await this.followAnnounced(series);
     }
     this.save();
   }
@@ -176,7 +182,13 @@ export class AnimeFollower {
 
   /** Follows what was listed since the last time, and forgets what is gone. */
   async check(): Promise<void> {
-    if (this.follows.size === 0 || !this.deps.titles.sources.includes('sonarr')) return;
+    if (!this.deps.titles.sources.includes('sonarr')) return;
+    try {
+      const all = await this.deps.titles.request<FollowedSeries[]>('sonarr', 'series');
+      for (const series of all) await this.followAnnounced(series);
+    } catch (err) {
+      console.warn('[anime follower]', err instanceof Error ? err.message : err);
+    }
     for (const tvdbId of [...this.follows.keys()]) {
       try {
         await this.checkSeries(tvdbId);
@@ -185,6 +197,28 @@ export class AnimeFollower {
       }
     }
     this.save();
+  }
+
+  /** Sonarr takes every season of these that is listed later, so their announced entries are on. */
+  private async followAnnounced(series: FollowedSeries): Promise<void> {
+    const { tvdbId, tmdbId, monitored, monitorNewItems, status } = series;
+    if (!tvdbId || !monitored || monitorNewItems !== 'all' || status === 'ended') return;
+    await this.deps.ids.load();
+    const saved = this.follows.get(tvdbId);
+    const announced = this.deps.series.listIds({ tvdb: tvdbId, tmdb: tmdbId }).filter((id) => {
+      const entry = this.deps.facts.get(id);
+      return entry?.status === 'NOT_YET_RELEASED' && SEASON_FORMATS.has(entry.format) && !saved?.entries[id];
+    });
+    if (announced.length === 0) return;
+    const { episodes, ownerOf } = await this.read(series);
+    // One with episodes is on or off by those
+    const fresh = announced.filter((id) => !episodes.some((ep) => ownerOf(ep) === id));
+    if (fresh.length === 0) return;
+    const now = new Date().toISOString();
+    this.follows.set(tvdbId, {
+      entries: { ...saved?.entries, ...Object.fromEntries(fresh.map((id) => [id, now])) },
+      seen: saved?.seen ?? listSeen(episodes, ownerOf),
+    });
   }
 
   private async checkSeries(tvdbId: number): Promise<void> {
@@ -254,9 +288,15 @@ export class AnimeFollower {
   async stopWaiting(seriesId: number, entryId?: number): Promise<void> {
     const series = await this.deps.titles.request<FollowedSeries>('sonarr', `series/${seriesId}`);
     const { episodes, ownerOf } = await this.read(series);
-    const waiting = episodes.filter(
-      (ep) => ep.monitored && !hasAired(ep) && (!entryId || ownerOf(ep) === entryId)
-    );
+    const isListed = episodes.some((ep) => ownerOf(ep) === entryId);
+    // The first episodes of an announced season have no day, so nobody knows yet whose they are
+    const isIts = (ep: OwnEpisode) =>
+      ownerOf(ep) === entryId || (!isListed && !ownerOf(ep) && ep.season > 0 && !ep.airDateUtc);
+    const waiting = episodes.filter((ep) => ep.monitored && !hasAired(ep) && (!entryId || isIts(ep)));
+    if (entryId && series.monitorNewItems === 'all') {
+      const body = { ...series, monitorNewItems: 'none' };
+      await this.deps.titles.request('sonarr', `series/${seriesId}`, { method: 'PUT', body });
+    }
     if (waiting.length > 0) await this.setMonitored(waiting, false);
     const entries = this.follows.get(series.tvdbId ?? 0)?.entries ?? {};
     this.drop(series.tvdbId ?? 0, entryId ? [entryId] : Object.keys(entries).map(Number));

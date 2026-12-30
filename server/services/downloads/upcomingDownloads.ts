@@ -101,15 +101,21 @@ export class UpcomingDownloads {
     for (const season of coming) await importer.followUpcoming(seriesId, season);
     // Those that were turned off in Sonarr before are wanted again now
     const wanted = episodes.filter((ep) => coming.includes(ep.seasonNumber) && !hasAired(ep));
-    if (wanted.length > 0) {
-      await titles.request('sonarr', 'episode/monitor', {
-        method: 'PUT',
-        body: { episodeIds: wanted.map(({ id }) => id), monitored: true },
-      });
-    }
-    await importer.runForSeries(seriesId, () =>
-      this.save(seriesId, (series) => ({ ...series, monitored: true, monitorNewItems: 'all' }))
-    );
+    await this.setMonitored(wanted, true);
+    const latest = findLatest(episodes);
+    // Its next episode may not be listed yet
+    const isFollowed = latest === 0 || coming.includes(latest) || (await importer.followUpcoming(seriesId, latest));
+    const isTaken = (season: number) => !isFollowed && season === latest;
+    await importer.runForSeries(seriesId, async () => {
+      await this.save(seriesId, (series) => ({
+        ...series,
+        monitored: true,
+        monitorNewItems: 'all',
+        seasons: series.seasons.map((s) => (isTaken(s.seasonNumber) ? { ...s, monitored: true } : s)),
+      }));
+      // Sonarr turns every episode on together with its season
+      await this.setMonitored(episodes.filter((ep) => isTaken(ep.seasonNumber) && !ep.monitored), false);
+    });
   }
 
   private async leaveShow(seriesId: number): Promise<void> {
@@ -117,7 +123,8 @@ export class UpcomingDownloads {
     const episodes = await titles.getEpisodes(seriesId);
     const coming = new Set(listComing(episodes));
     const known = new Set(episodes.map(({ seasonNumber }) => seasonNumber));
-    const isLeft = (season: number) => coming.has(season) || !known.has(season);
+    const latest = findLatest(episodes);
+    const isLeft = (season: number) => coming.has(season) || season === latest || !known.has(season);
     await this.save(seriesId, (series) => ({
       ...series,
       monitorNewItems: 'none',
@@ -125,12 +132,13 @@ export class UpcomingDownloads {
     }));
     await follower.stopWaiting(seriesId);
     // Sonarr turns every episode off together with its season, also those it still looks for
-    const older = episodes.filter((ep) => coming.has(ep.seasonNumber) && ep.monitored && hasAired(ep));
-    if (older.length === 0) return;
-    await titles.request('sonarr', 'episode/monitor', {
-      method: 'PUT',
-      body: { episodeIds: older.map(({ id }) => id), monitored: true },
-    });
+    await this.setMonitored(episodes.filter((ep) => isLeft(ep.seasonNumber) && ep.monitored && hasAired(ep)), true);
+  }
+
+  private async setMonitored(episodes: ArrEpisode[], monitored: boolean): Promise<void> {
+    if (episodes.length === 0) return;
+    const body = { episodeIds: episodes.map(({ id }) => id), monitored };
+    await this.deps.titles.request('sonarr', 'episode/monitor', { method: 'PUT', body });
   }
 
   private async save(seriesId: number, edit: (series: OwnSeries) => OwnSeries): Promise<void> {
@@ -139,6 +147,8 @@ export class UpcomingDownloads {
     await titles.request('sonarr', `series/${seriesId}`, { method: 'PUT', body: edit(series) });
   }
 }
+
+const findLatest = (episodes: ArrEpisode[]) => Math.max(0, ...episodes.map(({ seasonNumber }) => seasonNumber));
 
 /** The seasons that still get episodes. Nobody waits for the next special, and most without a day are old extras. */
 const listComing = (episodes: ArrEpisode[]) => [

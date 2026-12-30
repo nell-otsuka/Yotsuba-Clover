@@ -72,6 +72,7 @@ describe('UpcomingDownloads', () => {
       ids: { load: async () => {} },
       facts: { refresh: async () => {}, get: () => ({ status: 'NOT_YET_RELEASED' }) as never },
       series: {
+        listIds: () => [],
         place: (site, ids, episodes) =>
           placeSeries({ site, id: ids.tvdb! }, episodes, hasEntries
             ? [{ id: 9, places: [{ site, show: 5, season: 2, spans: [{ entry: [1, null], season: [[1, null]] }] }] }]
@@ -118,6 +119,23 @@ describe('UpcomingDownloads', () => {
     host.episodes.forEach((ep) => (ep.monitored = false));
     await upcoming.change(show, true);
     expect(host.waiting()).toEqual([22]);
+  });
+
+  it('takes the next episode of a running season that is not listed yet, and nothing older', async () => {
+    host.episodes.pop();
+    const show = { tmdbId: 50, format: 'tv', title: 'Paper Fox' };
+    await upcoming.change(show, true);
+    expect(host.series.seasons.map((s) => s.monitored)).toEqual([false, true, false]);
+    expect([host.waiting(), await upcoming.list()]).toEqual([[], ['tmdb-tv-50']]);
+    await upcoming.change(show, false);
+    expect(host.series.seasons.map((s) => s.monitored)).toEqual([false, false, false]);
+  });
+
+  it('turns on no specials when a show has no episodes yet', async () => {
+    host.series.seasons = [{ seasonNumber: 0, monitored: false }];
+    host.episodes.length = 0;
+    await upcoming.change({ tmdbId: 50, format: 'tv', title: 'Show' }, true);
+    expect(host.series).toMatchObject({ monitorNewItems: 'all', seasons: [{ monitored: false }] });
   });
 
   it('does not wait for specials of a show, most without a day are old extras', async () => {
