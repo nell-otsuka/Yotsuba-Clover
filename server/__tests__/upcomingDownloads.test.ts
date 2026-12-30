@@ -21,6 +21,7 @@ function createHost() {
     id, seasonNumber, episodeNumber, airDateUtc, hasFile: false, episodeFileId: 0, monitored: false,
   });
   const episodes = [episode(11, 1, 1, PAST), episode(21, 2, 1, PAST), episode(22, 2, 2, LATER)];
+  const loads: boolean[] = [];
   const saveSeries = (next: typeof series) => {
     for (const { seasonNumber, monitored } of next.seasons) {
       if (series.seasons.find((s) => s.seasonNumber === seasonNumber)!.monitored === monitored) continue;
@@ -36,6 +37,9 @@ function createHost() {
     } else if (url === 'series/7') {
       if (isPut) saveSeries(opts!.body as typeof series);
       return structuredClone(series);
+    } else if (url === 'command') {
+      loads.push(movie.monitored);
+      return [{ name: 'RefreshMovie', status: loads.length > 1 ? 'completed' : 'started', body: { movieIds: [3] } }];
     } else if (url === 'movie/3') {
       if (isPut) Object.assign(movie, opts!.body);
       return { ...movie };
@@ -43,12 +47,13 @@ function createHost() {
     return structuredClone(url.startsWith('movie') ? [movie] : [series]);
   };
   const titles = {
+    listSeries: async () => [structuredClone(series)],
     sources: ['sonarr', 'radarr'] as const, request, getEpisodes: async () => structuredClone(episodes),
     findExisting: vi.fn(async (source: string) => (source === 'sonarr' ? series : movie)),
     findOrAddSeries: vi.fn(async () => 7), addMovie: vi.fn(async () => 3),
   };
   const waiting = () => episodes.filter((ep) => ep.monitored).map(({ id }) => id);
-  return { series, movie, episodes, titles, waiting };
+  return { series, movie, episodes, titles, waiting, loads };
 }
 
 describe('UpcomingDownloads', () => {
@@ -106,6 +111,22 @@ describe('UpcomingDownloads', () => {
     expect(await upcoming.list()).toEqual([]);
   });
 
+  it('takes a show again whose episodes were turned off in Sonarr', async () => {
+    hasEntries = true;
+    const show = { tmdbId: 50, format: 'tv', title: 'Paper Fox' };
+    await upcoming.change(show, true);
+    host.episodes.forEach((ep) => (ep.monitored = false));
+    await upcoming.change(show, true);
+    expect(host.waiting()).toEqual([22]);
+  });
+
+  it('does not wait for specials of a show, most without a day are old extras', async () => {
+    host.series.seasons.unshift({ seasonNumber: 0, monitored: false });
+    host.episodes.push({ ...host.episodes[0], id: 1, seasonNumber: 0, airDateUtc: '' });
+    await upcoming.change({ tmdbId: 50, format: 'tv', title: 'Show' }, true);
+    expect(host.waiting()).toEqual([22]);
+  });
+
   it('follows one AniList entry only', async () => {
     hasEntries = true;
     const card = { tmdbId: 50, entryId: 9, format: 'anime-series', title: 'Paper Fox' };
@@ -121,7 +142,7 @@ describe('UpcomingDownloads', () => {
   it('keeps an entry for months while nobody listed its episodes, and takes them then', async () => {
     const card = { tmdbId: 50, entryId: 9, format: 'anime-series', title: 'Paper Fox' };
     await upcoming.change(card, true);
-    expect([host.waiting(), host.series.monitored, await upcoming.list()]).toEqual([[], true, ['al-9']]);
+    expect([host.waiting(), host.series.monitored, await upcoming.list()]).toEqual([[], true, ['al-9', 'tmdb-tv-50']]);
     vi.useFakeTimers({ now: Date.now() + 90 * 86_400_000, toFake: ['Date'] });
     await follower.check();
     expect(follower.listFollowed()).toEqual([9]);
@@ -129,6 +150,19 @@ describe('UpcomingDownloads', () => {
     host.episodes.push({ ...host.episodes[2], id: 23, episodeNumber: 3, monitored: false });
     await follower.check();
     expect(host.waiting()).toEqual([22, 23]);
+  });
+
+  it('says no when the whole show was turned off in Sonarr', async () => {
+    hasEntries = true;
+    await upcoming.change({ tmdbId: 50, entryId: 9, format: 'anime-series', title: 'Paper Fox' }, true);
+    host.series.monitored = false;
+    expect(await upcoming.list()).toEqual([]);
+  });
+
+  it('changes a new movie only once Radarr has loaded it', async () => {
+    host.titles.findExisting.mockResolvedValueOnce(undefined as never);
+    await upcoming.change({ tmdbId: 30, format: 'movie', title: 'Paper Fox' }, true);
+    expect([host.loads, host.movie.monitored]).toEqual([[false, false], true]);
   });
 
   it('adds nothing only to turn it off', async () => {

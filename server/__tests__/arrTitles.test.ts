@@ -3,6 +3,7 @@ import { ArrTitles } from '../services/downloads/arrTitles.js';
 import { clearAnimeNameCache, findAnimeNames } from '../services/downloads/titleNames.js';
 import { SeerrClient } from '../services/seerrClient.js';
 import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
+import { SeriesNumbers } from '../services/seriesNumbers.js';
 
 describe('ArrTitles', () => {
   beforeEach(() => {
@@ -13,12 +14,16 @@ describe('ArrTitles', () => {
     vi.unstubAllGlobals();
   });
 
-  const makeTitles = (seerr: Partial<SeerrClient>) =>
-    new ArrTitles(
+  const makeTitles = (own: Partial<SeerrClient>) => {
+    const seerr = { isOn: true, ...own } as SeerrClient;
+    const ids = { load: async () => {}, findTvdb: () => undefined, findTmdb: () => undefined };
+    return new ArrTitles(
       { sonarr: 'http://sonarr', radarr: 'http://radarr' },
       { getKeys: () => ({ sonarr: 'sk', radarr: 'rk' }) } as unknown as ServiceKeyLoader,
-      { isOn: true, ...seerr } as SeerrClient
+      seerr,
+      new SeriesNumbers(seerr, ids)
     );
+  };
 
   it('does not mark a pre-existing series matched by tvdbId as newly added', async () => {
     const fetchMock = vi.fn(async (url: string) => {
@@ -38,6 +43,7 @@ describe('ArrTitles', () => {
 
     const titles = makeTitles({
       getTvdbId: vi.fn(async () => 999),
+      findTmdbId: vi.fn(async () => undefined),
       getOriginalTitle: vi.fn(async () => null),
     });
     const info = await titles.describe({ tmdbId: 123, format: 'tv', title: 'Frieren' });

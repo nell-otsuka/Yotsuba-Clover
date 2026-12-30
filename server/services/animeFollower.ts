@@ -77,8 +77,8 @@ export class AnimeFollower {
   }
 
   /**
-   * Follows the entries that the episodes of a season belong to. Null when no entry has them, or
-   * when the whole season is followed already.
+   * Follows the entries that the episodes of a season belong to. Null when one that is wanted has
+   * none, or when the whole season is followed already.
    */
   async follow(seriesId: number, season: number, numbers: number[] | null): Promise<Followed | null> {
     const series = await this.deps.titles.request<FollowedSeries>('sonarr', `series/${seriesId}`);
@@ -89,7 +89,7 @@ export class AnimeFollower {
       (ep) => ep.season === season && (!numbers || numbers.includes(ep.number))
     );
     const ids = [...new Set(wanted.flatMap((ep) => ownerOf(ep) ?? []))];
-    if (ids.length === 0) return null;
+    if (ids.length === 0 || wanted.some((ep) => !hasAired(ep) && !ownerOf(ep))) return null;
     const running = await this.findRunning(ids, episodes, ownerOf);
     if (running.length === 0) return { entries: [], episodeIds: [] };
 
@@ -193,8 +193,9 @@ export class AnimeFollower {
       this.follows.delete(tvdbId);
       return;
     }
-    const { episodes, ownerOf } = await this.read(series);
     const saved = this.follows.get(tvdbId)!;
+    await this.deps.facts.refresh(Object.keys(saved.entries).map(Number));
+    const { episodes, ownerOf } = await this.read(series);
     const seen = new Set(saved.seen);
     const isFresh = (ep: OwnEpisode) => !seen.has(keyOf(ep)) && !ep.hasFile && !hasAired(ep);
     const isGone = ([id, since]: [string, string]) => {
@@ -214,8 +215,10 @@ export class AnimeFollower {
   }
 
   /** Every entry whose next episodes are downloaded as they air. */
-  listFollowed(): number[] {
-    return [...this.follows.values()].flatMap(({ entries }) => Object.keys(entries).map(Number));
+  listFollowed(isWanted: (tvdbId: number) => boolean = () => true): number[] {
+    return [...this.follows].flatMap(([tvdbId, { entries }]) =>
+      isWanted(tvdbId) ? Object.keys(entries).map(Number) : []
+    );
   }
 
   /** Whether Sonarr waits for any episode of a series, and which entries those belong to. */
@@ -234,6 +237,7 @@ export class AnimeFollower {
     const series = await titles.request<FollowedSeries>('sonarr', `series/${seriesId}`);
     const { tvdbId } = series;
     if (!tvdbId) throw new Error('Sonarr does not know this series');
+    await this.deps.facts.refresh([entryId]);
     const { episodes, ownerOf } = await this.read(series);
     const upcoming = episodes.filter((ep) => ownerOf(ep) === entryId && !hasAired(ep));
     if (upcoming.length > 0) await this.monitor(series, upcoming);
@@ -263,7 +267,7 @@ export class AnimeFollower {
     await this.deps.ids.load();
     const found = await this.deps.titles.getEpisodes(series.id);
     const episodes = found.map((ep): OwnEpisode => ({ ...ep, season: ep.seasonNumber, number: ep.episodeNumber }));
-    const { owners } = this.deps.series.place('tvdb', { tvdb: series.tvdbId, tmdb: series.tmdbId }, episodes);
+    const { owners } = this.deps.series.place('tvdb', { tvdb: series.tvdbId, tmdb: series.tmdbId }, episodes, true);
     return { episodes, ownerOf: (ep: OwnEpisode) => owners.get(ep)?.id };
   }
 

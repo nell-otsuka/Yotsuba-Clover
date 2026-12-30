@@ -5,7 +5,7 @@ import {
 import type { ServiceKeyLoader } from './serviceKeyLoader.js';
 import type { RelatedVideo } from './trailers.js';
 import { normalizeTitleWords, type SpecialMovieHint } from './specialsClassifier.js';
-import { LIST_TTL_MS, normalizeSearch, SEARCH_TTL_MS } from '../utils/keptAnswers.js';
+import { encodeQuery, LIST_TTL_MS, normalizeSearch, SEARCH_TTL_MS } from '../utils/keptAnswers.js';
 import { Live, readLive } from '../utils/live.js';
 import { TitleAnswers } from '../utils/titleAnswers.js';
 import {
@@ -51,6 +51,8 @@ export class SeerrClient {
   private relatedMovies = new TitleAnswers<SpecialMovieHint[]>(RELATED_MOVIES_TTL_MS);
   private lists!: DiscoverPaginator<DiscoverMediaDto>;
   private searches!: DiscoverPaginator<DiscoverMediaDto>;
+
+  private readonly tmdbIds = new TitleAnswers<number | undefined>(24 * 60 * 60_000, 5000);
 
   constructor(
     private readonly address: Live<string>,
@@ -149,7 +151,7 @@ export class SeerrClient {
   ): Promise<DiscoverPageDto> {
     const name = normalizeSearch(query);
     const needsStatus = tab === 'tv' && (filters.status === 'releasing' || filters.status === 'finished');
-    const q = encodeURIComponent(name);
+    const q = encodeQuery(name);
     return this.searches.getPage(
       `${needsStatus ? 'status:' : ''}${name}`,
       toPage(page),
@@ -184,7 +186,7 @@ export class SeerrClient {
     return this.relatedMovies.get(cacheKey, async (forget) => {
       try {
         const headers = await this.resolveHeaders();
-        const url = `${this.baseUrl}/api/v1/search?query=${encodeURIComponent(trimmed)}&page=1`;
+        const url = `${this.baseUrl}/api/v1/search?query=${encodeQuery(trimmed)}&page=1`;
         const res = await fetchFrom('Seerr', url, { headers, signal: AbortSignal.timeout(8000) });
         if (!res.ok) {
           forget();
@@ -303,6 +305,15 @@ export class SeerrClient {
 
   async getTvdbId(tmdbId: number): Promise<number | null> {
     return (await this.getJson<{ externalIds?: { tvdbId?: number | null } }>(`tv/${tmdbId}`)).externalIds?.tvdbId ?? null;
+  }
+
+  /** The other way around, for a series that is only known by TheTVDB. */
+  findTmdbId(tvdbId: number): Promise<number | undefined> {
+    return this.tmdbIds.get(String(tvdbId), async () => {
+      const query = encodeQuery(`tvdb:${tvdbId}`);
+      const { results = [] } = await this.getJson<{ results?: SeerrResultDto[] }>(`search?query=${query}`);
+      return results.find(({ mediaType }) => mediaType === 'tv')?.id;
+    });
   }
 
   /** Folder and quality that are set in Seerr for new series. */

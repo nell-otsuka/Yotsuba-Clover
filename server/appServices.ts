@@ -35,6 +35,7 @@ import { LibraryManager } from './services/libraryManager.js';
 import { MissingEpisodes } from './services/missingEpisodes.js';
 import { QbitClient } from './services/qbitClient.js';
 import { Rewatches } from './services/rewatches.js';
+import { SeriesNumbers } from './services/seriesNumbers.js';
 import { SeerrClient } from './services/seerrClient.js';
 import { ServiceKeyLoader } from './services/serviceKeyLoader.js';
 import { ServiceSetup } from './services/serviceSetup.js';
@@ -103,8 +104,10 @@ function createCoreClients(config: ServerConfig) {
     async () => (await vpn.getStatus()) !== null
   );
   const seerr = new SeerrClient(() => config.seerrUrl, keyLoader);
+  const animeIds = new AnimeIds(config.dataDir);
+  const numbers = new SeriesNumbers(seerr, animeIds);
   const anilist = new AniListClient();
-  const arr = new ArrClient(arrUrls, keyLoader);
+  const arr = new ArrClient(arrUrls, keyLoader, numbers);
   const space = new StorageSpace(() => config.storagePath, arrUrls, keyLoader);
   const system = new SystemService(
     { readSpace: () => space.read(), services: config },
@@ -126,10 +129,12 @@ function createCoreClients(config: ServerConfig) {
   const remover = new DownloadRemover(arrUrls, keyLoader, qbit, seerr, jellyfin);
   const importWatcher = new ImportWatcher(arrUrls, keyLoader, jellyfin);
   const bazarr = new BazarrClient(() => config.bazarrUrl, keyLoader, getSubtitleLanguage);
-  const titles = new ArrTitles(arrUrls, keyLoader, seerr, getSubtitleLanguage);
+  const titles = new ArrTitles(arrUrls, keyLoader, seerr, numbers, getSubtitleLanguage);
   const prowlarr = new ProwlarrClient(() => config.prowlarrUrl, keyLoader);
 
   return {
+    animeIds,
+    numbers,
     forgetServices,
     serverSettings,
     jellyfin,
@@ -155,10 +160,10 @@ function createCoreClients(config: ServerConfig) {
 type CoreClients = ReturnType<typeof createCoreClients>;
 
 /** What AniList says, where its entries are, and which of them are followed. */
-function createAnimeStores({ dataDir }: ServerConfig, { seerr, titles }: CoreClients) {
-  const animeIds = new AnimeIds(dataDir);
+function createAnimeStores({ dataDir }: ServerConfig, { seerr, titles, animeIds, numbers }: CoreClients) {
   const animeFacts = new AnimeFactsStore(dataDir);
-  const animeLinks = new AnimeLinks(dataDir, { ids: animeIds, facts: animeFacts, seerr });
+  const findTmdbId = (tvdbId: number) => numbers.findTmdb(tvdbId, titles);
+  const animeLinks = new AnimeLinks(dataDir, { ids: animeIds, facts: animeFacts, seerr, findTmdbId });
   const animeSeries = new AnimeSeries(animeIds, animeLinks, animeFacts);
   const animeFollower = new AnimeFollower(dataDir, {
     titles, ids: animeIds, series: animeSeries, facts: animeFacts,

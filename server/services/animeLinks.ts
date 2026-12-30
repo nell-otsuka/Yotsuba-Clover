@@ -12,8 +12,12 @@ const CHECK_AGAIN_MS = 24 * 60 * 60_000;
 /** The longest line of sequels has fewer. */
 const MAX_STEPS = 20;
 
-/** `list`: the ID list. `sequel`: through an entry that is in it. `name`: found on TMDB. */
-export type LinkSource = 'list' | 'sequel' | 'name' | 'admin';
+/**
+ * `list`: the ID list. `sequel`: through an entry that is in it. `name`: found on TMDB. `prequel`:
+ * announced, and what came before it is known. Looked for again until its episodes are listed.
+ * `show`: the list only has it on TheTVDB.
+ */
+export type LinkSource = 'list' | 'sequel' | 'name' | 'prequel' | 'show' | 'admin';
 
 export interface AnimeLink {
   /** `tv:<TMDB id>` or `movie:<TMDB id>`. */
@@ -31,9 +35,11 @@ interface SavedLink {
 }
 
 interface LinkDeps {
-  ids: Pick<AnimeIds, 'load' | 'findTitle'>;
+  ids: Pick<AnimeIds, 'load' | 'findTitle' | 'findShow'>;
   facts: Pick<AnimeFactsStore, 'get' | 'refresh'>;
   seerr: Pick<SeerrClient, 'isOn' | 'search' | 'getMediaDetail'>;
+  /** By the number of a series on TheTVDB. */
+  findTmdbId: (tvdbId: number) => Promise<number | undefined>;
 }
 
 export const isTitleKey = (value: unknown): value is string =>
@@ -86,18 +92,28 @@ export class AnimeLinks {
     if (!own || known) return known;
     const found = findStartByDay(episodes, day);
     if (!found) return undefined;
-    const start = { season: found.season, number: found.number };
-    own.starts = { ...own.starts, [site]: start };
+    return this.setStart(id, site, found);
+  }
+
+  getStart(id: number, site: ListSite): SeriesEpisode | undefined {
+    return this.saved.get(id)?.starts?.[site];
+  }
+
+  setStart(id: number, site: ListSite, { season, number }: SeriesEpisode): SeriesEpisode {
+    const own = this.saved.get(id);
+    const known = own?.starts?.[site];
+    if (known?.season === season && known.number === number) return known;
+    this.saved.set(id, { checkedAt: '', ...own, starts: { ...own?.starts, [site]: { season, number } } });
     this.save();
-    return start;
+    return { season, number };
   }
 
   /** Looks for a link when there is none, once a day. */
   async find(id: number): Promise<AnimeLink | null> {
     await this.deps.ids.load();
     const known = this.get(id);
-    if (known) return known;
-    if (Date.now() - Date.parse(this.saved.get(id)?.checkedAt ?? '') < CHECK_AGAIN_MS) return null;
+    if (known && known.source !== 'prequel') return known;
+    if (Date.now() - Date.parse(this.saved.get(id)?.checkedAt ?? '') < CHECK_AGAIN_MS) return known;
     let work = this.running.get(id);
     if (!work) {
       work = this.search(id).finally(() => this.running.delete(id));
@@ -120,11 +136,24 @@ export class AnimeLinks {
     const entry = facts.get(id);
     // Nothing is remembered without an answer, so the next visit asks again
     if (!entry) throw new Error('AniList does not answer');
-    if (!seerr.isOn) return;
-    const key = await this.findBySequel(entry);
-    const found = key ? ({ key, source: 'sequel' } as const) : await this.findByName(entry);
+    const listed = (await this.findByShow(id)) ?? (seerr.isOn ? await this.findListed(entry) : null);
+    const found = listed ?? (await this.findByPrequel(entry));
+    // It is looked for again as soon as there is a Seerr
+    if (!found && !seerr.isOn) return;
     this.saved.set(id, { ...found, checkedAt: new Date().toISOString() });
     this.save();
+  }
+
+  private async findByShow(id: number): Promise<AnimeLink | null> {
+    const show = this.deps.ids.findShow(id);
+    const tmdbId = show && (await this.deps.findTmdbId(show));
+    return tmdbId ? { key: `tv:${tmdbId}`, source: 'show' } : null;
+  }
+
+  /** Through what TMDB says, which only Seerr can tell. */
+  private async findListed(entry: AnimeFacts): Promise<AnimeLink | null> {
+    const key = await this.findBySequel(entry);
+    return key ? { key, source: 'sequel' } : this.findByName(entry);
   }
 
   /** Follows only sequels and prequels. Side stories often lead to another series. */
@@ -148,6 +177,27 @@ export class AnimeLinks {
       }
       await facts.refresh(next);
       around = next.flatMap((id) => facts.get(id) ?? []);
+    }
+    return null;
+  }
+
+  /** The series an announced season goes on with. Nobody lists its episodes yet. */
+  private async findByPrequel(entry: AnimeFacts): Promise<AnimeLink | null> {
+    if (entry.status !== 'NOT_YET_RELEASED' || entry.format === 'MOVIE') return null;
+    const { ids, facts } = this.deps;
+    const seen = new Set([entry.id]);
+    let before = [entry];
+    for (let step = 0; step < MAX_STEPS && before.length > 0; step += 1) {
+      const next = before
+        .flatMap(({ relations }) => relations)
+        .filter(({ id, type }) => type === 'PREQUEL' && !seen.has(id))
+        .map(({ id }) => id);
+      next.forEach((id) => seen.add(id));
+      // A movie can be in between
+      const key = next.map((id) => ids.findTitle(id)).find((title) => title?.startsWith('tv:'));
+      if (key) return { key, source: 'prequel' };
+      await facts.refresh(next);
+      before = next.flatMap((id) => facts.get(id) ?? []);
     }
     return null;
   }

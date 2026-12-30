@@ -24,7 +24,7 @@ export function create(raw: RawAnimeList, known: AnimeFacts[], entries: Partial<
   const links = {
     get: (id: number) => ({ key: list[id]?.movies.length ? `movie:${list[id].movies[0]}` : 'tv:50', source: 'list' as const }),
     listOwn: () => [],
-    findStart: () => undefined,
+    findStart: () => undefined, getStart: () => undefined, setStart: (_id: number, _site: unknown, start: never) => start,
   };
   const ids = {
     load: async () => {},

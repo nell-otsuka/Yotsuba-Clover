@@ -21,6 +21,8 @@ import { shortName } from './specials.js';
 import type { Special } from './specials.js';
 import { findAnimeNames, isOva } from './titleNames.js';
 import type { AnimeName } from './titleNames.js';
+import { waitUntilLoaded } from './arrLoading.js';
+import type { SeriesNumbers } from '../seriesNumbers.js';
 
 const REQUEST_TIMEOUT_MS = 30_000;
 const NEW_SERIES_WAIT_MS = 30_000;
@@ -103,6 +105,7 @@ export class ArrTitles {
     private readonly urls: Record<ArrSource, string>,
     private readonly keyLoader: ServiceKeyLoader,
     private readonly seerr: SeerrClient,
+    private readonly numbers: SeriesNumbers,
     readonly getSubtitleLanguage: () => string = () => DEFAULT_LANGUAGE
   ) {}
 
@@ -260,8 +263,12 @@ export class ArrTitles {
       const found = await this.request<ArrRecord[]>('radarr', `movie?tmdbId=${tmdbId}`);
       return found.find((t) => t.tmdbId === tmdbId);
     }
-    const all = await this.request<ArrRecord[]>('sonarr', 'series');
-    return all.find((t) => t.tmdbId === tmdbId);
+    return (await this.listSeries<ArrRecord>()).find((t) => t.tmdbId === tmdbId);
+  }
+
+  /** Every series, with the id that the app goes by. */
+  async listSeries<Series extends { tmdbId?: number; tvdbId?: number }>(): Promise<Series[]> {
+    return this.numbers.fill(await this.request<Series[]>('sonarr', 'series'));
   }
 
   /** Sonarr may not have the episodes of a new one yet. */
@@ -269,6 +276,7 @@ export class ArrTitles {
     const existing = await this.findExisting('sonarr', target.tmdbId);
     if (existing) return existing.id;
     const { id } = await this.addSeriesOnce(target);
+    await waitUntilLoaded(this.apiRequest, 'sonarr', id, true);
     await this.waitForEpisodes(id, NEW_EPISODES_WAIT_MS).catch(() => {});
     return id;
   }
@@ -282,7 +290,7 @@ export class ArrTitles {
   }
 
   private async addSeries(target: DownloadTarget): Promise<{ id: number; added: boolean }> {
-    const resolved = await lookupSeriesToAdd(this.apiRequest, this.seerr, target);
+    const resolved = await lookupSeriesToAdd(this.apiRequest, this.numbers, target);
     if ('existingId' in resolved) return { id: resolved.existingId, added: false };
     const { lookup } = resolved;
     const anime = target.format === 'anime-series';

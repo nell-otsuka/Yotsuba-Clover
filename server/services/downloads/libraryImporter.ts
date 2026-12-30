@@ -3,6 +3,7 @@ import { sleep } from '../../utils/sleep.js';
 import type { AnimeFollower, Followed } from '../animeFollower.js';
 import type { ArrSource } from '../arrRequest.js';
 import type { QbitClient, QbitTorrentDto } from '../qbitClient.js';
+import { waitUntilLoaded } from './arrLoading.js';
 import type { ArrTitles } from './arrTitles.js';
 import { hasAired } from './releaseReader.js';
 import type { WantedFile } from './torrentFiles.js';
@@ -173,6 +174,7 @@ export class LibraryImporter {
     numbers: number[] | null = null
   ): Promise<boolean | Followed> {
     return this.updatingSeries.run(String(seriesId), async () => {
+      await waitUntilLoaded((...args) => this.titles.request(...args), 'sonarr', seriesId, false);
       const followed = await this.follower?.follow(seriesId, season, numbers);
       if (followed) return followed.entries.length > 0 && followed;
       const episodes = await this.titles.getEpisodes(seriesId);

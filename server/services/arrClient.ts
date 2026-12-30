@@ -2,6 +2,7 @@ import type { CategoryTab } from '../types.js';
 import { describeEpisode, pickUpcoming } from '../utils/upcoming.js';
 import { arrRequest } from './arrRequest.js';
 import type { ServiceKeyLoader } from './serviceKeyLoader.js';
+import type { SeriesNumbers } from './seriesNumbers.js';
 
 export interface LiveScheduleEventDto {
   id: string;
@@ -142,7 +143,8 @@ export class ArrClient {
       radarr: string;
       prowlarr: string;
     },
-    private readonly keyLoader: ServiceKeyLoader
+    private readonly keyLoader: ServiceKeyLoader,
+    private readonly numbers?: SeriesNumbers
   ) {}
 
   private async resolveCalendarKeys() {
@@ -200,7 +202,7 @@ export class ArrClient {
     );
 
     const events = [
-      ...sonarrCal.map(mapSonarrEvent),
+      ...(await this.withTmdbIds(sonarrCal)).map(mapSonarrEvent),
       ...radarrCal.map((mv) => mapRadarrEvent(mv, start)),
     ].filter((event): event is LiveScheduleEventDto => event !== null);
 
@@ -208,6 +210,12 @@ export class ArrClient {
       events: groupAndSortUpcoming(await adapt(events)),
       isComplete: settled.every((r) => r.status === 'fulfilled'),
     };
+  }
+
+  private async withTmdbIds(entries: SonarrCalendarEntry[]): Promise<SonarrCalendarEntry[]> {
+    if (!this.numbers) return entries;
+    const series = await this.numbers.fill(entries.map((ep) => ep.series ?? { title: '' }));
+    return entries.map((ep, i) => ({ ...ep, series: ep.series && series[i] }));
   }
 
   /** The poster of each season of a series that is in Sonarr. */

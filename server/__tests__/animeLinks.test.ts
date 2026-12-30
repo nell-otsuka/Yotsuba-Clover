@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AnimeLinks } from '../services/animeLinks.js';
 import { AnimeSeries } from '../services/animeSeries.js';
-import { countOn, findStartByDay } from '../services/animeStart.js';
+import { countOn, findStartByDay, goOn } from '../services/animeStart.js';
 import type { AnimeFacts } from '../store/animeFactsStore.js';
 
 const facts = (id: number, change: Partial<AnimeFacts> = {}): AnimeFacts => ({
@@ -55,25 +55,67 @@ describe('countOn', () => {
   });
 });
 
+describe('goOn', () => {
+  const show = { site: 'tvdb', id: 5 } as const;
+  const entry = (id: number, season: number, from: number, to: number) => ({
+    id, places: [{ site: 'tvdb', show: 5, season, spans: [{ entry: [1, to - from + 1], season: [[from, to]] }] }] as never,
+  });
+  const read = (status: string, episodes: ReturnType<typeof weekly>, isFull = true, total?: number) =>
+    goOn(show, [entry(1, 1, 1, 2), entry(2, 1, 3, 4)], episodes, () => ({ status, episodes: total }), isFull)
+      .flatMap(({ id, places }) => places.map((p) => [id, p.season, p.spans]));
+  const year = [...weekly(1, 5, '2026-11-28'), ...weekly(2, 3, '2027-01-02')];
+
+  it('lets only the last entry go on while it airs, also into the season right after', () => {
+    const first = [1, 1, [{ entry: [1, 2], season: [[1, 2]] }]];
+    expect(read('RELEASING', year)).toEqual([
+      first,
+      [2, 1, [{ entry: [1, 3], season: [[3, 5]] }]],
+      [2, 2, [{ entry: [4, null], season: [[1, null]] }]],
+    ]);
+    expect(read('RELEASING', year, true, 4).at(-1)).toEqual([2, 2, [{ entry: [4, 4], season: [[1, 1]] }]]);
+    // Installed files do not say how many come before the next season
+    expect(read('RELEASING', year, false)).toEqual([first, [2, 1, [{ entry: [1, null], season: [[3, null]] }]]]);
+    expect(read('FINISHED', year)).toEqual([first, [2, 1, [{ entry: [1, 2], season: [[3, 4]] }]]]);
+  });
+
+  it('goes on from a season without an end, with the number it is at', () => {
+    const open = { id: 3, places: [{ site: 'tvdb', show: 5, season: 1, spans: [{ entry: [11, null], season: [[1, null]] }] }] as never };
+    const [{ places }] = goOn(show, [open], year, () => ({ status: 'RELEASING' }), true);
+    expect(places.map(({ season, spans }) => [season, spans])).toEqual([
+      [1, [{ entry: [11, 15], season: [[1, 5]] }]],
+      [2, [{ entry: [16, null], season: [[1, null]] }]],
+    ]);
+  });
+
+  it('does not take a season after a longer break', () => {
+    const later = [...weekly(1, 5, '2026-01-04'), ...weekly(2, 3, '2026-07-05')];
+    expect(read('RELEASING', later).map(([, season]) => season)).toEqual([1, 1]);
+  });
+});
+
 describe('AnimeLinks', () => {
   let dir: string;
   const known = new Map<number, AnimeFacts>();
   const listed: Record<number, string> = {};
+  const shows: Record<number, number> = {};
+  const findTmdbId = vi.fn(async (id: number) => (id === 5 ? 10 : undefined));
   const search = vi.fn();
   const getMediaDetail = vi.fn();
   const refresh = vi.fn(async () => {});
   const factsStore = { get: (id: number) => known.get(id), refresh };
   const create = () =>
     new AnimeLinks(dir, {
-      ids: { load: async () => {}, findTitle: (id) => listed[id] },
+      ids: { load: async () => {}, findTitle: (id) => listed[id], findShow: (id) => shows[id] },
       facts: factsStore,
       seerr: { isOn: true, search, getMediaDetail } as never,
+      findTmdbId,
     });
 
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'links-'));
     known.clear();
     for (const id of Object.keys(listed)) delete listed[Number(id)];
+    for (const id of Object.keys(shows)) delete shows[Number(id)];
     search.mockReset().mockResolvedValue({ items: [] });
     getMediaDetail.mockReset().mockResolvedValue({ episodes: [] });
   });
@@ -97,6 +139,26 @@ describe('AnimeLinks', () => {
     getMediaDetail.mockResolvedValue({ episodes: weekly(1, 2, '2026-04-05') });
     expect(await create().find(2)).toBeNull();
     expect(getMediaDetail).not.toHaveBeenCalled();
+  });
+
+  it('takes an announced season to the series before it, until its episodes are listed', async () => {
+    listed[1] = 'tv:10';
+    listed[2] = 'movie:20';
+    known.set(2, facts(2, { format: 'MOVIE', relations: [{ id: 1, type: 'PREQUEL' }] }));
+    const next = { status: 'NOT_YET_RELEASED', startDate: '2027', relations: [{ id: 2, type: 'PREQUEL' }] };
+    known.set(3, facts(3, next));
+    known.set(4, facts(4, { ...next, status: 'RELEASING' }));
+    search.mockResolvedValue({ items: [] });
+    getMediaDetail.mockResolvedValue({ episodes: weekly(1, 12, '2025-01-05') });
+    const links = create();
+    expect(await links.find(3)).toEqual({ key: 'tv:10', source: 'prequel' });
+    expect(await links.find(4)).toBeNull();
+
+    vi.useFakeTimers({ now: Date.now() + 25 * 60 * 60_000, toFake: ['Date'] });
+    known.set(3, facts(3, { ...next, startDate: '2027-01-03' }));
+    getMediaDetail.mockResolvedValue({ episodes: [...weekly(1, 12, '2025-01-05'), ...weekly(2, 12, '2027-01-03')] });
+    expect(await links.find(3)).toEqual({ key: 'tv:10', source: 'sequel' });
+    vi.useRealTimers();
   });
 
   it('takes the same name and year only when there is one', async () => {
@@ -126,6 +188,27 @@ describe('AnimeLinks', () => {
     expect(search).toHaveBeenCalledTimes(2);
   });
 
+  it('takes the series that the list only has on TheTVDB, with the episodes it has there', async () => {
+    shows[8] = 5;
+    known.set(8, facts(8, { startDate: '2020-01-01' }));
+    const links = create();
+    expect(await links.find(8)).toEqual({ key: 'tv:10', source: 'show' });
+    const place = { site: 'tvdb', show: 5, season: 1, spans: [{ entry: [1, 2], season: [[1, 2]] }] };
+    const ids = { listByShow: (site: string) => (site === 'tvdb' ? [{ id: 8, places: [place as never] }] : []) };
+    const { owners } = new AnimeSeries(ids, links, factsStore).place('tvdb', { tvdb: 5, tmdb: 10 }, weekly(1, 2, '2026-01-04'));
+    expect([...owners.values()].map(({ id, first }) => `${id}:${first}`)).toEqual(['8:1', '8:2']);
+  });
+
+  it('finds an entry by its day when the list only has it on TMDB', () => {
+    listed[2] = 'tv:10';
+    known.set(2, facts(2, { episodes: 3 }));
+    const onTmdb = { id: 2, places: [{ site: 'tmdb', show: 10, season: 2, spans: [{ entry: [1, 3], season: [[1, 3]] }] }] as never };
+    const ids = { listByShow: (site: string) => (site === 'tmdb' ? [onTmdb] : []) };
+    const series = new AnimeSeries(ids, create(), factsStore);
+    const { owners } = series.place('tvdb', { tvdb: 5, tmdb: 10 }, weekly(4, 3, '2026-04-05'), true);
+    expect([...owners.values()].map(({ id, first }) => `${id}:${first}`)).toEqual(['2:1', '2:2', '2:3']);
+  });
+
   it('puts what an admin picked before the list, until it is taken back', () => {
     listed[1] = 'tv:10';
     const links = create();
@@ -134,6 +217,25 @@ describe('AnimeLinks', () => {
     expect(links.listOwn('tv:99')).toEqual([1]);
     links.pick(1, null);
     expect(links.get(1)).toEqual({ key: 'tv:10', source: 'list' });
+  });
+
+  it('finds a season by its day when the list has a number that the site does not', () => {
+    known.set(2, facts(2, { startDate: '2026-04-05', episodes: 3 }));
+    const place = (id: number, season: number) => ({
+      id, places: [{ site: 'tvdb', show: 5, season, spans: [{ entry: [1, 3], season: [[1, 3]] }] }] as never,
+    });
+    const ids = { listByShow: () => [place(1, 1), place(2, 4)] };
+    const series = new AnimeSeries(ids, create(), factsStore);
+    const divide = (episodes: ReturnType<typeof weekly>, isFull = true) =>
+      [...series.place('tvdb', { tvdb: 5 }, episodes, isFull).owners]
+        .map(([ep, { id, first }]) => `S${ep.season}E${ep.number} ${id}:${first}`);
+    const first = weekly(1, 3, '2026-01-04');
+    // Installed files alone say nothing, until the full list did
+    expect(divide(weekly(1, 1, '2026-04-05', 4), false)).toEqual([]);
+    expect(divide([...first, ...weekly(1, 3, '2026-04-05', 4)]).slice(3)).toEqual(['S1E4 2:1', 'S1E5 2:2', 'S1E6 2:3']);
+    expect(divide([...first, ...weekly(4, 3, '2026-05-05')]).slice(3)).toEqual(['S4E1 2:1', 'S4E2 2:2', 'S4E3 2:3']);
+    expect(divide(first)).toHaveLength(3);
+    expect(divide(weekly(1, 1, '2026-04-05', 4), false)).toEqual(['S1E4 2:1']);
   });
 
   it('places entries that no list has beside the listed ones, and keeps their start', () => {

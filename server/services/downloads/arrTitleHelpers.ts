@@ -1,5 +1,5 @@
 import type { ArrSource } from '../arrRequest.js';
-import type { SeerrClient } from '../seerrClient.js';
+import type { SeriesNumbers } from '../seriesNumbers.js';
 import type { ArrEpisode, DownloadTarget, TitleInfo } from './arrTitles.js';
 import { normalizeTitle } from './releaseName.js';
 import type { KnownTitle } from './releaseName.js';
@@ -231,10 +231,10 @@ export function selectSeriesSpecials(
 
 export async function lookupSeriesToAdd(
   request: ArrRequester,
-  seerr: SeerrClient,
+  numbers: SeriesNumbers,
   target: DownloadTarget
 ): Promise<{ existingId: number } | { lookup: ArrRecord }> {
-  const tvdbId = await seerr.getTvdbId(target.tmdbId).catch(() => null);
+  const tvdbId = await numbers.findTvdb(target.tmdbId);
   if (tvdbId) {
     const known = (await request<ArrRecord[]>('sonarr', 'series')).find((s) => s.tvdbId === tvdbId);
     if (known) return { existingId: known.id };

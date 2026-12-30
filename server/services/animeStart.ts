@@ -1,4 +1,5 @@
-import type { ListedPlace, ListSite } from './animeList.js';
+import type { ShowEntry } from './animeIds.js';
+import type { ListedPlace, ListedSpan, ListSite } from './animeList.js';
 import type { SeriesEpisode } from './animePlaces.js';
 
 /** Finds where an entry begins in a series that no list has, by the day it started. */
@@ -62,4 +63,64 @@ export function countOn(
     next += count;
   }
   return places;
+}
+
+/** After a longer break, a season can be another entry that nobody has linked yet. */
+const BREAK_DAYS = 35;
+
+/**
+ * The list only knows the episodes there were when somebody last looked. The last entry of a
+ * series goes on for as long as it airs, also into a season that begins right after.
+ */
+export function goOn(
+  show: { site: ListSite; id: number },
+  entries: ShowEntry[],
+  episodes: DatedEpisode[],
+  getFacts: (id: number) => { status: string; episodes?: number } | undefined,
+  isFull: boolean
+): ShowEntry[] {
+  const ends = entries.flatMap(({ id, places }) =>
+    places
+      .filter((place) => place.site === show.site && place.show === show.id && place.season > 0)
+      .flatMap((place) => place.spans.map((span) => ({ id, place, span, from: span.season.at(-1)![0] })))
+  );
+  const [last] = ends.sort((a, b) => b.place.season - a.place.season || b.from - a.from);
+  const facts = last && getFacts(last.id);
+  if (facts?.status !== 'RELEASING') return entries;
+  const { place, span } = last;
+  const [first, to] = span.entry;
+  // Two that are cut differently cannot be counted on
+  const [[from, end]] = span.season;
+  const isEven = to === null || end === null ? to === end : to - first === end - from;
+  if (span.season.length > 1 || !isEven) return entries;
+  const seasons = isFull ? listNext(episodes, place.season) : [place.season];
+  const total = (facts.episodes ?? Infinity) - first + 1;
+  if (total < 1) return entries;
+  const next = countOn(show, { season: place.season, number: from }, episodes.filter((ep) => seasons.includes(ep.season)), total);
+  if (next.length === 0) return entries;
+  const moved = next.map((own) => ({
+    ...own,
+    spans: own.spans.map(({ entry: [a, b], season }): ListedSpan => ({
+      entry: [a + first - 1, b === null ? null : b + first - 1], season,
+    })),
+  }));
+  const rest = { ...place, spans: place.spans.filter((own) => own !== span) };
+  return entries.map((entry) =>
+    entry.id === last.id
+      ? { ...entry, places: [...entry.places.filter((own) => own !== place), ...(rest.spans.length > 0 ? [rest] : []), ...moved] }
+      : entry
+  );
+}
+
+/** A season and those that begin right after the one before. */
+function listNext(episodes: DatedEpisode[], season: number): number[] {
+  const daysOf = (number: number) =>
+    episodes.flatMap((ep) => (ep.season === number && ep.airDate ? [Date.parse(ep.airDate)] : []));
+  const seasons = [season];
+  for (;;) {
+    const now = seasons.at(-1)!;
+    const gap = Math.min(...daysOf(now + 1)) - Math.max(...daysOf(now));
+    if (!Number.isFinite(gap) || gap > BREAK_DAYS * DAY_MS) return seasons;
+    seasons.push(now + 1);
+  }
 }
