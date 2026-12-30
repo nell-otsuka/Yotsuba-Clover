@@ -19,7 +19,7 @@ export function SettingRow({ title, help, isMenu = false, children }: SettingRow
         <p className="truncate text-xs text-zinc-200">{title}</p>
         {help && <p className="mt-0.5 text-[11px] leading-snug text-zinc-500">{help}</p>}
       </div>
-      <div className={isMenu ? `${MENU} w-32 sm:w-36` : 'flex shrink-0'}>{children}</div>
+      <div className={isMenu ? `${MENU} w-36 sm:w-40` : 'flex shrink-0'}>{children}</div>
     </div>
   );
 }

@@ -12,10 +12,21 @@ interface AnimeSettingsProps {
   onUpdate: (patch: Partial<GeneralSettings>) => Promise<boolean>;
 }
 
-const SOURCES: { value: AnimeSource; label: string }[] = [
-  { value: 'anilist', label: 'AniList' },
-  { value: 'tmdb', label: 'TMDB' },
-];
+/** Installed series have the seasons of their files, which Sonarr names like TheTVDB. */
+const SOURCES: Record<AnimeSetting, { value: AnimeSource; label: string; help: string }[]> = {
+  animeSeries: [
+    { value: 'anilist', label: 'AniList', help: 'One card per AniList season' },
+    {
+      value: 'tmdb',
+      label: 'TMDB + TVDB',
+      help: 'One card per series, TVDB seasons',
+    },
+  ],
+  animeMovies: [
+    { value: 'anilist', label: 'AniList', help: 'All details from AniList' },
+    { value: 'tmdb', label: 'TMDB', help: 'All details from TMDB' },
+  ],
+};
 
 /** Whose titles anime has. AniList needs a look at what will change first. */
 export function AnimeSettings({ settings, saving, onUpdate }: AnimeSettingsProps) {
@@ -26,12 +37,16 @@ export function AnimeSettings({ settings, saving, onUpdate }: AnimeSettingsProps
     if (source === 'anilist') setAsked(setting);
     else void onUpdate({ [setting]: source });
   };
-  const row = (setting: AnimeSetting, title: string, help: string) => (
-    <SettingRow title={title} help={help} isMenu>
+  const row = (setting: AnimeSetting, title: string) => (
+    <SettingRow
+      title={title}
+      help={SOURCES[setting].find(({ value }) => value === settings[setting])?.help}
+      isMenu
+    >
       <SelectMenu
         ariaLabel={title}
         value={settings[setting]}
-        options={SOURCES}
+        options={SOURCES[setting]}
         onChange={(source) => choose(setting, source)}
       />
     </SettingRow>
@@ -41,12 +56,8 @@ export function AnimeSettings({ settings, saving, onUpdate }: AnimeSettingsProps
     <div className="flex flex-col gap-2.5">
       <h2 className="font-display text-base font-bold text-white">Anime</h2>
       <div className="flex flex-col divide-y divide-white/[0.06] rounded-xl border border-white/[0.07] bg-white/[0.02]">
-        {row(
-          'animeSeries',
-          'Anime Series',
-          settings.animeSeries === 'anilist' ? 'A card for each AniList entry' : 'A card for each series'
-        )}
-        {row('animeMovies', 'Anime Movies', 'Names, pictures and details')}
+        {row('animeSeries', 'Anime Series')}
+        {row('animeMovies', 'Anime Movies')}
       </div>
       <AnimeMoveDialog
         setting={asked}
