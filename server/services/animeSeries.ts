@@ -26,6 +26,12 @@ export class AnimeSeries {
     return own.length > 0 || this.listEntries(site, series, []).length > 0;
   }
 
+  /** Every entry of a series in Sonarr, also announced ones without any episode. */
+  listIds(series: SeriesIds): number[] {
+    const listed = this.listEntries('tvdb', series, []).map((entry) => entry.id);
+    return [...new Set([...listed, ...this.links.listOwn(`tv:${series.tmdb ?? 0}`)])];
+  }
+
   /** `site` is whose numbers the episodes have. `isFull`: these are all that it knows. */
   place<Episode extends DatedEpisode>(
     site: ListSite,

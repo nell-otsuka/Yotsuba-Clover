@@ -57,8 +57,9 @@ describe('AnimeFollower', () => {
     new AnimeFollower(dir, {
       titles: sonarr.titles as never,
       ids: { load: async () => {} },
-      facts: { refresh: async () => {}, get: (id) => ({ status: status[id] }) as never },
+      facts: { refresh: async () => {}, get: (id) => ({ status: status[id], format: 'TV' }) as never },
       series: {
+        listIds: () => [1, 2, 3],
         place: (site, ids, episodes) =>
           placeSeries({ site, id: ids.tvdb! }, episodes, [
             { id: 1, places: [{ site, show: 5, season: 1, spans: [{ entry: [1, 2], season: [[1, 2]] }] }] },
@@ -147,6 +148,26 @@ describe('AnimeFollower', () => {
     expect(await create().follow(7, 1, null)).toBeNull();
     sonarr.state.series[0] = { id: 7, tvdbId: 5, monitored: true, seasons: [{ seasonNumber: 1, monitored: true }] };
     expect(await create().follow(7, 1, null)).toBeNull();
+  });
+
+  it('has announced seasons on where Sonarr takes them, until they are turned off', async () => {
+    status = { 1: 'FINISHED', 2: 'NOT_YET_RELEASED', 3: 'NOT_YET_RELEASED' };
+    sonarr.add(3);
+    const [series] = sonarr.state.series as ((typeof sonarr.state.series)[0] & { monitorNewItems?: string })[];
+    series.monitored = true;
+    await create().check();
+    expect(create().listFollowed()).toEqual([]);
+
+    series.monitorNewItems = 'all';
+    // Entry 2 has an episode, which is off
+    await create().check();
+    expect([create().listFollowed(), sonarr.watched()]).toEqual([[3], []]);
+
+    sonarr.state.episodes.push({ ...sonarr.state.episodes[0], id: 200, seasonNumber: 2, episodeNumber: 21, airDateUtc: '', monitored: true });
+    const follower = create();
+    await follower.stopWaiting(7, 3);
+    await follower.check();
+    expect([follower.listFollowed(), sonarr.watched(), series.monitorNewItems]).toEqual([[], [], 'none']);
   });
 
   describe('with a season that is followed whole', () => {
