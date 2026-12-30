@@ -56,6 +56,14 @@ describe('AnimeSettings', () => {
     expect(onUpdate).toHaveBeenCalledExactlyOnceWith({ animeMovies: 'tmdb' });
   });
 
+  it('says where the seasons of a series come from', async () => {
+    const { user, onUpdate } = renderSettings('tmdb');
+    expect(screen.getByText('One card per series, TVDB seasons')).toBeVisible();
+    expect(screen.getByText('All details from TMDB')).toBeVisible();
+    await choose(user, 'Anime Series', 'TMDB + TVDB');
+    expect(onUpdate).not.toHaveBeenCalled();
+  });
+
   it('names only what does not fit', () => {
     const { problems } = summarizeMove(report, 'animeSeries');
     expect(problems.map(({ lines }) => lines)).toEqual([
