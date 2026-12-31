@@ -95,6 +95,11 @@ describe('what AniList links to a card', () => {
     ]);
   });
 
+  it('names no link for what is further away in the series', () => {
+    const far = { ...first, related: [link('SAME_SERIES', ova)] };
+    expect(listRelations(far, []).map(({ note }) => note)).toEqual([undefined]);
+  });
+
   it('goes on with the sequel once that is installed', () => {
     expect(findSequel(opened, cards)).toBe(second);
     expect(findSequel(opened, [first, { ...second, libraryStatus: 'saved' }])).toBeUndefined();

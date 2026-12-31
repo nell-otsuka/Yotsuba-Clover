@@ -1,6 +1,8 @@
 import { cardIdOf } from './animeCards.js';
+import type { AnimeFamily } from './animeFamily.js';
 import type { AnimeIds } from './animeIds.js';
 import type { AnimeLinks } from './animeLinks.js';
+import { normalizeTitle } from './anilistMatcher.js';
 import {
   ANILIST_PAGE,
   AnimeNode,
@@ -34,6 +36,7 @@ type Filters = Record<string, string | number | number[] | string[]>;
 interface AnimeCardNode extends AnimeNode {
   status: string | null;
   averageScore: number | null;
+  popularity?: number | null;
   genres: string[] | null;
   coverImage: { extraLarge: string | null } | null;
   bannerImage: string | null;
@@ -118,7 +121,7 @@ function buildQuery(filters: Filters): string {
     Page(page: $page, perPage: ${ANILIST_PAGE}) {
       pageInfo { hasNextPage }
       media(type: ANIME, isAdult: false, format_not: MUSIC, ${values}) {
-        ${NODE_FIELDS} status averageScore genres coverImage { extraLarge } bannerImage
+        ${NODE_FIELDS} status averageScore popularity genres coverImage { extraLarge } bannerImage
       }
     }
   }`;
@@ -126,6 +129,13 @@ function buildQuery(filters: Filters): string {
 
 const nameOf = ({ english, romaji, native }: AnimeNode['title']) =>
   english || romaji || native || 'Untitled';
+
+/** Whether a name has the words in it, also as a part of a longer word. */
+function hasName({ english, romaji, native }: AnimeNode['title'], query: string): boolean {
+  const join = (name: string) => normalizeTitle(name).replaceAll(' ', '');
+  const wanted = join(query);
+  return [english, romaji, native].some((name) => name && join(name).includes(wanted));
+}
 
 /** Discover for anime. Every entry of AniList is a title of its own. */
 export class AnimeDiscover {
@@ -135,27 +145,70 @@ export class AnimeDiscover {
     private readonly animeIds: Pick<AnimeIds, 'load' | 'listEntries'>,
     private readonly links: Pick<AnimeLinks, 'get' | 'find'>,
     /** Whether an entry is a card of its own in the library too. */
-    private readonly usesCards: (format: 'anime-series' | 'anime-movie') => boolean = () => false
+    private readonly usesCards: (format: 'anime-series' | 'anime-movie') => boolean = () => false,
+    private readonly family?: Pick<AnimeFamily, 'find'>
   ) {}
 
   async list(page: number, options: AnimeDiscoverOptions): Promise<DiscoverPageDto> {
     // AniList would answer with everything
     if (options.ids?.length === 0) return { items: [], page: 1, totalPages: 1 };
     const filters = buildAnimeFilters(options);
-    const query = buildQuery(filters);
-    const [{ media, hasMore }] = await Promise.all([
-      this.pages.get(
-        JSON.stringify([page, filters]),
-        options.query ? SEARCH_TTL_MS : LIST_TTL_MS,
-        () => askAniList<AnimeCardNode>(query, { ...filters, page }, true)
-      ),
+    const [{ media: found, hasMore }, series] = await Promise.all([
+      this.ask(page, filters),
+      options.query ? this.findSeries(options.query, options) : [],
       this.animeIds.load(),
     ]);
+    const media = options.query ? this.addSeries(found, series, page, options.query) : found;
     return {
       items: media.map((entry) => this.toCard(entry)),
       page,
       totalPages: hasMore ? page + 1 : page,
     };
+  }
+
+  private ask(page: number, filters: Filters) {
+    return this.pages.get(
+      JSON.stringify([page, filters]),
+      filters.search ? SEARCH_TTL_MS : LIST_TTL_MS,
+      () => askAniList<AnimeCardNode>(buildQuery(filters), { ...filters, page }, true)
+    );
+  }
+
+  /**
+   * AniList only finds whole words, so "monogatari" does not find Nisemonogatari. The rest of the
+   * series comes with the best match and the one most people know, whatever the filters hide.
+   */
+  private async findSeries(query: string, options: AnimeDiscoverOptions): Promise<AnimeCardNode[]> {
+    if (!this.family) return [];
+    try {
+      const { media } = await this.ask(1, buildAnimeFilters({ query }));
+      const [known] = [...media].sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0));
+      const ids = new Set<number>();
+      for (const id of new Set([...media.slice(0, 1), ...(known ? [known] : [])].map((entry) => entry.id))) {
+        if (!ids.has(id)) for (const other of await this.family.find(id)) ids.add(other);
+      }
+      const { ids: only, withoutIds = [], status, season } = options;
+      const wanted = [...ids].filter((id) => (!only || only.includes(id)) && !withoutIds.includes(id));
+      const parts = Array.from({ length: Math.ceil(wanted.length / ANILIST_PAGE) }, (_, i) =>
+        wanted.slice(i * ANILIST_PAGE, (i + 1) * ANILIST_PAGE).sort((a, b) => a - b)
+      );
+      const pages = await Promise.all(parts.map((part) => this.ask(1, buildAnimeFilters({ ids: part, status, season }))));
+      const dayOf = (entry: AnimeCardNode) => startOf(entry) || String(entry.startDate.year ?? '9999');
+      return pages.flatMap((page) => page.media).sort((a, b) => dayOf(a).localeCompare(dayOf(b)));
+    } catch (err) {
+      console.warn('[discover] could not find the whole series:', err instanceof Error ? err.message : err);
+      return [];
+    }
+  }
+
+  /** Behind the best match when the name fits, otherwise after everything that was found. */
+  private addSeries(found: AnimeCardNode[], series: AnimeCardNode[], page: number, query: string): AnimeCardNode[] {
+    const own = new Set(series.map(({ id }) => id));
+    if (page > 1) return found.filter(({ id }) => !own.has(id));
+    const [first, ...others] = found;
+    const named = series.filter(({ title }) => hasName(title, query));
+    const all = [...(first ? [first] : []), ...named, ...others, ...series];
+    return [...new Map(all.map((entry) => [entry.id, entry])).values()];
   }
 
   /** The entries of titles, by `tv:<TMDB id>` or `movie:<TMDB id>`. */

@@ -176,12 +176,12 @@ export interface MediaItem {
   /** Known once the title was opened. */
   seasons?: SeasonInfo[];
   episodes?: EpisodeItem[];
-  /** What AniList links directly, in the order it came out. */
+  /** The whole series and what else AniList links, in the order it came out. */
   related?: RelatedEntry[];
 }
 
 export interface RelatedEntry {
-  /** How AniList calls it, like `SIDE_STORY`. */
+  /** How AniList calls it, like `SIDE_STORY`, or `SAME_SERIES` for what is further away. */
   relation: string;
   item: MediaItem;
 }

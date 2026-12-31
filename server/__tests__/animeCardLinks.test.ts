@@ -22,6 +22,19 @@ describe('the links of a card', () => {
     ]);
   });
 
+  it('lead to the whole series, but not on through shared characters', async () => {
+    const link = (id: number, type: string) => ({ relations: [{ id, type }] });
+    const far = [
+      facts(1, { ...link(9, 'PREQUEL'), startDate: '2024-01-01' }), facts(2, { startDate: '2025-01-01' }),
+      facts(9, { ...link(8, 'SIDE_STORY'), startDate: '2023-01-01' }), facts(8, { ...link(7, 'OTHER'), startDate: '2022-01-01' }), facts(7),
+    ];
+    const library = create(HALVES, far, [], 'anilist', { recommendations: { list: async () => [8, 7] } });
+    expect((await library.listRelated(1)).map(({ relation, item }) => [relation, item.id])).toEqual([
+      ['SAME_SERIES', 'al-8'], ['PREQUEL', 'al-9'], ['SAME_SERIES', 'al-2'],
+    ]);
+    expect((await library.listRecommended(1)).map(({ key }) => key)).toEqual(['al:7']);
+  });
+
   it('are not recommended again, and neither is what nobody knows', async () => {
     const recommendations = { list: async () => [2, 4, 404] };
     const found = await create(HALVES, known, [], 'anilist', { recommendations }).listRecommended(1);

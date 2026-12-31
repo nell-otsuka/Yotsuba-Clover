@@ -92,6 +92,52 @@ describe('Discover for anime', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  describe('a search', () => {
+    const named = (id: number, romaji: string, more = {}) =>
+      entry(id, { title: { romaji, english: null, native: null }, popularity: 1, ...more });
+    const day = (year: number) => ({ startDate: { year, month: 1, day: 1 } });
+    const best = named(1, 'Paperfox Story', { popularity: 90, ...day(2010) });
+    const rest = [named(5, 'Stories Off', day(2013)), named(2, 'Nightstory', day(2012)), named(1, 'Paperfox Story', day(2010))];
+    const other = named(40, 'Owl Story');
+    const find = vi.fn(async () => [1, 2, 5]);
+    const search = (page: number, options: object = {}) =>
+      new AnimeDiscover(animeIds, { get, find: async (id) => get(id) }, undefined, { find })
+        .list(page, { query: 'story', ...options })
+        .then(({ items }) => items.map(({ title }) => title));
+    const askedIds = () => fetchMock.mock.calls.flatMap(([, init]) => {
+      const { variables } = JSON.parse(init!.body!);
+      return variables.search ? [] : [variables.id_in];
+    });
+
+    beforeEach(() => {
+      find.mockClear();
+      fetchMock.mockImplementation(async (_url, init) => {
+        const { variables } = JSON.parse(init!.body!);
+        if (!variables.search) return answer(rest.filter(({ id }) => variables.id_in.includes(id)));
+        if (variables.page > 1) return answer([rest[1], named(41, 'Fox Story')]);
+        return answer((variables.id_not_in ?? []).includes(1) ? [other] : [best, other], true);
+      });
+    });
+
+    it('brings the whole series, those with the name right behind the best match', async () => {
+      expect(await search(1)).toEqual(['Paperfox Story', 'Nightstory', 'Owl Story', 'Stories Off']);
+      // Not a second time on the next page
+      expect(await search(2)).toEqual(['Fox Story']);
+      expect(find.mock.calls).toEqual([[1], [1]]);
+    });
+
+    it('finds the series through a match that is left out, and leaves it out itself', async () => {
+      expect(await search(1, { withoutIds: [1] })).toEqual(['Owl Story', 'Nightstory', 'Stories Off']);
+      expect(askedIds()).toEqual([[2, 5]]);
+    });
+
+    it('still shows what was found when the series cannot be loaded', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      find.mockRejectedValueOnce(new Error('AniList does not answer'));
+      expect(await search(1)).toEqual(['Paperfox Story', 'Owl Story']);
+    });
+  });
+
   it('does not ask for an empty list', async () => {
     expect(await discover.list(1, { ids: [] })).toEqual({ items: [], page: 1, totalPages: 1 });
     expect(fetchMock).not.toHaveBeenCalled();

@@ -8,6 +8,7 @@ import { AniListSignIn } from './services/anilistSignIn.js';
 import { AnimeDiscover } from './services/animeDiscover.js';
 import { AnimeCards } from './services/animeCards.js';
 import { AnimeLibrary } from './services/animeLibrary.js';
+import { AnimeFamily } from './services/animeFamily.js';
 import { AnimeFollower } from './services/animeFollower.js';
 import { AnimeIds } from './services/animeIds.js';
 import { AnimeLinks } from './services/animeLinks.js';
@@ -169,7 +170,8 @@ function createAnimeStores({ dataDir }: ServerConfig, { seerr, titles, animeIds,
     titles, ids: animeIds, series: animeSeries, facts: animeFacts,
   });
   const animeCards = new AnimeCards({ series: animeSeries, facts: animeFacts });
-  return { animeCards, animeIds, animeFacts, animeLinks, animeSeries, animeFollower };
+  const animeFamily = new AnimeFamily({ ids: animeIds, links: animeLinks, facts: animeFacts });
+  return { animeCards, animeIds, animeFacts, animeFamily, animeLinks, animeSeries, animeFollower };
 }
 
 /** Which subtitles are hidden, and which of them fit the sound. */
@@ -219,7 +221,7 @@ function createStoresAndTracking(config: ServerConfig, clients: CoreClients) {
   });
   const missing = new MissingEpisodes(titleFacts, anilistHistory);
   const animeLibrary: AnimeLibrary = new AnimeLibrary({
-    ids: animeIds, links: anime.animeLinks, facts: anime.animeFacts, cards: anime.animeCards,
+    ids: animeIds, links: anime.animeLinks, family: anime.animeFamily, facts: anime.animeFacts, cards: anime.animeCards,
     history: anilistHistory, recommendations: new AnimeRecommendations(), getSources: () => clients.serverSettings.get(),
     getLeftTitles: (userId) => profiles.getLeftTitles(userId),
     getArtwork: (entryId) => artwork.getUrls('anime', entryId),
@@ -317,8 +319,11 @@ export function createAppServices(config: ServerConfig) {
   );
   const overview = new DownloadOverviewReader(downloads, clients.titles);
   const libraries = new LibraryManager(clients.jellyfin, clients.serverSettings);
-  const animeDiscover = new AnimeDiscover(stores.animeIds, stores.animeLinks, (format) =>
-    stores.animeLibrary.usesAniList(format)
+  const animeDiscover = new AnimeDiscover(
+    stores.animeIds,
+    stores.animeLinks,
+    (format) => stores.animeLibrary.usesAniList(format),
+    stores.animeFamily
   );
   const anilistSignIn = new AniListSignIn({
     getClient: () => config,
