@@ -110,6 +110,26 @@ describe('AnimeFollower', () => {
     expect(sonarr.watched()).toEqual([4]);
   });
 
+  it('takes what is out today at once, and what is listed only after it came out', async () => {
+    const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60_000).toISOString();
+    const searched = () => sonarr.titles.request.mock.calls.flatMap(([, url, opts]) =>
+      url === 'command' ? [opts!.body] : []);
+    sonarr.add(3, hoursAgo(24 * 30));
+    sonarr.add(4, hoursAgo(3));
+    await create().want(7, 2);
+    expect(sonarr.watched()).toEqual([4]);
+    expect(searched()).toEqual([{ name: 'EpisodeSearch', episodeIds: [104] }]);
+    sonarr.add(5, hoursAgo(2));
+    await create().check();
+    expect(sonarr.watched()).toEqual([4, 5]);
+    expect(searched()).toHaveLength(2);
+    // Only once
+    await create().check();
+    expect(searched()).toHaveLength(2);
+    await create().stopWaiting(7, 2);
+    expect(sonarr.watched()).toEqual([]);
+  });
+
   it('leaves an episode off that somebody turned off, and tries again what failed', async () => {
     sonarr.add(3);
     const follower = create();

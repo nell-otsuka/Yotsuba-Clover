@@ -3,7 +3,7 @@ import type { AnimeIds, ShowEntry } from './animeIds.js';
 import type { AnimeLinks } from './animeLinks.js';
 import type { ListSite } from './animeList.js';
 import { type PlacedSeries, placeSeries } from './animePlaces.js';
-import { countOn, type DatedEpisode, findStartByDay, goOn } from './animeStart.js';
+import { countOn, type DatedEpisode, findStart, goOn } from './animeStart.js';
 
 const OTHER_SITE = { tvdb: 'tmdb', tmdb: 'tvdb' } as const;
 
@@ -59,7 +59,7 @@ export class AnimeSeries {
     const elsewhere = this.listElsewhere(site, series).filter((entry) => !known.has(entry.id));
     const found = own.filter((entryId) => !listed.some((entry) => entry.id === entryId)).flatMap((entryId) => {
       const facts = this.facts.get(entryId);
-      const start = facts && this.links.findStart(entryId, site, episodes, facts.startDate);
+      const start = facts && this.links.findStart(entryId, site, episodes, facts);
       return start ? [{ id: entryId, places: countOn({ site, id }, start, episodes, facts.episodes) }] : [];
     });
     const all = [...listed, ...elsewhere].map((entry) => this.correct(entry, { site, id }, episodes, isFull));
@@ -92,7 +92,7 @@ export class AnimeSeries {
     const own = entry.places.filter((place) => place.site === show.site && place.show === show.id);
     if (own.some(({ season }) => known.has(season))) return entry;
     const facts = this.facts.get(entry.id);
-    const found = isFull && facts ? findStartByDay(episodes, facts.startDate) : undefined;
+    const found = isFull && facts ? findStart(episodes, facts) : undefined;
     if (found) this.links.setStart(entry.id, show.site, found);
     const start = found ?? this.links.getStart(entry.id, show.site);
     return start && facts ? { id: entry.id, places: countOn(show, start, episodes, facts.episodes) } : entry;

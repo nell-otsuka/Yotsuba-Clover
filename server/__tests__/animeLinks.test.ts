@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AnimeLinks } from '../services/animeLinks.js';
 import { AnimeSeries } from '../services/animeSeries.js';
-import { countOn, findStartByDay, goOn } from '../services/animeStart.js';
+import { countOn, findStart, findStartByDay, goOn } from '../services/animeStart.js';
 import type { AnimeFacts } from '../store/animeFactsStore.js';
 
 const facts = (id: number, change: Partial<AnimeFacts> = {}): AnimeFacts => ({
@@ -37,6 +37,24 @@ describe('findStartByDay', () => {
   });
 });
 
+describe('findStart', () => {
+  const day = '2026-12-31';
+  const special = (number: number, airDate = day) => ({ season: 0, number, airDate });
+  const entry = (format: string, episodes?: number) => ({ startDate: day, format, episodes });
+
+  it('takes the special of that day, for a special before a season that begins around it', () => {
+    const all = [...weekly(1, 3, '2027-01-03'), special(41, '2024-08-17'), special(43), special(42)];
+    expect(findStart(all, entry('SPECIAL', 2))).toMatchObject({ season: 0, number: 42 });
+    expect(findStart(all, entry('ONA', 2))).toMatchObject({ season: 1, number: 1 });
+    expect(findStart(all.slice(3), entry('ONA', 2))).toMatchObject({ season: 0, number: 42 });
+  });
+
+  it('does not guess between more specials than it has, and a season is no special', () => {
+    expect(findStart([special(42), special(43)], entry('SPECIAL', 1))).toBeUndefined();
+    expect(findStart([special(42)], entry('TV', 12))).toBeUndefined();
+  });
+});
+
 describe('countOn', () => {
   const show = { site: 'tvdb', id: 5 } as const;
   const episodes = [...weekly(1, 4, '2026-01-04'), ...weekly(2, 4, '2026-04-05')];
@@ -46,6 +64,13 @@ describe('countOn', () => {
       [1, [{ entry: [1, 2], season: [[3, 4]] }]],
       [2, [{ entry: [3, 5], season: [[1, 3]] }]],
     ]);
+  });
+
+  it('never goes on from the specials into a season', () => {
+    const all = [{ season: 0, number: 42 }, ...episodes];
+    const read = (total?: number) => countOn(show, { season: 0, number: 42 }, all, total).map((p) => [p.season, p.spans]);
+    expect(read(2)).toEqual([[0, [{ entry: [1, 2], season: [[42, 43]] }]]]);
+    expect(read()).toEqual([[0, [{ entry: [1, 1], season: [[42, 42]] }]]]);
   });
 
   it('stays open while nobody knows how many there will be', () => {
@@ -147,7 +172,7 @@ describe('AnimeLinks', () => {
     known.set(2, facts(2, { format: 'MOVIE', relations: [{ id: 1, type: 'PREQUEL' }] }));
     const next = { status: 'NOT_YET_RELEASED', startDate: '2027', relations: [{ id: 2, type: 'PREQUEL' }] };
     known.set(3, facts(3, next));
-    known.set(4, facts(4, { ...next, status: 'RELEASING' }));
+    known.set(4, facts(4, { ...next, status: 'RELEASING', startDate: '2020' }));
     search.mockResolvedValue({ items: [] });
     getMediaDetail.mockResolvedValue({ episodes: weekly(1, 12, '2025-01-05') });
     const links = create();
@@ -159,6 +184,31 @@ describe('AnimeLinks', () => {
     getMediaDetail.mockResolvedValue({ episodes: [...weekly(1, 12, '2025-01-05'), ...weekly(2, 12, '2027-01-03')] });
     expect(await links.find(3)).toEqual({ key: 'tv:10', source: 'sequel' });
     vi.useRealTimers();
+  });
+
+  it('keeps the series of a special on the day it comes out, also when it is first seen then', async () => {
+    listed[1] = 'tv:10';
+    const today = new Date().toISOString().slice(0, 10);
+    const special = { format: 'SPECIAL', startDate: today, relations: [{ id: 1, type: 'PARENT' }] };
+    known.set(2, facts(2, { ...special, status: 'NOT_YET_RELEASED' }));
+    known.set(3, facts(3, { ...special, status: 'FINISHED' }));
+    const links = create();
+    expect(await links.find(2)).toEqual({ key: 'tv:10', source: 'prequel' });
+    expect(await links.find(3)).toEqual({ key: 'tv:10', source: 'prequel' });
+    // Nobody listed it for months
+    vi.useFakeTimers({ now: Date.now() + 90 * 24 * 60 * 60_000, toFake: ['Date'] });
+    expect(await links.find(3)).toEqual({ key: 'tv:10', source: 'prequel' });
+    vi.useRealTimers();
+  });
+
+  it('looks for a new one again after an hour', async () => {
+    known.set(7, facts(7, { startDate: new Date().toISOString().slice(0, 10) }));
+    const links = create();
+    expect(await links.find(7)).toBeNull();
+    vi.useFakeTimers({ now: Date.now() + 61 * 60_000, toFake: ['Date'] });
+    await links.find(7);
+    vi.useRealTimers();
+    expect(search).toHaveBeenCalledTimes(2);
   });
 
   it('takes the same name and year only when there is one', async () => {
