@@ -31,7 +31,8 @@ const nameRelation = (relation: string) =>
 export function listRelations({ related = [] }: MediaItem, library: MediaItem[]) {
   return related.map(({ relation, item }) => ({
     item: library.find(({ entryId }) => entryId === item.entryId) ?? item,
-    note: nameRelation(relation),
+    // Further away in the series there is no link to name, so the card shows its year
+    note: relation === 'SAME_SERIES' ? undefined : nameRelation(relation),
   }));
 }
 
