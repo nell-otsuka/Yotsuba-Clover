@@ -32,7 +32,7 @@ function RecommendedRow({ item, allItems, ...actions }: MoreLikeThisProps) {
   return <TitleRow heading="More Like This" titles={titles} {...actions} />;
 }
 
-/** What AniList links to an entry: seasons, movies and stories on the side. */
+/** The whole series of an entry: seasons, movies and stories on the side. */
 export function RelatedRow({ item, allItems, ...actions }: MoreLikeThisProps) {
   const titles = useMemo(() => listRelations(item, allItems), [item, allItems]);
   return <TitleRow heading="Related" titles={titles} {...actions} />;

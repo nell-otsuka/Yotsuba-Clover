@@ -10,6 +10,7 @@ import {
   describeEntry,
   type SeriesInput,
 } from './animeCards.js';
+import type { AnimeFamily } from './animeFamily.js';
 import type { AnimeIds } from './animeIds.js';
 import type { AnimeLinks } from './animeLinks.js';
 import type { AnimeRecommendations } from './animeRecommendations.js';
@@ -55,6 +56,7 @@ export interface AnimeLibraryDeps {
   cards: AnimeCards;
   history: Pick<AniListHistory, 'createEntryFinder'>;
   recommendations: Pick<AnimeRecommendations, 'list'>;
+  family: Pick<AnimeFamily, 'find'>;
   getSources: () => AnimeSources;
   /** Pictures that were chosen for a card. */
   getArtwork?: (entryId: number) => OwnArtwork;
@@ -72,7 +74,7 @@ interface OwnArtwork {
 type EntryItem = ReturnType<typeof describeEntry> & { id: string; entryId: number; tmdbId: number; format: string };
 
 export interface RelatedEntry {
-  /** How AniList calls it, like `SIDE_STORY`. */
+  /** How AniList calls it, like `SIDE_STORY`, or `SAME_SERIES` for what is further away. */
   relation: string;
   item: EntryItem;
 }
@@ -273,11 +275,14 @@ export class AnimeLibrary {
     return [own];
   }
 
-  /** What AniList links directly, in the order it came out. */
+  /** The whole series and what else AniList links to an entry, in the order it came out. */
   async listRelated(id: number): Promise<RelatedEntry[]> {
-    const { facts, ids } = this.deps;
-    const relations = facts.get(id)?.relations ?? [];
-    await Promise.all([ids.load(), facts.refresh(relations.map((relation) => relation.id))]);
+    const { facts, family } = this.deps;
+    const all = await family.find(id);
+    const direct = facts.get(id)?.relations ?? [];
+    await facts.refresh(direct.map((relation) => relation.id));
+    const near = new Set([id, ...direct.map((relation) => relation.id)]);
+    const relations = [...direct, ...all.filter((other) => !near.has(other)).map((other) => ({ id: other, type: 'SAME_SERIES' }))];
     const startOf = ({ item }: RelatedEntry) => facts.get(item.entryId)?.startDate || '9999';
     return relations
       .flatMap(({ id: other, type }) => this.toItem(other).map((item) => ({ relation: type, item })))
@@ -286,9 +291,9 @@ export class AnimeLibrary {
 
   /** What people recommend, without what is related already. */
   async listRecommended(id: number): Promise<{ key: string; item: EntryItem }[]> {
-    const { facts, ids, recommendations } = this.deps;
-    const [found] = await Promise.all([recommendations.list(id), ids.load(), facts.refresh([id])]);
-    const related = new Set(facts.get(id)?.relations.map((relation) => relation.id));
+    const { facts, family, recommendations } = this.deps;
+    const [found, all] = await Promise.all([recommendations.list(id), family.find(id)]);
+    const related = new Set([...all, ...(facts.get(id)?.relations ?? []).map((relation) => relation.id)]);
     const wanted = found.filter((other) => !related.has(other));
     await facts.refresh(wanted);
     return wanted.flatMap((other) => this.toItem(other)).map((item) => ({ key: `al:${item.entryId}`, item }));

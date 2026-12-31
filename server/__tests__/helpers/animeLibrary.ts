@@ -1,4 +1,5 @@
 import { AnimeCards } from '../../services/animeCards.js';
+import { AnimeFamily } from '../../services/animeFamily.js';
 import { AnimeLibrary, type AnimeLibraryDeps } from '../../services/animeLibrary.js';
 import { type RawAnimeList, readAnimeList } from '../../services/animeList.js';
 import { AnimeSeries } from '../../services/animeSeries.js';
@@ -36,5 +37,6 @@ export function create(raw: RawAnimeList, known: AnimeFacts[], entries: Partial<
   const history = { createEntryFinder: () => (id: number) => entries.find((e) => e.id === id) as ListEntry | undefined };
   const source = uses as 'anilist' | 'tmdb';
   const getSources = () => ({ animeSeries: source, animeMovies: source });
-  return new AnimeLibrary({ ids, links, facts: factsStore, cards, history, recommendations: { list: async () => [] }, getSources, ...more });
+  const family = new AnimeFamily({ ids, links, facts: factsStore });
+  return new AnimeLibrary({ ids, links, facts: factsStore, family, cards, history, recommendations: { list: async () => [] }, getSources, ...more });
 }
