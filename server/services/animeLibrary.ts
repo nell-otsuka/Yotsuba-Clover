@@ -51,7 +51,7 @@ interface ListItem {
 
 export interface AnimeLibraryDeps {
   ids: Pick<AnimeIds, 'load' | 'listEntries' | 'findTvdb'>;
-  links: Pick<AnimeLinks, 'get' | 'listOwn'>;
+  links: Pick<AnimeLinks, 'get' | 'listOwn' | 'find'>;
   facts: Pick<AnimeFactsStore, 'get' | 'refresh'>;
   cards: AnimeCards;
   history: Pick<AniListHistory, 'createEntryFinder'>;
@@ -130,7 +130,7 @@ export class AnimeLibrary {
       const all = item.tmdbId > 0 ? this.listEntries(this.keyOf(item)) : [];
       return [...(input ? this.deps.cards.listInstalled(input) : []), ...(item.entryId ? [item.entryId] : []), ...all];
     });
-    await Promise.race([this.deps.facts.refresh(wanted), sleep(waitMs)]);
+    await Promise.race([Promise.all([this.deps.facts.refresh(wanted), this.findMissingLinks(anime)]), sleep(waitMs)]);
     const getEntry = this.deps.history.createEntryFinder(userId);
     const cards = items.flatMap((item): Item[] => {
       if (!this.usesAniList(item.format)) return [item];
@@ -152,6 +152,14 @@ export class AnimeLibrary {
       const shelved = isShelved(item, getEntry(item.entryId), left);
       return { ...this.withChosenArtwork(item), shelved, partsUpcoming: partsUpcoming.get(item.id) };
     });
+  }
+
+  /** A new one that was saved before the other sites had it. Nothing of it can be downloaded without. */
+  private async findMissingLinks(items: ListItem[]): Promise<void> {
+    const { links } = this.deps;
+    for (const { entryId, tmdbId } of items) {
+      if (entryId && tmdbId <= 0 && !links.get(entryId)) await links.find(entryId).catch(() => null);
+    }
   }
 
   /** By the first card of each series. A coming season or special would be nowhere otherwise. */

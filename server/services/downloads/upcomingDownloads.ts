@@ -115,6 +115,7 @@ export class UpcomingDownloads {
       }));
       // Sonarr turns every episode on together with its season
       await this.setMonitored(episodes.filter((ep) => isTaken(ep.seasonNumber) && !ep.monitored), false);
+      await this.setMonitored(episodes.filter(isComingSpecial), true);
     });
   }
 
@@ -122,6 +123,7 @@ export class UpcomingDownloads {
     const { titles, follower } = this.deps;
     const episodes = await titles.getEpisodes(seriesId);
     const coming = new Set(listComing(episodes));
+    await this.setMonitored(episodes.filter((ep) => isComingSpecial(ep) && ep.monitored), false);
     const known = new Set(episodes.map(({ seasonNumber }) => seasonNumber));
     const latest = findLatest(episodes);
     const isLeft = (season: number) => coming.has(season) || season === latest || !known.has(season);
@@ -150,7 +152,10 @@ export class UpcomingDownloads {
 
 const findLatest = (episodes: ArrEpisode[]) => Math.max(0, ...episodes.map(({ seasonNumber }) => seasonNumber));
 
-/** The seasons that still get episodes. Nobody waits for the next special, and most without a day are old extras. */
+/** One by one, since most specials without a day are old extras. */
+const isComingSpecial = (ep: ArrEpisode) => ep.seasonNumber === 0 && Boolean(ep.airDateUtc) && !hasAired(ep);
+
+/** The seasons that still get episodes. */
 const listComing = (episodes: ArrEpisode[]) => [
   ...new Set(episodes.filter((ep) => ep.seasonNumber > 0 && !hasAired(ep)).map(({ seasonNumber }) => seasonNumber)),
 ];

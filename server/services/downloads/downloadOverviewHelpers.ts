@@ -277,7 +277,10 @@ function formatOf(source: ArrSource, media: ArrMedia | undefined): MediaFormat {
   return isAnime ? 'anime-series' : 'tv';
 }
 
-/** Speed, time and seeders of everything together. */
+/** Everyone who shares it, the way the sites count. A tracker that does not answer says less than the connections. */
+const countSeeders = ({ num_seeds, num_complete }: QbitTorrentDto) => Math.max(num_seeds, num_complete);
+
+/** Speed and time of everything together, and the seeders of the one with the fewest, like in Pick Release. */
 function measure(parts: Pick<LivePart, 'torrent'>[]) {
   const torrents = parts.map((p) => p.torrent).filter((t) => t.progress < 1);
   if (torrents.length === 0) return {};
@@ -288,7 +291,7 @@ function measure(parts: Pick<LivePart, 'torrent'>[]) {
   return {
     speedMBs: toMB(speed),
     etaSeconds: speed > 0 && eta ? Math.round(eta) : undefined,
-    seeders: torrents.reduce((sum, t) => sum + t.num_seeds, 0),
+    seeders: Math.min(...torrents.map(countSeeders)),
   };
 }
 

@@ -118,6 +118,7 @@ describe('DownloadManager', () => {
             category: 'yotsuba',
             tags: t.tags ?? '',
             num_seeds: 4,
+            num_complete: 90,
             eta: 60,
             size: 900 * MB,
           }));
@@ -1347,7 +1348,8 @@ describe('DownloadManager', () => {
         progressPct: 50,
         speedMBs: 2,
         etaSeconds: 60,
-        seeders: 4,
+        // Everyone who shares it, not only the ones it is connected to
+        seeders: 90,
         episodes: [1, 2, 3].map((number) => ({ number, progressPct: 50 })),
       });
     });

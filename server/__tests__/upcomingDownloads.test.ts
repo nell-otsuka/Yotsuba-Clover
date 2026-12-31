@@ -138,11 +138,16 @@ describe('UpcomingDownloads', () => {
     expect(host.series).toMatchObject({ monitorNewItems: 'all', seasons: [{ monitored: false }] });
   });
 
-  it('does not wait for specials of a show, most without a day are old extras', async () => {
+  it('waits for specials of a show that have a day, the others are old extras', async () => {
     host.series.seasons.unshift({ seasonNumber: 0, monitored: false });
     host.episodes.push({ ...host.episodes[0], id: 1, seasonNumber: 0, airDateUtc: '' });
-    await upcoming.change({ tmdbId: 50, format: 'tv', title: 'Show' }, true);
-    expect(host.waiting()).toEqual([22]);
+    host.episodes.push({ ...host.episodes[0], id: 2, seasonNumber: 0, airDateUtc: '2099-01-01T00:00:00Z' });
+    const show = { tmdbId: 50, format: 'tv', title: 'Show' };
+    await upcoming.change(show, true);
+    expect(host.waiting().sort()).toEqual([2, 22]);
+    expect(host.series.seasons[0].monitored).toBe(false);
+    await upcoming.change(show, false);
+    expect(host.waiting()).toEqual([]);
   });
 
   it('follows one AniList entry only', async () => {

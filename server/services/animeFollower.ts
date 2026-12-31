@@ -11,6 +11,8 @@ const CHECK_MS = 24 * 60 * 60_000;
 const FIRST_CHECK_MS = 2 * 60_000;
 /** For so long, an entry without a file can still be downloading. */
 const GRACE_MS = 7 * CHECK_MS;
+/** What came out just now is still on the schedule, and wanted as well. */
+const JUST_OUT_MS = 2 * CHECK_MS;
 
 interface SavedFollow {
   /** By AniList id, with the time it began. */
@@ -41,6 +43,10 @@ type OwnEpisode = ArrEpisode & { season: number; number: number };
 const SEASON_FORMATS = new Set(['TV', 'ONA', 'TV_SHORT']);
 
 const keyOf = (ep: OwnEpisode) => `${ep.season}:${ep.number}`;
+
+/** Not installed, and still to come or only just out when somebody asked for it. */
+const isWanted = (ep: OwnEpisode, since: string) =>
+  !ep.hasFile && (!hasAired(ep) || Date.parse(ep.airDateUtc!) > Date.parse(since) - JUST_OUT_MS);
 
 /** One that no entry has yet is new once it has one. */
 const listSeen = (episodes: OwnEpisode[], ownerOf: (ep: OwnEpisode) => number | undefined) =>
@@ -231,7 +237,9 @@ export class AnimeFollower {
     await this.deps.facts.refresh(Object.keys(saved.entries).map(Number));
     const { episodes, ownerOf } = await this.read(series);
     const seen = new Set(saved.seen);
-    const isFresh = (ep: OwnEpisode) => !seen.has(keyOf(ep)) && !ep.hasFile && !hasAired(ep);
+    // One can be listed only after it came out
+    const isFresh = (ep: OwnEpisode) =>
+      !seen.has(keyOf(ep)) && isWanted(ep, saved.entries[ownerOf(ep) ?? 0] ?? new Date().toISOString());
     const isGone = ([id, since]: [string, string]) => {
       const own = episodes.filter((ep) => ownerOf(ep) === Number(id));
       if (own.some(isFresh)) return false;
@@ -243,7 +251,7 @@ export class AnimeFollower {
     const follow = this.follows.get(tvdbId);
     if (!follow) return;
     const fresh = episodes.filter((ep) => follow.entries[ownerOf(ep) ?? 0] && isFresh(ep));
-    await this.monitor(series, fresh);
+    await this.monitorAndSearch(series, fresh);
     // Only once Sonarr has taken them, so a failed one is tried again
     this.follows.set(tvdbId, { ...follow, seen: listSeen(episodes, ownerOf) });
   }
@@ -273,12 +281,13 @@ export class AnimeFollower {
     if (!tvdbId) throw new Error('Sonarr does not know this series');
     await this.deps.facts.refresh([entryId]);
     const { episodes, ownerOf } = await this.read(series);
-    const upcoming = episodes.filter((ep) => ownerOf(ep) === entryId && !hasAired(ep));
-    if (upcoming.length > 0) await this.monitor(series, upcoming);
+    const now = new Date().toISOString();
+    const upcoming = episodes.filter((ep) => ownerOf(ep) === entryId && isWanted(ep, now));
+    if (upcoming.length > 0) await this.monitorAndSearch(series, upcoming);
     else await titles.request('sonarr', `series/${seriesId}`, { method: 'PUT', body: { ...series, monitored: true } });
     const saved = this.follows.get(tvdbId)?.entries ?? {};
     this.follows.set(tvdbId, {
-      entries: { ...saved, [entryId]: new Date().toISOString() },
+      entries: { ...saved, [entryId]: now },
       seen: listSeen(episodes, ownerOf),
     });
     this.save();
@@ -292,14 +301,18 @@ export class AnimeFollower {
     // The first episodes of an announced season have no day, so nobody knows yet whose they are
     const isIts = (ep: OwnEpisode) =>
       ownerOf(ep) === entryId || (!isListed && !ownerOf(ep) && ep.season > 0 && !ep.airDateUtc);
-    const waiting = episodes.filter((ep) => ep.monitored && !hasAired(ep) && (!entryId || isIts(ep)));
+    const followed = this.follows.get(series.tvdbId ?? 0)?.entries ?? {};
+    const isOpen = (ep: OwnEpisode) => {
+      const since = followed[ownerOf(ep) ?? 0];
+      return since ? isWanted(ep, since) : !hasAired(ep);
+    };
+    const waiting = episodes.filter((ep) => ep.monitored && isOpen(ep) && (!entryId || isIts(ep)));
     if (entryId && series.monitorNewItems === 'all') {
       const body = { ...series, monitorNewItems: 'none' };
       await this.deps.titles.request('sonarr', `series/${seriesId}`, { method: 'PUT', body });
     }
     if (waiting.length > 0) await this.setMonitored(waiting, false);
-    const entries = this.follows.get(series.tvdbId ?? 0)?.entries ?? {};
-    this.drop(series.tvdbId ?? 0, entryId ? [entryId] : Object.keys(entries).map(Number));
+    this.drop(series.tvdbId ?? 0, entryId ? [entryId] : Object.keys(followed).map(Number));
     this.save();
   }
 
@@ -309,6 +322,15 @@ export class AnimeFollower {
     const episodes = found.map((ep): OwnEpisode => ({ ...ep, season: ep.seasonNumber, number: ep.episodeNumber }));
     const { owners } = this.deps.series.place('tvdb', { tvdb: series.tvdbId, tmdb: series.tmdbId }, episodes, true);
     return { episodes, ownerOf: (ep: OwnEpisode) => owners.get(ep)?.id };
+  }
+
+  /** Sonarr only looks by itself for what the sites add from now on, so it searches for what is out. */
+  private async monitorAndSearch(series: FollowedSeries, episodes: OwnEpisode[]): Promise<void> {
+    await this.monitor(series, episodes);
+    const out = episodes.filter(hasAired);
+    if (out.length === 0) return;
+    const body = { name: 'EpisodeSearch', episodeIds: out.map(({ id }) => id) };
+    await this.deps.titles.request('sonarr', 'command', { method: 'POST', body });
   }
 
   /** The season stays off. Sonarr would take every later episode of it otherwise. */

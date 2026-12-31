@@ -14,6 +14,32 @@ const SEASON_DAYS = 8;
 /** In the middle of a season, the week before and after are other episodes. */
 const EPISODE_DAYS = 1;
 
+/** Formats that stand beside a series, often as its specials. */
+export const isExtra = (format: string) => ['SPECIAL', 'OVA', 'ONA', 'TV_SHORT'].includes(format);
+
+/** A special of that very day. With more of them than the entry has, nobody can tell which is meant. */
+function findSpecialByDay<Episode extends DatedEpisode>(episodes: Episode[], day: string, total = 1) {
+  const found = episodes.filter((ep) => ep.season === 0 && ep.airDate === day);
+  return found.length <= total ? found.sort((a, b) => a.number - b.number)[0] : undefined;
+}
+
+/** What has to be known about an entry to find where it begins. */
+export interface StartingEntry {
+  startDate: string;
+  format: string;
+  episodes?: number;
+}
+
+export function findStart<Episode extends DatedEpisode>(
+  episodes: Episode[],
+  { startDate, format, episodes: total }: StartingEntry
+): Episode | undefined {
+  const special = isExtra(format) ? findSpecialByDay(episodes, startDate, total) : undefined;
+  // The others are often a season of their own
+  if (special && (format === 'SPECIAL' || format === 'OVA')) return special;
+  return findStartByDay(episodes, startDate) ?? special;
+}
+
 /** A season that began with the entry, otherwise the episode of that day for a second half. */
 export function findStartByDay<Episode extends DatedEpisode>(
   episodes: Episode[],
@@ -35,13 +61,18 @@ export function findStartByDay<Episode extends DatedEpisode>(
   return closest([...first.values()], SEASON_DAYS) ?? closest(regular, EPISODE_DAYS);
 }
 
-/** Counts on from the start, also into the seasons after it, for as many episodes as it has. */
+/** Counts on from the start, also into the seasons after it, for as many episodes as it has. Specials stay specials. */
 export function countOn(
   show: { site: ListSite; id: number },
   start: SeriesEpisode,
   episodes: SeriesEpisode[],
   total = Infinity
 ): ListedPlace[] {
+  if (start.season === 0) {
+    const count = Number.isFinite(total) ? total : 1;
+    const spans: ListedSpan[] = [{ entry: [1, count], season: [[start.number, start.number + count - 1]] }];
+    return [{ site: show.site, show: show.id, season: 0, spans }];
+  }
   const seasons = [...new Set(episodes.map((ep) => ep.season))]
     .filter((season) => season >= start.season)
     .sort((a, b) => a - b);
