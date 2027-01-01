@@ -49,4 +49,22 @@ describe('ContinueWatchingCard', () => {
     expect(screen.getByText('38m left')).toBeInTheDocument();
     expect(screen.queryByText('S1 Episode 1')).not.toBeInTheDocument();
   });
+
+  it('calls a counted season-0 episode Episode 1 on an AniList card', () => {
+    renderCard(
+      createItem({
+        id: 'al-3',
+        entryId: 3,
+        title: 'Special Card',
+        seasonsCount: 1,
+        joined: { 0: { from: -40, to: 2, numbers: { 42: 1, 43: 2 } } },
+        resumeMinutes: 10,
+        resumeRuntimeMin: 24,
+        resumeEpisode: 42,
+        resumeSeason: 0,
+      })
+    );
+    expect(screen.getByText('Episode 1')).toBeInTheDocument();
+    expect(screen.queryByText('Special 42')).not.toBeInTheDocument();
+  });
 });

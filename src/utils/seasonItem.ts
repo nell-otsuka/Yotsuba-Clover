@@ -25,7 +25,10 @@ const goOnAt = ({ season = 1, number, durationMin, progressPct }: EpisodeItem) =
 });
 
 function resumeFieldsForSeason(item: MediaItem, season: number): WatchFields | null {
-  if (item.resumeEpisode === undefined || shownSeason(item, item.resumeSeason ?? 1) !== season) {
+  if (
+    item.resumeEpisode === undefined ||
+    shownSeason(item, item.resumeSeason ?? 1, item.resumeEpisode) !== season
+  ) {
     return null;
   }
   const { resumeMinutes, resumeRuntimeMin, resumeSeason = 1, resumeEpisode } = item;
@@ -82,7 +85,7 @@ function releaseStatusOf(
     !e.downloaded && (announced.has(e) || e.airDate.slice(0, 10) > today);
   if (episodes.every(isComing)) return 'Upcoming';
   const undated = episodes.filter((e) => !e.downloaded && !e.airDate);
-  const isLast = !item.episodes?.some((e) => shownSeason(item, e.season ?? 1) > seasonNum);
+  const isLast = !item.episodes?.some((e) => shownSeason(item, e.season ?? 1, e.number) > seasonNum);
   const isOver = /ended|finished|released|cancel/i.test(item.releaseStatus);
   if (undated.length > 0 && seasonNum > 0 && isLast && !isOver) {
     return undated.length === episodes.length ? '' : 'Releasing';

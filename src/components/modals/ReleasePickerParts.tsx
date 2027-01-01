@@ -1,6 +1,7 @@
 import { RefreshCw } from 'lucide-react';
 import type { MediaItem, ReleaseSearchState, SeasonChoice } from '../../types';
-import { shownNumber } from '../../utils/format';
+import { nameSeason } from '../../utils/downloads';
+import { isExtraSpecial, isSpecialSeason, shownNumber } from '../../utils/format';
 import { describeMissingSpace, explainNoBest } from '../../utils/releaseChoices';
 import type { ReleaseChoice } from '../../utils/releaseChoices';
 import { NO_FILTERS } from '../../utils/releases';
@@ -28,12 +29,17 @@ function formatNoReleasesMessage(
   }
   if (season === 'all') return 'No release holds every season';
   if (season === null) return 'No release found for this movie';
-  if (isSpecials) {
+  const isExtra =
+    episode !== null
+      ? isExtraSpecial(item, season, episode)
+      : isSpecials || isSpecialSeason(item, season);
+  if (isExtra) {
     return `No release found for ${episode === null ? 'these specials' : 'this special'}`;
   }
-  return `No release found for ${
-    episode === null ? `Season ${season}` : `Episode ${shownNumber(item, episode, Number(season))}`
-  }`;
+  if (episode === null) {
+    return `No release found for ${item.joined?.[season] ? nameSeason(item, season) : `Season ${season}`}`;
+  }
+  return `No release found for Episode ${shownNumber(item, episode, season)}`;
 }
 
 export function ReleasePickerSelectors({

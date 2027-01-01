@@ -101,4 +101,29 @@ describe('DetailActionBar', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Change Artwork' }));
     expect(handlers.onOpenArtwork).toHaveBeenCalledExactlyOnceWith(item);
   });
+
+  it('hides Pick Release when an AniList card only has unlisted episodes', () => {
+    renderBar({
+      id: 'al-3',
+      entryId: 3,
+      libraryStatus: 'saved',
+      inWatchlist: true,
+      releaseStatus: 'Finished',
+      episodes: [
+        {
+          number: 1,
+          place: 1,
+          unlisted: true,
+          title: 'Episode 1',
+          overview: '',
+          durationMin: 0,
+          airDate: '2026-12-31',
+          still: '',
+          downloaded: false,
+          watched: false,
+        },
+      ],
+    });
+    expect(pickRelease()).not.toBeInTheDocument();
+  });
 });

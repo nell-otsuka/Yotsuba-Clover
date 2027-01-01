@@ -297,6 +297,12 @@ describe('applyWatchProgress', () => {
     );
     expect(kept?.[0]).toMatchObject({ season: 0, progressPct: 50 });
     expect(kept?.[1]).toMatchObject({ season: 1, progressPct: 20 });
+
+    const upgraded = keepEpisodeProgress(
+      [{ ...seriesWithSpecial.episodes![0], season: 0, number: 43, place: 2, watched: false, progressPct: undefined }],
+      [{ ...seriesWithSpecial.episodes![0], season: undefined, number: 2, place: 2, unlisted: true, watched: true, progressPct: 40 }]
+    );
+    expect(upgraded?.[0]).toMatchObject({ season: 0, number: 43, place: 2, watched: true, progressPct: 40 });
   });
 });
 

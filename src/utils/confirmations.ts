@@ -8,7 +8,7 @@ import {
   nameDownload,
   nameSeason,
 } from './downloads';
-import { isMovieFormat } from './format';
+import { isExtraSpecial, isMovieFormat, isSpecialSeason } from './format';
 
 function describeSpace(sizeGB: number): string {
   return sizeGB >= 0.1 ? ` This frees ${formatGB(sizeGB)}.` : '';
@@ -40,10 +40,11 @@ export function deleteSeasonRequest(
 ): ConfirmRequest {
   const episodes = (item.episodes ?? []).filter((e) => (e.season ?? 1) === season && e.downloaded);
   const sizeGB = episodes.reduce((sum, e) => sum + (e.sizeGB ?? 0), 0);
-  const count = countEpisodes(episodes.length, season === 0);
+  const isSpecial = isSpecialSeason(item, season);
+  const count = countEpisodes(episodes.length, isSpecial);
   return {
     title: `Delete ${nameSeason(item, season)}?`,
-    message: `This deletes ${count} of ${item.title}.${describeRunning(item, season)}${describeSpace(sizeGB)} ${season === 0 ? 'The seasons stay' : item.joined ? 'Other episodes stay' : 'Other seasons stay'}.`,
+    message: `This deletes ${count} of ${item.title}.${describeRunning(item, season)}${describeSpace(sizeGB)} ${isSpecial ? 'The seasons stay' : item.joined ? 'Other episodes stay' : 'Other seasons stay'}.`,
     confirmLabel: `Delete ${nameSeason(item, season)}`,
     onConfirm,
   };
@@ -66,9 +67,10 @@ function countEpisodes(count: number, isSpecial = false): string {
 
 export function cancelDownloadRequest(download: Download, onConfirm: () => void): ConfirmRequest {
   const { season, installedCount = 0 } = download;
+  const isSpecial = season === 0 && !download.joined?.[0];
   const installed =
     season !== null && installedCount > 0
-      ? `, including ${countEpisodes(installedCount, season === 0)} already installed`
+      ? `, including ${countEpisodes(installedCount, isSpecial)} already installed`
       : '';
   const isOver = download.step === 'failed';
   const what = isOver ? 'This deletes everything' : 'This stops it and deletes everything';
@@ -93,11 +95,16 @@ export function replaceReleaseRequest(
   const isChosen = (number: number) => !episodes || episodes.includes(number);
   const installed =
     item.episodes?.filter((e) => isInSeason(e, season) && isChosen(e.number) && e.downloaded) ?? [];
+  const isSpecial =
+    season === 0 &&
+    (episodes?.length
+      ? episodes.every((n) => isExtraSpecial(item, 0, n))
+      : isSpecialSeason(item, 0));
   const goes = [
     season === null && item.libraryStatus === 'ready' && 'deletes the movie file you have now',
     season !== null &&
       installed.length > 0 &&
-      `deletes the ${countEpisodes(installed.length, season === 0)} you have now`,
+      `deletes the ${countEpisodes(installed.length, isSpecial)} you have now`,
     running.length > 0 && 'ends the current download',
   ].filter(Boolean);
   if (goes.length === 0) return null;

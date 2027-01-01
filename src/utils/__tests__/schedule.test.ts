@@ -59,6 +59,19 @@ describe('mergeSchedule', () => {
     const fromSonarr = { ...event('tmdb-tv-3', false), subtitle: special.label };
     expect(mergeSchedule([], [saved])[0].subtitle).toBe(special.label);
     expect(mergeSchedule([fromSonarr], [saved]).map((e) => e.subtitle)).toEqual([special.label]);
+    const joined = { 0: { from: -40, to: 1, numbers: { 42: 1 } } };
+    const card = createItem({
+      id: 'al-3',
+      entryId: 3,
+      tmdbId: 3,
+      format: 'anime-series',
+      joined,
+      upcoming: [
+        { label: 'S0 E42 Part One', airDate: '2026-12-31' },
+        { label: 'S0 E4 Extra', airDate: '2026-12-31' },
+      ],
+    });
+    expect(mergeSchedule([], [card]).map((e) => e.subtitle)).toEqual(['E1 Part One', 'S0 E4 Extra']);
   });
 
   it('takes the dates of AniList for anime, and those of Sonarr for the same show as a TV show', () => {

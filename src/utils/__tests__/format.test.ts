@@ -8,7 +8,9 @@ import {
   formatEpisodeName,
   formatReleaseDate,
   formatTime,
+  hasSeveralSeasons,
   isEpisodeQuery,
+  isSpecialSeason,
   localTodayIso,
 } from '../format';
 
@@ -120,6 +122,15 @@ describe('format utilities', () => {
     expect(formatEpisodeLabel({}, { season: 0, number: 2, specialKind: 'special' })).toBe(
       'Special 2'
     );
+    const specialCard = { seasonsCount: 1, joined: { 0: { from: -40, to: 1, numbers: { 42: 1 } } } };
+    expect(formatEpisodeLabel(specialCard, { season: 0, number: 42, place: 1 })).toBe('Episode 1');
+    expect(formatEpisodeLabel(specialCard, { season: 0, number: 42, place: 1 }, true)).toBe('Ep 1');
+    expect(formatEpisodeLabel({}, { season: 0, number: 42, place: 1 })).toBe('Episode 1');
+    expect(formatEpisodeLabel({}, { number: 2, place: 2 })).toBe('Episode 2');
+    expect(isSpecialSeason(specialCard, 0)).toBe(false);
+    expect(isSpecialSeason({}, 0)).toBe(true);
+    expect(hasSeveralSeasons(specialCard, 0, 42)).toBe(false);
+    expect(hasSeveralSeasons(specialCard, 0, 5)).toBe(true);
   });
 
   it('finds an episode however its number is typed', () => {

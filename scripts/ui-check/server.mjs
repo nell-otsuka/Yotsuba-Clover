@@ -215,6 +215,7 @@ const items = T.map(([title, category, format], i) => {
 const ENTRIES = [
   { id: 1, title: 'Lanterns of the Tide', joined: { 1: { from: 1, to: 12 } } },
   { id: 2, title: 'Lanterns of the Tide: The Long Way Home Part 2', joined: { 2: { from: -5, to: 6 } } },
+  { id: 3, title: 'Lanterns of the Tide: Harbour Special', joined: { 0: { from: -40, to: 1, numbers: { 42: 1 } } } },
 ];
 const cards = ENTRIES.map(({ id, title, joined }) => ({
   ...items[0],
@@ -229,21 +230,62 @@ const cards = ENTRIES.map(({ id, title, joined }) => ({
   seasonsCount: 1,
   newSeason: undefined,
   hasSpecials: id === 1,
-  episodesCount: id === 1 ? 12 : 6,
-  installedEpisodes: id === 1 ? 14 : 6,
+  episodesCount: id === 1 ? 12 : id === 3 ? 2 : 6,
+  installedEpisodes: id === 1 ? 14 : id === 3 ? 1 : 6,
+  releaseStatus: id === 3 ? 'Finished' : items[0].releaseStatus,
   listStatuses: [id === 1 ? 'CURRENT' : 'PLANNING'],
-  ...(id === 1 ? {} : { resumeSeason: undefined, resumeEpisode: undefined, resumeMinutes: undefined, lastPlayedAt: undefined }),
+  ...(id === 3
+    ? {
+        resumeSeason: 0,
+        resumeEpisode: 42,
+        resumeMinutes: 9,
+        resumeRuntimeMin: 24,
+        lastPlayedAt: iso(-0.1),
+      }
+    : id === 1
+      ? {}
+      : { resumeSeason: undefined, resumeEpisode: undefined, resumeMinutes: undefined, lastPlayedAt: undefined }),
 }));
 const listCardEpisodes = (id) =>
-  id === 1
-    ? [...listSpecials(0).slice(0, 2), ...eps(0).filter((e) => e.season === 1)]
-    : eps(0).filter((e) => e.season === 2 && e.number > 6);
+  id === 3
+    ? [
+        {
+          jellyfinEpisodeId: 'e0-0-42',
+          season: 0,
+          number: 42,
+          place: 1,
+          title: 'Harbour Special Part 1',
+          overview: 'The lantern keepers gather for the winter crossing.',
+          durationMin: 24,
+          airDate: iso(-2).slice(0, 10),
+          still: '/art/63/w',
+          downloaded: true,
+          watched: false,
+          progressPct: 38,
+          sizeGB: 0.9,
+        },
+        {
+          number: 2,
+          place: 2,
+          unlisted: true,
+          title: 'Episode 2',
+          overview: '',
+          durationMin: 0,
+          airDate: iso(-2).slice(0, 10),
+          still: '',
+          downloaded: false,
+          watched: false,
+        },
+      ]
+    : id === 1
+      ? [...listSpecials(0).slice(0, 2), ...eps(0).filter((e) => e.season === 1)]
+      : eps(0).filter((e) => e.season === 2 && e.number > 6);
 const listLinks = (id) => {
   const other = (i, relation) => ({
     relation,
     item: { ...items[i], id: `al-${70 + i}`, entryId: 70 + i, jellyfinId: undefined, title: `Not Here ${i}`, ...FROM_DISCOVER },
   });
-  return [{ relation: id === 1 ? 'SEQUEL' : 'PREQUEL', item: cards[2 - id] }, other(1, 'SIDE_STORY'), other(8, 'ALTERNATIVE')];
+  return [{ relation: id === 1 ? 'SEQUEL' : 'PREQUEL', item: id === 1 ? cards[1] : cards[0] }, other(1, 'SIDE_STORY'), other(8, 'ALTERNATIVE')];
 };
 const user = (id, username, role, extra = {}) => ({
   id,
@@ -327,6 +369,20 @@ const downloads = [
     releaseCount: 0,
     release: undefined,
   }),
+  dl(0, 'downloading', {
+    id: 'dal3',
+    entryId: 3,
+    title: 'Lanterns of the Tide: Harbour Special',
+    poster: '/art/63/p',
+    season: 0,
+    joined: { 0: { from: -40, to: 1, numbers: { 42: 1 } } },
+    episodes: [{ number: 42, progressPct: 45 }],
+    progressPct: 45,
+    sizeGB: 0.9,
+    speedMBs: 8.4,
+    etaSeconds: 50,
+    seeders: 31,
+  }),
 ];
 const sched = Array.from({ length: 14 }, (_, k) => ({
   id: 's' + k,
@@ -405,22 +461,24 @@ const singles = [
   videoCount: episodes.length,
 }));
 /** Like the real search: "all" only lists packs, one season also lists what is in them. */
-const findReleases = (season) =>
-  season === '0'
-    ? rel.slice(0, 6).map((r, k) => ({
-        ...r,
-        title: `[Harbour] ${T[6][0]} ${k % 2 ? 'S00 Specials' : 'Lost Letters - 02'} 1080p BluRay`,
-        sizeGB: k % 2 ? 9.6 : 0.8,
-        seasons: [0],
-        episodes: k % 2 ? [1, 2, 3, 4] : [2],
-        videoCount: k % 2 ? 12 : 1,
-        problems: k === 5 ? ['unconfirmed'] : [],
-      }))
-    : season === 'all'
-    ? packs
-    : season
-      ? [...packs, ...(season === '2' ? singles : rel)]
-      : rel.map((r) => ({ ...r, seasons: [] }));
+const findReleases = (season, episodesParam = '') => {
+  const isSpecialCard = episodesParam === '42';
+  if (season === '0') {
+    return rel.slice(0, 6).map((r, k) => ({
+      ...r,
+      title: isSpecialCard
+        ? '[Harbour] Lanterns of the Tide Harbour Special - 01 1080p WEB-DL'
+        : `[Harbour] ${T[6][0]} ${k % 2 ? 'S00 Specials' : 'Lost Letters - 02'} 1080p BluRay`,
+      sizeGB: isSpecialCard ? 0.9 : k % 2 ? 9.6 : 0.8,
+      seasons: [0],
+      episodes: isSpecialCard ? [42] : k % 2 ? [1, 2, 3, 4] : [2],
+      videoCount: isSpecialCard ? 1 : k % 2 ? 12 : 1,
+      problems: k === 5 ? ['unconfirmed'] : [],
+    }));
+  }
+  if (season === 'all') return packs;
+  return season ? [...packs, ...(season === '2' ? singles : rel)] : rel.map((r) => ({ ...r, seasons: [] }));
+};
 const parties = [
   {
     name: "Haru's room",
@@ -722,9 +780,9 @@ export const startServer = ({ dist, video, port = 0 }) =>
               })),
             });
           if (p === '/api/downloads/releases/contents') {
-            const { season, releaseId } = Object.fromEntries(new URL(q.url, 'http://x').searchParams);
+            const { season, episodes = '', releaseId } = Object.fromEntries(new URL(q.url, 'http://x').searchParams);
             await new Promise((done) => setTimeout(done, 700));
-            const found = findReleases(season).find((x) => x.id === releaseId);
+            const found = findReleases(season, episodes).find((x) => x.id === releaseId);
             const numbers = found.episodes ?? Array.from({ length: 12 }, (_, k) => k + 1);
             return j(r, {
               files: numbers.map((n) => ({
@@ -736,7 +794,8 @@ export const startServer = ({ dist, video, port = 0 }) =>
           }
           if (p === '/api/downloads/releases') {
             r.writeHead(200, { 'content-type': 'application/x-ndjson' });
-            const found = findReleases(new URL(q.url, 'http://x').searchParams.get('season'));
+            const params = new URL(q.url, 'http://x').searchParams;
+            const found = findReleases(params.get('season'), params.get('episodes') || '');
             const line = (states, releases) =>
               JSON.stringify({
                 releases,

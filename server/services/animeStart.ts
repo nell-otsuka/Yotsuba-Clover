@@ -73,6 +73,11 @@ export function countOn(
     const spans: ListedSpan[] = [{ entry: [1, count], season: [[start.number, start.number + count - 1]] }];
     return [{ site: show.site, show: show.id, season: 0, spans }];
   }
+  if (!episodes.some((ep) => ep.season >= start.season)) {
+    const end = (n: number) => (Number.isFinite(total) ? n + total - 1 : null);
+    const spans: ListedSpan[] = [{ entry: [1, end(1)], season: [[start.number, end(start.number)]] }];
+    return [{ site: show.site, show: show.id, season: start.season, spans }];
+  }
   const seasons = [...new Set(episodes.map((ep) => ep.season))]
     .filter((season) => season >= start.season)
     .sort((a, b) => a - b);

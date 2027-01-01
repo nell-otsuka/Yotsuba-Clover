@@ -2,14 +2,15 @@ import { describe, expect, it } from 'vitest';
 import {
   addDownloadingTitles,
   attachDownloads,
+  describeEpisodes,
   describeNumbers,
+  describePart,
   describeStep,
   formatEpisodeProgressSummary,
   hasEpisodeProgressDetails,
   isEpisodeDownloading,
   formatAgo,
   formatDuration,
-  describePart,
   formatEpisodes,
   formatSpeed,
   isOpen,
@@ -17,6 +18,8 @@ import {
   listNewSeasons,
   listRecentAdditions,
   listSeasonDownloads,
+  nameDownload,
+  nameSeason,
   needsAttention,
   summarizeDownloads,
 } from '../downloads';
@@ -320,6 +323,17 @@ describe('texts', () => {
     expect(describePart(2, [], [4])).toEqual(['Season 2', 'Episode 4']);
     expect(describePart(0, [], [7])).toEqual(['Special 7']);
     expect(describePart(0)).toEqual(['Specials']);
+    const specialJoined = { 0: { from: -40, to: 2, numbers: { 42: 1, 43: 2 } } };
+    expect(describeEpisodes([42], 0, specialJoined)).toBe('Episode 1');
+    expect(describeEpisodes([42, 43], 0, specialJoined)).toBe('Episodes 1-2');
+    expect(describeEpisodes([42, 5], 0, specialJoined)).toBe('Episode 1, Special 5');
+    expect(describePart(0, [], [], specialJoined)).toEqual(['Episodes 1-2']);
+    expect(nameSeason({ joined: specialJoined }, 0)).toBe('Episodes 1-2');
+    expect(nameDownload(createDownload({ title: 'Show', season: 0, episodes: [{ number: 42 }], joined: specialJoined }))).toBe(
+      'Show Episode 1'
+    );
+    const midSeason = { 1: { from: -2, to: 2, numbers: { 4: 1, 5: 2 } } };
+    expect(describePart(1, [], [], midSeason)).toEqual(['Episodes 1-2']);
   });
 
   it('rounds durations', () => {

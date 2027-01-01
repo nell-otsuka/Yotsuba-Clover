@@ -75,8 +75,11 @@ function takeScreenshot({ item, player, epState, screenshot }: WatchPlayer) {
   const { currentEpisode, playingSeason } = epState;
   const episode = currentEpisode && {
     season: playingSeason,
-    number: shownNumber(item, currentEpisode.number, playingSeason),
-    multiSeason: hasSeveralSeasons(item, playingSeason),
+    number:
+      currentEpisode.place !== undefined && currentEpisode.displaySeason === undefined
+        ? currentEpisode.place
+        : shownNumber(item, currentEpisode.number, playingSeason),
+    multiSeason: hasSeveralSeasons(item, playingSeason, currentEpisode.number),
   };
   void screenshot.takeScreenshot(screenshotFileName(item.title, player.currentTimeRef.current, episode));
 }

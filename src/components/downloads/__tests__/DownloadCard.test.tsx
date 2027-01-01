@@ -58,4 +58,22 @@ describe('DownloadCard episode details', () => {
     expect(screen.getByText('2 episodes')).toBeInTheDocument();
     expect(screen.queryByText(/complete/)).not.toBeInTheDocument();
   });
+
+  it('labels counted season-0 downloads with AniList Episode numbers', () => {
+    const joined = { 0: { from: -40, to: 2, numbers: { 42: 1, 43: 2 } } };
+    render(
+      <DownloadCard
+        download={createDownload({
+          title: 'Special Card',
+          season: 0,
+          episodes: [{ number: 42 }],
+          missing: [43],
+          joined,
+        })}
+      />
+    );
+    expect(screen.getByRole('article', { name: 'Special Card, Episode 1' })).toBeInTheDocument();
+    expect(screen.getByText('Episode 2 was not in the release')).toBeInTheDocument();
+    expect(screen.queryByText(/Special 42/)).not.toBeInTheDocument();
+  });
 });

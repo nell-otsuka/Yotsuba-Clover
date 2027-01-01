@@ -203,7 +203,13 @@ function UninstalledActions({
 
 export function DetailActionBar({ item, state, handlers }: DetailActionBarProps) {
   const features = useFeatures();
-  const canDownload = state.isAdmin && features.canDownload(item.format) && item.tmdbId > 0;
+  const hasUnlistedOnly =
+    Boolean(item.entryId) &&
+    !isMovieFormat(item.format) &&
+    Boolean(item.episodes?.length) &&
+    item.episodes!.every((ep) => ep.unlisted);
+  const canDownload =
+    state.isAdmin && features.canDownload(item.format) && item.tmdbId > 0 && !hasUnlistedOnly;
   const canDelete = features.canDelete(item.format);
 
   if (state.isSeason && !state.hasPlayableMedia) {

@@ -165,4 +165,28 @@ describe('SubtitlesModal', () => {
     expect(screen.getByRole('checkbox')).toHaveAttribute('aria-checked', 'false');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
+
+  it('calls counted season-0 episodes Episode 1 instead of This Special / Special 42', async () => {
+    const card = createItem({
+      id: 'al-3',
+      entryId: 3,
+      jellyfinId: 'jf-series-1',
+      joined: { 0: { from: -40, to: 2, numbers: { 42: 1, 43: 2 } } },
+      episodes: [
+        createEpisode(42, { season: 0, place: 1, jellyfinEpisodeId: 'ep-0-42' }),
+        createEpisode(43, { season: 0, place: 2, jellyfinEpisodeId: 'ep-0-43' }),
+      ],
+    });
+    render(
+      <SubtitlesModal
+        request={{ item: card, season: 0, episode: 42 }}
+        onClose={vi.fn()}
+        onAskConfirm={vi.fn()}
+        onFailed={vi.fn()}
+      />
+    );
+    expect(await screen.findByText('No subtitles installed')).toBeInTheDocument();
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['This Episode', 'All Episodes']);
+    expect(screen.getAllByRole('button', { name: 'Episode' })[0]).toHaveTextContent('Episode 1');
+  });
 });

@@ -121,7 +121,7 @@ function buildReleaseActions(
   const handlePickRelease = (item: MediaItem, season: SeasonChoice, picks: ReleasePick[]) => {
     // Others can have the rest of the season, so a card always says which episodes
     const own = item.entryId
-      ? item.episodes?.filter((e) => (e.season ?? 1) === season).map((e) => e.number)
+      ? item.episodes?.filter((e) => !e.unlisted && (e.season ?? 1) === season).map((e) => e.number)
       : undefined;
     const whole = own?.length ? own : null;
     const all = !whole && picks.some((p) => !p.episodes);

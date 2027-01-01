@@ -16,6 +16,7 @@ import type { AnimeLinks } from './animeLinks.js';
 import type { AnimeRecommendations } from './animeRecommendations.js';
 import { type CardRelease, listReleases } from './animeReleases.js';
 import type { JellyfinItemDto, WatchThresholds } from './jellyfinClient.js';
+import type { JoinedSeasons } from './joinedSeasons.js';
 import type { KnownEpisode } from './missingEpisodes.js';
 import { sumGB } from './seriesSize.js';
 import { titleWatchState, type WatchState } from './watchState.js';
@@ -198,19 +199,19 @@ export class AnimeLibrary {
     const facts = id ? this.deps.facts.get(id) : undefined;
     if (!id || !facts) return item;
     const entry = getEntry(id);
+    const tmdbId = item.tmdbId || Number(this.deps.links.get(id)?.key.split(':')[1] ?? 0);
+    const joined =
+      item.format === 'anime-series' && tmdbId > 0
+        ? this.deps.cards.readPlannedNumbers(id, { tmdb: tmdbId, tvdb: this.deps.ids.findTvdb(`tv:${tmdbId}`) })
+        : undefined;
     return {
       ...item,
       ...withOwnArtwork(item, describeEntry(facts)),
       id: cardIdOf(id),
       entryId: id,
-      tmdbId: item.tmdbId || Number(this.deps.links.get(id)?.key.split(':')[1] ?? 0),
+      tmdbId,
       ...(item.format === 'anime-series'
-        ? {
-            episodesCount: facts.episodes,
-            seasonsCount: 1,
-            runtimeMin: facts.runtimeMin ?? 0,
-            upcoming: listReleases(facts),
-          }
+        ? { episodesCount: facts.episodes, seasonsCount: 1, joined, runtimeMin: facts.runtimeMin ?? 0, upcoming: listReleases(facts) }
         : {}),
       listStatuses: entry ? [entry.status] : undefined,
     };
@@ -331,6 +332,14 @@ export class AnimeLibrary {
       const known = getEpisodes(Number(input.series.ProviderIds?.Tmdb || 0)) ?? [];
       return this.readStates(userId, { ...input, known });
     };
+
+  /** Planned numbering for an AniList-mode download before or without library hydration. */
+  readJoined(t: { entryId?: number; tmdbId: number; format: string; season: number | null; episodes?: number[] }): JoinedSeasons | undefined {
+    if (!this.usesAniList(t.format) || t.format !== 'anime-series' || t.tmdbId <= 0) return undefined;
+    const ids = { tmdb: t.tmdbId, tvdb: this.deps.ids.findTvdb(`tv:${t.tmdbId}`) };
+    const id = t.entryId ?? (t.season !== null && t.episodes?.length ? this.deps.cards.findOwner(ids, t.season, t.episodes) : undefined);
+    return id ? this.deps.cards.readPlannedNumbers(id, ids) : undefined;
+  }
 
   /** Everything about one card. */
   async open(userId: string, id: number, input: SeriesOf): Promise<CardParts | null> {

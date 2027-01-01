@@ -2,7 +2,7 @@ import type { RefObject } from 'react';
 import { Check, Download, Search, X } from 'lucide-react';
 import type { MarkChoice } from '../../api/libraryApi';
 import type { Download as DownloadItem, EpisodeItem, MediaItem } from '../../types';
-import { describeStep, formatEpisodes, getProgress } from '../../utils/downloads';
+import { describeEpisodes, describeStep, formatEpisodes, getProgress } from '../../utils/downloads';
 import {
   episodeTitle,
   formatDurationMinutes,
@@ -104,10 +104,18 @@ export function EpisodeDownloadLines({
         <p key={download.id} className="text-xs tabular-nums text-zinc-300">
           {running.length > 1 &&
             download.episodes.length > 0 &&
-            `${formatEpisodes(
-              download.episodes.map((e) => shownNumber(item, e.number, download.season ?? 1)),
-              typeof download.season === 'number' ? download.season : null
-            )}: `}
+            `${
+              typeof download.season === 'number'
+                ? describeEpisodes(
+                    download.episodes.map((e) => e.number),
+                    download.season,
+                    item.joined
+                  )
+                : formatEpisodes(
+                    download.episodes.map((e) => shownNumber(item, e.number, 1)),
+                    null
+                  )
+            }: `}
           {describeStep(download, language)}
           {getProgress(download) !== undefined && ` ${getProgress(download)}%`}
         </p>
@@ -282,7 +290,7 @@ export function EpisodeItemCard(props: EpisodeItemCardProps) {
   const isPlaying = display.state === 'playing';
   const isWatched = display.state === 'watched';
   const airDate = ep.airDate ? ep.airDate.slice(0, 10) : '';
-  const canPick = Boolean(onPickRelease) && !ep.downloaded && !isUpcoming && !download;
+  const canPick = Boolean(onPickRelease) && !ep.downloaded && !ep.unlisted && !isUpcoming && !download;
   const menu = isCards && onMark && ep.downloaded ? listEpisodeMarks(ep, earlierEpisodes, onMark) : [];
   const title = episodeTitle(item, ep);
   const progressPct = isPlaying ? (playback.pct ?? display.progressPct) : display.progressPct;

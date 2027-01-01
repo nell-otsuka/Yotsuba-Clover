@@ -6,7 +6,7 @@ import type { SyncplayController } from '../../hooks/useSyncplay';
 import type { NotifyFn } from '../../hooks/useToasts';
 import { useWatchController } from '../../hooks/useWatchController';
 import type { MediaItem, SavedRoom, UserAccount, WatchThresholds } from '../../types';
-import { formatEpisodeLabel, shownSeason } from '../../utils/format';
+import { formatEpisodeLabel } from '../../utils/format';
 import type { WatchProgressUpdate } from '../../utils/watchProgress';
 import { TouchWatchInfo } from './TouchWatchInfo';
 import { WatchHeader, WatchMoreMenu } from './WatchHeader';
@@ -164,7 +164,7 @@ export function WatchView({
               hasEpisodes: epState.hasEpisodes,
               isLoading: epState.waitingForEpisodes,
               seasonGroups: epState.shownGroups,
-              browsingSeason: epState.showsAll ? 'all' : shownSeason(item, epState.browsingSeason),
+              browsingSeason: epState.showsAll ? 'all' : epState.browsingSeason,
               playingSeason: epState.playingSeason,
               playingEpisode: epState.epNum,
               playingPct,

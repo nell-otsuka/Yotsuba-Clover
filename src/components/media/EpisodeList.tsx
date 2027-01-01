@@ -44,7 +44,8 @@ interface EpisodeListProps {
   todayIso?: string;
 }
 
-const keyOf = (episode: EpisodeItem) => `${episode.season ?? 1}-${episode.number}`;
+const keyOf = (episode: EpisodeItem) =>
+  episode.unlisted ? `al-${episode.place ?? episode.number}` : `${episode.season ?? 1}-${episode.number}`;
 
 function findStartEpisode(
   item: MediaItem,
@@ -73,7 +74,10 @@ function filterShownEpisodes(
 ): EpisodeItem[] {
   if (!query) return shownEpisodes;
   return shownEpisodes.filter((ep) => {
-    const number = shownNumber({ joined }, ep.number, ep.season);
+    const number =
+      ep.place !== undefined && ep.displaySeason === undefined
+        ? ep.place
+        : shownNumber({ joined }, ep.number, ep.season);
     return (
       episodeTitle({ joined }, ep).toLowerCase().includes(query) ||
       String(number).includes(query) ||
@@ -230,7 +234,7 @@ export function EpisodeList({
   const list = episodes.map((ep) => {
     const airDate = ep.airDate ? ep.airDate.slice(0, 10) : '';
     const isUpcoming = !ep.downloaded && (airDate > today || announced.has(ep));
-    const coming = listSeasonDownloads(running, ep.season ?? 1);
+    const coming = ep.unlisted ? [] : listSeasonDownloads(running, ep.season ?? 1);
     const download = ep.downloaded ? null : describeEpisodeDownload(coming, ep.number);
     return (
       <EpisodeItemCard

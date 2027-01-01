@@ -59,6 +59,20 @@ export function describeInstalled(group: SeasonGroup): string {
   return group.partial ? `, ${group.downloadedCount} / ${group.total} Installed` : ', Installed';
 }
 
+/** Display season group for an episode, matching `groupForDisplay`. */
+export function episodeDisplaySeason(
+  item: Pick<MediaItem, 'episodes' | 'joined'>,
+  season: number,
+  episode: number
+): number {
+  const found = item.episodes?.find((e) => (e.season ?? 1) === season && e.number === episode);
+  if (found?.place !== undefined) return 1;
+  const target = found?.displaySeason ?? season;
+  return item.joined
+    ? shownSeason(item, target, found?.displaySeason === undefined ? episode : undefined)
+    : target;
+}
+
 /** The seasons as they are shown, with in-season recaps placed and joined runs combined. */
 export function groupForDisplay({ episodes, joined }: Pick<MediaItem, 'episodes' | 'joined'>) {
   if (!episodes || episodes.length === 0) return [];
@@ -100,9 +114,15 @@ export function hasSeasonPages(groups: SeasonGroup[]): boolean {
 }
 
 /** The first season with missing episodes that is not chosen already. */
-export function findNextSeason(groups: SeasonGroup[], taken: number[] = []): number | undefined {
+export function findNextSeason(
+  groups: SeasonGroup[],
+  taken: number[] = [],
+  joined?: MediaItem['joined']
+): number | undefined {
   const today = localTodayIso();
-  const open = groups.filter((g) => g.seasonNum > 0 && !g.allReady && !taken.includes(g.seasonNum));
+  const open = groups.filter(
+    (g) => (g.seasonNum > 0 || Boolean(joined?.[0])) && !g.allReady && !taken.includes(g.seasonNum)
+  );
   // An announced season has nothing to pick yet
   return (open.find((g) => g.episodes.some((e) => isMissing(e, today))) ?? open[0])?.seasonNum;
 }

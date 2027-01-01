@@ -1,8 +1,10 @@
 import type { AnimeFacts, AnimeFactsStore } from '../store/animeFactsStore.js';
 import { TICKS_PER_MINUTE } from '../utils/ticks.js';
+import { expandPlaceSpans, fillCardEpisodes } from './animeCardEpisodes.js';
 import { type CardEpisode, type DividedCard, type DividedSeries, divideSeries, placeBest } from './animeDivider.js';
+import type { ListSite } from './animeList.js';
 import { listReleases } from './animeReleases.js';
-import type { AnimeSeries } from './animeSeries.js';
+import type { AnimeSeries, SeriesIds } from './animeSeries.js';
 import { type CardPlace, cardTitleOf } from './anilistCards.js';
 import type { LibraryEpisode, ListEntry } from './anilistLibraryMatch.js';
 import type { JellyfinItemDto, WatchThresholds } from './jellyfinClient.js';
@@ -57,9 +59,10 @@ const toFiles = (items: JellyfinItemDto[]): CardFile[] =>
   );
 
 /** What the app needs to show the numbers of AniList for the real ones. */
-export function readNumbers(episodes: Pick<Episode, 'season' | 'number' | 'own'>[]): JoinedSeasons {
+export function readNumbers(episodes: Pick<Episode, 'season' | 'number' | 'own' | 'unlisted'>[]): JoinedSeasons {
   const seasons = new Map<number, Pick<Episode, 'number' | 'own'>[]>();
   for (const episode of episodes) {
+    if (episode.unlisted) continue;
     seasons.set(episode.season, [...(seasons.get(episode.season) ?? []), episode]);
   }
   return Object.fromEntries(
@@ -67,10 +70,11 @@ export function readNumbers(episodes: Pick<Episode, 'season' | 'number' | 'own'>
       const [first] = own;
       const from = first.own - first.number + 1;
       const isEven = own.every((ep) => ep.own - ep.number + 1 === from);
+      const startsAtOne = Math.min(...own.map((ep) => ep.number)) === 1;
       const to = Math.max(...own.map((ep) => ep.own));
       const numbers = Object.fromEntries(own.map((ep) => [ep.number, ep.own]));
-      // Other specials of the series can be on the same card, and those are not counted
-      return [season, isEven && season > 0 ? { from, to } : { from, to, numbers }];
+      // Keep explicit mappings for season 0 and mid-season starts so negative offsets never leak
+      return [season, isEven && startsAtOne && season > 0 ? { from, to } : { from, to, numbers }];
     })
   );
 }
@@ -97,10 +101,11 @@ export function describeEntry(facts: AnimeFacts) {
 /** The numbers on AniList that are installed. One file can have several. */
 const listHeld = (episodes: Episode[]) =>
   new Set(
-    episodes.flatMap(({ file, own }) => {
+    episodes.flatMap(({ file, own, number, lastOwn }) => {
       if (!file) return [];
-      const more = Math.max(0, (file.item.IndexNumberEnd ?? 0) - file.number);
-      return Array.from({ length: more + 1 }, (_, i) => own + i);
+      const more = Math.max(0, (file.item.IndexNumberEnd ?? 0) - number);
+      const end = Math.max(lastOwn ?? own, own + more);
+      return Array.from({ length: end - own + 1 }, (_, i) => own + i);
     })
   );
 
@@ -121,21 +126,21 @@ function readWatchState(
   const extras = specials.flatMap(({ file }) => file?.item ?? []);
   const held = listHeld(episodes);
   const missing = episodes
-    .filter((ep) => !held.has(ep.own))
+    .filter((ep) => !held.has(ep.own) && (!ep.unlisted || (entry && ep.own <= entry.progress)))
     .map((ep): MissingEpisode => ({
       season: 1,
       number: ep.own,
-      airDate: ep.known?.airDate,
+      airDate: ep.unlisted ? undefined : ep.known?.airDate,
       seenAt: entry && ep.own <= entry.progress ? entry.seenAt : undefined,
     }));
-  const seasons = new Set(episodes.map((ep) => ep.season));
+  const seasons = new Set(episodes.filter((ep) => !ep.unlisted).map((ep) => ep.season));
   const again = options.rewatch;
   const startedAt = again?.cards ? again.cards[id] : again?.seasons.some((s) => seasons.has(s)) && again.sortedAt;
   const rewatch = startedAt ? { seasons: [1], sortedAt: startedAt } : undefined;
   const state = titleWatchState(
     { ...series, UserData: undefined }, [...items, ...extras], options.thresholds, rewatch, missing
   );
-  const realOf = (own?: number) => episodes.find((ep) => ep.own === own);
+  const realOf = (own?: number) => episodes.find((ep) => !ep.unlisted && ep.own === own);
   const isSpecial = state.resumeSeason === 0;
   const resumed = isSpecial ? undefined : realOf(state.resumeEpisode);
   const next = realOf(state.nextMissing?.episode);
@@ -177,12 +182,13 @@ function describeCard(input: SeriesInput, card: Card, facts: AnimeFacts, state: 
   const ticks = files.find((item) => item.RunTimeTicks)?.RunTimeTicks ?? 0;
   const held = listHeld(episodes);
   const upcoming = listReleases(facts, (episode) => held.has(episode));
+  const maxOwn = episodes.reduce((max, ep) => Math.max(max, ep.lastOwn ?? ep.own), 0);
   return {
     ...describeEntry(facts),
     id: cardIdOf(id),
     entryId: id,
     runtimeMin: facts.runtimeMin ?? Math.round(ticks / TICKS_PER_MINUTE),
-    episodesCount: facts.episodes ?? episodes.length,
+    episodesCount: facts.episodes ?? (maxOwn || episodes.length),
     seasonsCount: 1,
     joined: readNumbers(episodes),
     hasSpecials: specials.length > 0 || undefined,
@@ -205,12 +211,16 @@ function describeCard(input: SeriesInput, card: Card, facts: AnimeFacts, state: 
 
 function toParts(input: SeriesInput, card: Card, facts: AnimeFacts): CardParts {
   const { series, thresholds, rewatch, getEntry } = input;
-  const entry = getEntry?.(card.id);
-  const state = readWatchState(series, card, entry, { thresholds, rewatch });
-  return {
+  const filledCard: Card = {
     ...card,
+    episodes: fillCardEpisodes(card.episodes, facts, (file) => file.item.IndexNumberEnd),
+  };
+  const entry = getEntry?.(filledCard.id);
+  const state = readWatchState(series, filledCard, entry, { thresholds, rewatch });
+  return {
+    ...filledCard,
     facts,
-    fields: describeCard(input, card, facts, state),
+    fields: describeCard(input, filledCard, facts, state),
     progress: entry?.progress ?? 0,
     state,
   };
@@ -221,17 +231,18 @@ export type KnownText = Omit<TmdbDetailEpisodeDto, 'watched'> & { watched: boole
 /** An episode without a file, with the number that files and downloads use. */
 export function describeKnown(
   { season, number, known }: Episode,
-  text: KnownText | undefined
+  text: KnownText | undefined,
+  fallbackAirDate = ''
 ): KnownText {
   const isNamed = text && text.title !== `Episode ${text.number}`;
   return {
     overview: '',
     durationMin: 0,
-    airDate: known?.airDate ?? '',
     still: '',
     downloaded: false,
     watched: false,
     ...text,
+    airDate: text?.airDate || known?.airDate || fallbackAirDate,
     title: isNamed ? text.title : `Episode ${number}`,
     season,
     number,
@@ -255,6 +266,28 @@ export class AnimeCards {
   place(series: JellyfinItemDto, episodes: LibraryEpisode[]): CardPlace[] {
     const { owners } = placeBest(this.deps.series, idsOf(series), episodes).placed;
     return [...owners].map(([episode, { id, last }]) => ({ entryId: id, own: last, episode }));
+  }
+
+  /** Finds the owning AniList entry for real season/episode numbers. */
+  findOwner(ids: SeriesIds, season: number, numbers: number[]): number | undefined {
+    const site: ListSite = ids.tvdb ? 'tvdb' : 'tmdb';
+    const { owners } = this.deps.series.place(site, ids, numbers.map((number) => ({ season, number })));
+    return owners.values().next().value?.id;
+  }
+
+  /** Planned AniList-to-site numbering for an entry before its detail page loads. */
+  readPlannedNumbers(entryId: number, ids: SeriesIds): JoinedSeasons | undefined {
+    const sites: ListSite[] = ids.tvdb ? ['tvdb', 'tmdb'] : ['tmdb', 'tvdb'];
+    const limit = this.deps.facts.get(entryId)?.episodes;
+    for (const site of sites) {
+      const showId = ids[site];
+      if (!showId) continue;
+      const found = this.deps.series.listEntries(site, ids, []).find((entry) => entry.id === entryId);
+      if (!found) continue;
+      const mapped = expandPlaceSpans(found.places, { site, id: showId }, limit);
+      if (mapped.length > 0) return readNumbers(mapped);
+    }
+    return undefined;
   }
 
   /** The entries a series has files of, to load what AniList says about them. */

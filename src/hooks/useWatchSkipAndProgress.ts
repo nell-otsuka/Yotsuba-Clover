@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ProgressReport } from '../api/playbackApi';
 import type { EpisodeItem, MediaItem, WatchThresholds } from '../types';
-import { formatSeason, shownNumber, shownSeason } from '../utils/format';
+import { formatEpisodeLabel, formatSeason, shownSeason } from '../utils/format';
 import type { SkipKind, SkipRanges } from '../utils/skipSegments';
 import {
   evaluateAutoSkip,
@@ -177,9 +177,11 @@ function useEndedHandler(
     setEndedId(playableJellyfinId);
     if (autoNext && missingEp) {
       const season = missingEp.displaySeason ?? missingEp.season ?? 1;
-      const what = shownSeason(item, season) === shownSeason(item, currentEffectiveSeason)
-        ? `Episode ${shownNumber(item, missingEp.number, season)}`
-        : formatSeason(season);
+      const what =
+        missingEp.place !== undefined ||
+        shownSeason(item, season, missingEp.number) === shownSeason(item, currentEffectiveSeason)
+          ? formatEpisodeLabel(item, missingEp)
+          : formatSeason(season);
       onNotify(`${what} Is Not Installed`, item.title, 'neutral');
     }
   }, [reportEndedProgress, autoNextEp, onSelectEpisode, setIsPlaying, sendSyncAction, durationSec, playableJellyfinId, autoNext, missingEp, item, currentEffectiveSeason, onNotify]);

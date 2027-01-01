@@ -37,6 +37,23 @@ interface ReleaseRowProps {
   onPick: (choice: ReleaseChoice) => void;
 }
 
+function releaseProblems(
+  choice: ReleaseChoice,
+  season: SeasonChoice,
+  language: string,
+  joined?: JoinedSeasons
+): string[] {
+  return [
+    choice.missing.length > 0 && `Without ${describeEpisodes(choice.missing, season as number, joined)}`,
+    ...listProblems(choice.problems, season, language, joined),
+    choice.isTooBig && 'Not Enough Space',
+  ].filter((problem): problem is string => typeof problem === 'string');
+}
+
+function chooseLabel(season: SeasonChoice, joined?: JoinedSeasons): string {
+  return season === 0 && !joined?.[0] ? 'Select Specials' : 'Select Episodes';
+}
+
 /** One choice with everything worth knowing, the same in the list and as Best choice. */
 export function ReleaseRow({
   choice,
@@ -66,11 +83,7 @@ export function ReleaseRow({
     !isTogether && release.uploadedAt && formatUploadDate(release.uploadedAt),
   ].filter(Boolean);
 
-  const problems = [
-    choice.missing.length > 0 && `Without ${describeEpisodes(choice.missing, season as number, joined)}`,
-    ...listProblems(choice.problems, season, language),
-    choice.isTooBig && 'Not Enough Space',
-  ].filter((problem) => typeof problem === 'string');
+  const problems = releaseProblems(choice, season, language, joined);
   const hasNotes = Boolean(onChoose) || Boolean(note) || problems.length > 0;
 
   return (
@@ -114,7 +127,7 @@ export function ReleaseRow({
                 onClick={() => onChoose(choice)}
                 className="font-medium text-zinc-200 underline decoration-white/35 underline-offset-4 transition-colors hover:text-white hover:decoration-white pointer-coarse:py-1"
               >
-                {season === 0 ? 'Select Specials' : 'Select Episodes'}
+                {chooseLabel(season, joined)}
               </button>
             )}
             {note && (

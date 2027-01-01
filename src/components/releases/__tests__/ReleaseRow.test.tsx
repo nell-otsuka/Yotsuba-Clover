@@ -47,6 +47,22 @@ describe('ReleaseRow', () => {
     await user.click(button);
     expect(onPick).not.toHaveBeenCalled();
   });
+
+  it('says Select Episodes and Episode Not Certain for counted season-0 episodes', () => {
+    const [choice] = listChoices(
+      [createRelease({ title, seasons: [0], episodes: [42, 43], problems: ['unconfirmed'] })],
+      { season: 0, wanted: [42, 43], isEverything: true, freeGB: null }
+    );
+    renderRow({
+      choice,
+      season: 0,
+      joined: { 0: { from: -40, to: 2, numbers: { 42: 1, 43: 2 } } },
+      onChoose: vi.fn(),
+    });
+    expect(screen.getByRole('button', { name: 'Select Episodes' })).toBeInTheDocument();
+    expect(screen.getByText('Episode Not Certain')).toBeInTheDocument();
+    expect(screen.getByText('Episodes 1-2')).toBeInTheDocument();
+  });
 });
 
 describe('RecommendedRelease', () => {

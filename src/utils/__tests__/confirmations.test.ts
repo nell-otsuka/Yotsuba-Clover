@@ -62,4 +62,23 @@ describe('deleting', () => {
     expect(deleteSeasonRequest(busy, 1, nothing).message).toContain(goes);
     expect(deleteSeasonRequest(show, 1, nothing).message).not.toContain(goes);
   });
+
+  it('calls counted season-0 episodes episodes instead of specials', () => {
+    const joined = { 0: { from: -40, to: 2, numbers: { 42: 1, 43: 2 } } };
+    const card = createItem({
+      title: 'Special Card',
+      libraryStatus: 'ready',
+      joined,
+      episodes: [
+        { season: 0, number: 42, downloaded: true } as EpisodeItem,
+        { season: 0, number: 43, downloaded: false } as EpisodeItem,
+      ],
+    });
+    expect(deleteSeasonRequest(card, 0, nothing).message).toContain('1 episode');
+    expect(deleteSeasonRequest(card, 0, nothing).message).toContain('Other episodes stay.');
+    expect(cancelDownloadRequest(createDownload({ title: 'Special Card', season: 0, installedCount: 1, joined }), nothing).message).toContain(
+      '1 episode already installed'
+    );
+    expect(replaceReleaseRequest(card, 0, [42], [], nothing)?.message).toContain('1 episode you have now');
+  });
 });

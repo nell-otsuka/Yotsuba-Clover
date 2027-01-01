@@ -70,6 +70,9 @@ describe('listChoices', () => {
     // Specials are always asked for by number
     const specials = list([pack({ seasons: [0] })], [1, 2], { season: 0, isEverything: true });
     expect(specials[0].picks[0].episodes).toEqual([1, 2]);
+    const single = list([one(42, { seasons: [0] })], [42], { season: 0, isEverything: true });
+    expect(describeChoice(single[0], 0)).toBe('');
+    expect(describeChoice(single[0], 0, { 0: { from: -40, to: 1, numbers: { 42: 1 } } })).toBe('Episode 1');
   });
 
   it('leaves movies and whole series as they are', () => {

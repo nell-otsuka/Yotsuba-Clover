@@ -5,7 +5,7 @@ import type {
   JoinedSeasons,
   MediaItem,
 } from '../types';
-import { formatDurationMinutes, formatSeason, shownNumber } from './format';
+import { formatDurationMinutes, formatSeason, isExtraSpecial, shownNumber } from './format';
 
 const STEP_LABELS: Record<DownloadStep, string> = {
   searching: 'Looking for a release',
@@ -82,10 +82,24 @@ export function describeEpisodes(
   season: number,
   joined?: JoinedSeasons
 ): string {
-  return formatEpisodes(
-    numbers.map((n) => shownNumber({ joined }, n, season)),
-    season
-  );
+  if (season !== 0) {
+    return formatEpisodes(
+      numbers.map((n) => shownNumber({ joined }, n, season)),
+      season
+    );
+  }
+  const counted = numbers.filter((n) => !isExtraSpecial({ joined }, 0, n));
+  const extra = numbers.filter((n) => isExtraSpecial({ joined }, 0, n));
+  return [
+    counted.length > 0 &&
+      formatEpisodes(
+        counted.map((n) => shownNumber({ joined }, n, 0)),
+        1
+      ),
+    extra.length > 0 && formatEpisodes(extra, 0),
+  ]
+    .filter((part) => typeof part === 'string')
+    .join(', ');
 }
 
 /** "Show Season 2", "Show Season 1 Episodes 1-3" or just the movie. */
@@ -94,7 +108,7 @@ export function nameDownload(download: Download): string {
   if (season === null) return title;
   const numbers = episodes.map((e) => e.number);
   // A whole season is said by its name, not by every number in it
-  const named = season === 0 || numbers.length < 3 ? numbers : [];
+  const named = (season === 0 && !joined?.[0]) || numbers.length < 3 ? numbers : [];
   return [title, ...describePart(season, alsoSeasons, named, joined)].join(' ');
 }
 
@@ -107,8 +121,11 @@ export function describePart(
 ): string[] {
   if (joined?.[season]) {
     const whole = [season, ...alsoSeasons].flatMap((s) => {
-      const { from, to } = joined[s] ?? { from: 1, to: 0 };
-      return Array.from({ length: to - from + 1 }, (_, i) => from + i);
+      const run = joined[s];
+      if (!run) return [];
+      if (run.numbers) return [...new Set(Object.values(run.numbers))];
+      const start = Math.max(1, run.from);
+      return Array.from({ length: Math.max(0, run.to - start + 1) }, (_, i) => start + i);
     });
     const isPart = episodes.length > 0 && alsoSeasons.length === 0;
     return [isPart ? describeEpisodes(episodes, season, joined) : formatEpisodes(whole)];

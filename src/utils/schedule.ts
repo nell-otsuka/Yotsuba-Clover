@@ -1,6 +1,6 @@
 import type { DownloadTitle, MediaItem, ScheduleEvent } from '../types';
 import { parseCardId } from './cards';
-import { hasSeveralSeasons, mediaTypeOf, shownNumber } from './format';
+import { hasSeveralSeasons, isExtraSpecial, mediaTypeOf, shownNumber } from './format';
 import { parseTmdbItemId } from './routes';
 
 /** Matches a schedule event mediaId against library items, including Jellyfin-installed items. */
@@ -34,9 +34,13 @@ function fitSubtitle(subtitle: string, item: MediaItem): string {
   // Release dates saved by an older version still say "S2·E1 - Name"
   const plain = subtitle.replace(/^S(\d+)·E(\d+)(?: -)?/, 'S$1 E$2');
   if (item.joined) {
-    return plain.replace(/^S(\d+) E(\d+)/, (code, season, number) =>
-      item.joined?.[season] ? `E${shownNumber(item, Number(number), season)}` : code
-    );
+    return plain.replace(/^S(\d+) E(\d+)/, (code, s, number) => {
+      const season = Number(s);
+      const ep = Number(number);
+      return item.joined?.[season] && !isExtraSpecial(item, season, ep)
+        ? `E${shownNumber(item, ep, season)}`
+        : code;
+    });
   }
   return hasSeveralSeasons(item, 1) ? plain : plain.replace(/^S1 (?=E\d)/, '');
 }

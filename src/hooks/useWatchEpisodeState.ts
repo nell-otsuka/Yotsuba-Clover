@@ -8,6 +8,7 @@ import {
 } from '../utils/playbackHelpers';
 import type { SeasonGroup } from '../utils/seasons';
 import {
+  episodeDisplaySeason,
   getAdjacentEpisodes,
   groupEpisodesBySeason,
   groupForDisplay,
@@ -22,15 +23,6 @@ interface UseWatchEpisodeStateOptions {
   skipRecaps: boolean;
   /** Another episode was opened from outside the player, for example with Back. */
   onEpisodeLeft: () => void;
-}
-
-function findEpisodeDisplaySeason(
-  episodes: MediaItem['episodes'],
-  season: number,
-  episode: number
-): number {
-  const found = episodes?.find((e) => (e.season ?? 1) === season && e.number === episode);
-  return found?.displaySeason ?? season;
 }
 
 interface EpisodeNavSyncParams {
@@ -53,14 +45,12 @@ function useEpisodeNavSync(p: EpisodeNavSyncParams) {
   const onEpisodeLeftRef = useRef(p.onEpisodeLeft);
   onEpisodeLeftRef.current = p.onEpisodeLeft;
   const defaultsRef = useRef({
-    resumeSeason: item.resumeSeason,
-    resumeEpisode: item.resumeEpisode,
+    item,
     firstDownloadedSeason,
     seasonGroups,
   });
   defaultsRef.current = {
-    resumeSeason: item.resumeSeason,
-    resumeEpisode: item.resumeEpisode,
+    item,
     firstDownloadedSeason,
     seasonGroups,
   };
@@ -76,21 +66,18 @@ function useEpisodeNavSync(p: EpisodeNavSyncParams) {
     const d = defaultsRef.current;
     const nextSeason = resolveInitialSeason({
       initialSeason,
-      resumeSeason: d.resumeSeason,
+      resumeSeason: d.item.resumeSeason,
       firstDownloadedSeason: d.firstDownloadedSeason,
     });
     const nextEp = resolveInitialEpisode(d.seasonGroups, nextSeason, {
       initialEpisode,
-      resumeEpisode: d.resumeEpisode,
+      resumeEpisode: d.item.resumeEpisode,
     });
     // One picked in the player was saved already, and the time can still be from the last video
     if (nextSeason === playingRef.current.season && nextEp === playingRef.current.episode) return;
     onEpisodeLeftRef.current();
-    const nextEpObj = d.seasonGroups
-      .flatMap((g) => g.episodes)
-      .find((e) => (e.season ?? 1) === nextSeason && e.number === nextEp);
     setPlayingSeason(nextSeason);
-    setBrowsingSeason(nextEpObj?.displaySeason ?? nextSeason);
+    setBrowsingSeason(episodeDisplaySeason(d.item, nextSeason, nextEp));
     setEpNum(nextEp);
   }, [initialSeason, initialEpisode, setPlayingSeason, setBrowsingSeason, setEpNum]);
 
@@ -106,10 +93,10 @@ function useEpisodeNavSync(p: EpisodeNavSyncParams) {
     const nextEp = resolveInitialEpisode(seasonGroups, nextSeason, { resumeEpisode: item.resumeEpisode });
     if (nextEp > 0) {
       setPlayingSeason(nextSeason);
-      setBrowsingSeason(findEpisodeDisplaySeason(item.episodes, nextSeason, nextEp));
+      setBrowsingSeason(episodeDisplaySeason(item, nextSeason, nextEp));
       setEpNum(nextEp);
     }
-  }, [hasEpisodes, p.epNum, initialEpisode, initialSeason, item.resumeSeason, item.resumeEpisode, firstDownloadedSeason, seasonGroups, item.episodes, p.playingSeason, setPlayingSeason, setBrowsingSeason, setEpNum]);
+  }, [hasEpisodes, p.epNum, initialEpisode, initialSeason, item, firstDownloadedSeason, seasonGroups, p.playingSeason, setPlayingSeason, setBrowsingSeason, setEpNum]);
 }
 
 function useEpisodeAdjacency(
@@ -167,7 +154,7 @@ export function useWatchEpisodeState(options: UseWatchEpisodeStateOptions) {
     resolveInitialEpisode(seasonGroups, playingSeason, { initialEpisode, resumeEpisode: item.resumeEpisode })
   );
   const [browsingSeason, setBrowsingSeason] = useState(() =>
-    findEpisodeDisplaySeason(item.episodes, playingSeason, epNum)
+    episodeDisplaySeason(item, playingSeason, epNum)
   );
   const [keepsReleaseOrder, setInReleaseOrder] = useReleaseOrder(item);
   const showsAll = keepsReleaseOrder && shownGroups.length > 1;

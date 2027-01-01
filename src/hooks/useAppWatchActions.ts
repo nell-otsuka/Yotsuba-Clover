@@ -90,10 +90,21 @@ function buildPlaybackActions({ data, nav, modals, external, router, notify, set
   };
 
   const loadSeasons = async (item: MediaItem): Promise<MediaItem | null> => {
-    if (item.episodes?.length) return item;
+    const hasListed = (target: MediaItem) =>
+      Boolean(target.episodes?.length) &&
+      (!target.entryId || target.episodes!.some((ep) => !ep.unlisted));
+    if (item.episodes?.length) {
+      if (hasListed(item)) return item;
+      notify('Not Listed Yet', item.title, 'warning');
+      return null;
+    }
     const full = { ...item, ...(await data.library.loadItemDetail(item)) };
-    if (full.episodes?.length) return full;
-    notify('Could Not Load Seasons', item.title, 'warning');
+    if (hasListed(full)) return full;
+    notify(
+      full.entryId && full.episodes?.length ? 'Not Listed Yet' : 'Could Not Load Seasons',
+      item.title,
+      'warning'
+    );
     return null;
   };
 
