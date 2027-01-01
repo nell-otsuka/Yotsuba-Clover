@@ -1,11 +1,18 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-29 | Latest change: automatic downloads tested with real services | Next: open issues | Release: `v0.6.0-alpha.3`
+> Updated: 2027-01-01 | Latest change: new specials can be downloaded (#672) | Next: **#673, AniList mode is unfinished** | Release: `v0.6.0-alpha.3`
+
+## Start Here: AniList Mode Is Unfinished (#673)
+- **It was reported as complete and is not.** With AniList chosen for anime series, the cards, titles, dates, episode count and schedule come from AniList. The episode list on a page is still built only from what TMDB and TheTVDB list.
+- **What that does:** an episode they do not list yet is missing (`AniList: 0 / 2` with one episode shown), and an entry made of specials shows their number (`Special 42` instead of Episode 1).
+- **The rule of the owner:** when AniList is chosen, it decides everything that is shown about an anime. The other sites are only for files, downloads, and what AniList does not have. No rules for single titles, and nothing is hidden.
+- No code was changed for it yet. #673 has what was checked in the code, what was not, and when it is done.
+- **Also open, in the same issue:** Pick Release drops releases that are named after the AniList entry, and automatic download of something already out was never tested up to a real download.
 
 ## Active Hardening Program (Issues #641 - #644)
 ### Live Repo State
 - **Zero-debt mode:** there is no `arch-baseline.json`, so every violation of the architecture check blocks. CI has 5 checks, and all have to be green.
-- **#641 - #644 are complete and live** since `v0.6.0-alpha.3`. The review fixes below need `npm run build` and a restart of the server.
+- **#641 - #644 are complete and live** since `v0.6.0-alpha.3`. The review fixes below are live too.
 - **Independent Re-Audit #1:** completed across `#641` (`a000106`) and `#642` (`521105b`) with 0 Critical/High issues.
 - **Final Convergence Audit:** completed across `#643`, `#644`, and `server/` - found and resolved 2 High issues (nested `ChatColorButton` keyboard nav in `WatchPartiesMenu`; SSRF/DNS-pinning + 10 MB cap in `ProwlarrClient.fetchTorrent` via `safeTorrentFetch.ts`), leaving **0 Critical / 0 High** issues.
 - **What #641 brought:**
@@ -35,13 +42,13 @@
 - **Hardening Program (`#641` - `#644`) + Final Convergence Audit:** Complete (0 Critical/High issues remaining).
 
 ### Operational Constraints
-- **Do NOT touch Tailscale** and do NOT restart/disrupt the running live server unless explicitly asked.
+- **Do NOT touch Tailscale** or other services. Yotsuba itself always goes live without asking: save a copy of `server/data`, `dist` and `dist-server`, build, restart, and check `/api/health` (see AGENTS.md).
 - **Run `npm run test` standalone** (never concurrently with builds or linting) to avoid `resilience.test.ts` parallel-load flakes.
 - **Keep `docs/HANDOFF.md` updated inside every milestone PR.**
 - **PowerShell 5.1:** No `&&`/`||`; ensure Node.js is on `PATH` when running `npm`/`node`/`npx`; scope `$env:GH_TOKEN` for the repo owner inside `try/finally`; run `scripts/check-private.sh` on staged added lines before committing.
 - **Conventions:** ASCII `-` only, zero private data, zero tool/AI attribution or `Co-Authored-By:`, no slang/codenames.
 
-## Latest Highlights (PR #346 - #639)
+## Latest Highlights (PR #346 - #672)
 - **Review of the Whole Code (2026-12-29):**
   - **Watch party:** the room hears about the end of the last episode, media keys and Picture-in-Picture (`onViewerPause`), and a video opened while joining. Try Again keeps the place of the room (`startAtZero` belongs to one item).
   - **Downloads:** a movie is added to Radarr before its download starts, also on Try Again. A torrent that is gone is never taken for finished, and a download that another one replaces cannot be started again meanwhile (`replacingIds`).
@@ -88,7 +95,6 @@
 - **Discover Has Two Sources:** the Anime tab is AniList, where every entry (season, movie, special) is a card of its own. Movies and TV Shows are TMDB through Seerr, without anime when this server has an anime library. There is no tab for everything and no genre filter.
   - A card of AniList has `anilist` with its id and, when the id list knows it, the title it belongs to (`titleKey`). Its buttons act on that title (`useAnimeCards.ts`), so adding one season adds the series. With several entries for one title (`isShared`) the card only says that the series is in the library, since nobody knows yet which season is installed.
   - AniList only finds whole words and only links entries next to each other. `AnimeFamily` follows the links through the whole series, for the search (`findSeries`) and for Related on a card.
-  - New entries that no list has: `findStart` also takes the special of that very day (never when there are more than the entry has), and an entry keeps the series before it for its first 30 days. What came out in the last two days is wanted and searched for when automatic download is turned on. Seeders of a download count everyone who shares it, of the release with the fewest.
   - One page is one request to AniList. Lists are kept 10 minutes and searches an hour, for everyone (`keptAnswers.ts`). Looking around stops at 20 requests a minute, so the rest is left for saving (`anilistRequest.ts`).
 - **Filter by AniList Status (#555):** anime collections and the Anime tab of Discover have a filter for the status on AniList, only with a connected account (`?list=planning`). `AniListHistory.createStatusFinder` gives each library title every status its seasons have (`listStatuses`). In Discover, `AnimeDiscover.list` asks AniList about the entries of that status (`ids`), so it also shows what is not installed, not out yet or little known, and the other filters and the sorting still apply.
 - **Number of Rewatches (#557):** the AniList dialog shows how often something was seen again, says which rewatch is running, and changes the number. `complete` in `utils/anilist.ts` counts a rewatch that is set to Completed by hand, so a change of mind takes it back. What is played is counted by the server (`planAniListUpdate`), also when the number was raised on AniList meanwhile. Each AniList entry has its own number.
@@ -108,8 +114,10 @@
 - **Openings Stay Green (#535):** `SliderBar.tsx` draws openings and endings above the watched part, brighter there, with dark edges so they also show on a green accent.
 - **Quality List (#534):** `videoQuality.ts` lists every size smaller than the original. A size gets its share of the original rate, and at most the fixed one. Jellyfin shrinks the picture when a rate is low for its size (`ResolutionNormalizer`), so `bitrateOf` goes up until its estimate is above that limit. The height and rate of the original are in the stream address (`source`), so the rate played is the one in the list. Measured on Jellyfin 12.4.
 - **A Card for Each AniList Entry:** Settings -> Library -> Anime says for series and for movies whether anime follows AniList (`animeSeries`, `animeMovies`). New servers start with AniList. One that was in use before stays with TMDB until an admin switches.
+  - **Unfinished (#673):** the episodes of a card are only those that TMDB or TheTVDB list, and several labels show their numbers.
   - A card has the id `al-<entry>` and an `entryId`. `animeCards.ts` divides the files of a series, `animeLibrary.ts` puts the cards in the library, and `animeCardDetail.ts` makes the page. Episodes keep the season and number of TheTVDB for everything that acts on files, and `place` is their number on the card. Files that no entry has stay on a card for the rest of the series (`jf-<id>`).
   - Which episodes an entry has comes from the id list (`animePlaces.ts`), then from its own link (`animeLinks.ts`): what an admin picked with Change Link, its series on TheTVDB, sequels, or one sure name on TMDB. An announced season goes to the series of its prequel until its episodes are listed.
+  - New entries that no list has: `findStart` also takes the special of that very day (never when there are more than the entry has), and an entry keeps the series before it for its first 30 days. What came out in the last two days is wanted and searched for when automatic download is turned on. Seeders of a download count everyone who shares it, of the release with the fewest.
   - The list is often behind Sonarr. With every episode of a series at hand (`isFull`), `animeSeries.ts` finds an entry by its first day when the list has no place or a wrong season, and `goOn` lets the last entry of a series go on while it airs. Installed files alone never decide that.
   - Before the switch the admin sees `GET /api/anime/report`. `AnimeMove` then copies the saved data to `copies/<time>`, takes over what people chose on AniList, and lets `AnimeFollower` follow single episodes where Sonarr followed the whole season. Nothing old is changed, so the way back is only the setting.
   - Everything that acts on a card takes exact episodes, never a season: two entries can share one.
@@ -180,7 +188,7 @@
 - **Schedule:** Shows the next three weeks of every library title, and only the next release of titles that have none in them (`pickUpcoming`), however far away. Dates come from Sonarr and Radarr. With cards, those of anime series come from AniList instead (`airings` in `anime-facts.json`, `listReleases`, `animeSchedule.ts`), with the clock time when AniList has one, and Sonarr's own ones only stay for a show in a TV library. What is installed says so. A season or special that has no card yet is shown too when any part of its series is in the library (`partsUpcoming`). Titles they do not know, such as saved ones, use the TMDB dates in `title-facts.json` (`findUpcoming`, `mergeSchedule`). Coming Soon on the home page stays within three weeks.
 - **Automatic Downloads (#656):** Admins turn on that the next releases of a title are downloaded by themselves, on its row in the schedule or in the menu of its page (`useAutoDownloads.ts`, `upcomingDownloads.ts`). Sonarr and Radarr do it, with their own choice of release, so Yotsuba and they never download the same thing. What is on is read from them, and is on too when it was set there.
   - A movie is monitored in Radarr. A TV show gets its coming episodes monitored and `monitorNewItems: all`, and its latest season when the next episode is not listed yet. With cards, announced entries of a series with `all` count as on. An AniList entry is saved in `anime-follows.json`, and `AnimeFollower` monitors its episodes every day as TheTVDB lists them, also months later.
-  - Turning it off only stops what did not air yet. Older episodes that Sonarr still looks for stay. Specials of a show are never waited for.
+  - Turning it off only stops what did not air yet. Older episodes that Sonarr still looks for stay. Specials are waited for when they have a day to come. Those without one are mostly old extras.
   - **Wait for the loading:** Sonarr and Radarr load a new title in the background (seconds, or minutes for thousands of episodes) and then save it the way it was added. Anything changed before is lost without an error, so everything that changes a title calls `waitUntilLoaded` first.
   - Sonarr goes by TheTVDB and does not know every series on TMDB. `SeriesNumbers` finds the other number through Seerr, or in the id list where there is no Seerr.
 - **New Seasons:** The schedule also lists what is not monitored, when the title is in the library, so a new season shows up without a download. A season that started in the last 30 days, with the one before it installed, is `newSeason` (`findNewSeason`): admins see it under New Seasons on the Downloads page and as a dot in the menu. Nothing is downloaded by itself.
