@@ -47,7 +47,7 @@ export function hasUnannouncedGone(
 
 /** With the running numbers of its title, when that has no seasons of its own. */
 function withJoined(download: Download, items: MediaItem[]): Download {
-  const joined = findOwner(items, download)?.joined;
+  const joined = findOwner(items, download)?.joined ?? download.joined;
   return joined ? { ...download, joined } : download;
 }
 

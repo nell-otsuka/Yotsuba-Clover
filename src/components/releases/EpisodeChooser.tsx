@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { fetchReleaseContents } from '../../hooks/useReleaseSearch';
 import type { Download, EpisodeItem, MediaItem, ReleaseContents } from '../../types';
 import { formatNumbers, isEpisodeDownloading } from '../../utils/downloads';
-import { episodeTitle, shownNumber } from '../../utils/format';
+import { episodeTitle, isSpecialSeason, shownNumber } from '../../utils/format';
 import { estimateGB, isTooBig } from '../../utils/releaseChoices';
 import type { ReleaseChoice, ReleasePick } from '../../utils/releaseChoices';
 import { getInstalledSizeGB } from '../../utils/releases';
@@ -56,6 +56,20 @@ function resolveRows(
       release,
     })) ?? []
   );
+}
+
+function emptyChooserMessage(isSpecials: boolean, isJoined: boolean, season: number): string {
+  if (isSpecials) return 'It is not clear which files are specials';
+  if (isJoined) return 'None of these episodes are in this release';
+  return `Nothing of Season ${season} is in this release`;
+}
+
+function buildPicks(chosen: ChooserRow[]): ReleasePick[] {
+  const releases = [...new Set(chosen.map((row) => row.release))];
+  return releases.map((release) => ({
+    release,
+    episodes: chosen.filter((row) => row.release === release).flatMap((row) => row.numbers),
+  }));
 }
 
 /** Shows the episodes of a release, to download only some of them. */
@@ -117,22 +131,16 @@ export function EpisodeChooser({
   const isFrom = from >= 0 && open.every((row, i) => isTicked(row) === i >= from);
   const showNumbers = (own: number[]) =>
     formatNumbers(own.map((n) => shownNumber(item, n, season)));
-  const what = season === 0 ? 'Special' : 'Episode';
+  const isSpecials = isSpecialSeason(item, season);
+  const what = isSpecials ? 'Special' : 'Episode';
 
-  const pick = () => {
-    const releases = [...new Set(chosen.map((row) => row.release))];
-    onPick(
-      releases.map((r) => ({
-        release: r,
-        episodes: chosen.filter((row) => row.release === r).flatMap((row) => row.numbers),
-      }))
-    );
-  };
+  const pick = () => onPick(buildPicks(chosen));
 
   return (
     <>
       <EpisodeChooserHeader
         season={season}
+        isSpecials={isSpecials}
         choice={choice}
         hasMultipleReleases={Boolean(known)}
         onBack={onBack}
@@ -165,12 +173,10 @@ export function EpisodeChooser({
             <EpisodeChooserSkeleton />
           ) : rows.length === 0 ? (
             <p className="py-10 text-center text-sm text-zinc-300">
-              {season === 0
-                ? 'It is not clear which files are specials'
-                : `Nothing of Season ${season} is in this release`}
+              {emptyChooserMessage(isSpecials, Boolean(item.joined?.[season]), season)}
             </p>
           ) : (
-            <ul aria-label={season === 0 ? 'Specials' : 'Episodes'}>
+            <ul aria-label={isSpecials ? 'Specials' : 'Episodes'}>
               {rows.map((row) => (
                 <EpisodeChooserRow
                   key={row.key}

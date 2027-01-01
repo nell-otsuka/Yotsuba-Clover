@@ -1,5 +1,6 @@
 import { RefusedError } from '../arrRequest.js';
 import type { ArrSource } from '../arrRequest.js';
+import type { JoinedSeasons } from '../joinedSeasons.js';
 import type { ArrTitles } from './arrTitles.js';
 import type { DownloadManager } from './downloadManager.js';
 import {
@@ -41,6 +42,14 @@ interface CommandRecord {
   body?: { seriesId?: number; seasonNumber?: number; movieIds?: number[]; episodeIds?: number[] };
 }
 
+export type JoinedReader = (target: {
+  entryId?: number;
+  tmdbId: number;
+  format: string;
+  season: number | null;
+  episodes?: number[];
+}) => JoinedSeasons | undefined;
+
 /** Puts downloads of this app and those of Sonarr and Radarr into one list. */
 export class DownloadOverviewReader {
   /** The page asks every few seconds, so it shows what was there last when a service is slow. */
@@ -48,8 +57,20 @@ export class DownloadOverviewReader {
 
   constructor(
     private readonly manager: DownloadManager,
-    private readonly titles: ArrTitles
+    private readonly titles: ArrTitles,
+    private readonly readJoined?: JoinedReader
   ) {}
+
+  private attachJoined(view: DownloadView): DownloadView {
+    const joined = this.readJoined?.({
+      entryId: view.entryId,
+      tmdbId: view.tmdbId,
+      format: view.format,
+      season: view.season,
+      episodes: view.episodes.map((e) => e.number),
+    });
+    return joined ? { ...view, joined } : view;
+  }
 
   async read(): Promise<DownloadOverview> {
     const unreachable: string[] = [];
@@ -70,7 +91,7 @@ export class DownloadOverviewReader {
     const own = this.manager.list().map((r) => buildOwnDownloadView(r, this.manager));
     const torrents = this.manager.getTorrents();
     return {
-      downloads: [...own, ...others.flat()],
+      downloads: [...own, ...others.flat()].map((view) => this.attachJoined(view)),
       speedMBs: this.manager.isTorrentClientAnswering
         ? toMB(torrents.reduce((sum, t) => sum + t.dlspeed, 0))
         : null,

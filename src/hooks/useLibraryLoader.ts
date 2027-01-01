@@ -18,6 +18,12 @@ export function isNoAnswer(err: unknown): boolean {
   return !(err instanceof ApiError) || err.status >= 500;
 }
 
+function resolveJoined(old: MediaItem, fresh: MediaItem): MediaItem['joined'] {
+  if (fresh.joined) return fresh.joined;
+  // Keep an AniList card's loaded numbering when a list refresh lacks it
+  return fresh.seasonsCount === undefined || fresh.entryId ? old.joined : undefined;
+}
+
 export function mergeRefreshedItem(
   old: MediaItem,
   fresh: MediaItem,
@@ -29,8 +35,7 @@ export function mergeRefreshedItem(
     episodes: fresh.episodes && fresh.episodes.length > 0 ? fresh.episodes : old.episodes,
     seasons: fresh.seasons ?? old.seasons,
     seasonsCount: fresh.seasonsCount ?? old.seasonsCount,
-    // Both say how the seasons are shown, so they come from the same answer
-    joined: fresh.seasonsCount === undefined ? old.joined : fresh.joined,
+    joined: resolveJoined(old, fresh),
     hasSpecials: fresh.hasSpecials ?? old.hasSpecials,
     episodesCount: fresh.episodesCount ?? old.episodesCount,
     releaseDate: fresh.releaseDate || old.releaseDate,

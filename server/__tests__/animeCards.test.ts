@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { readCardId, readNumbers } from '../services/animeCards.js';
+import { fillCardEpisodes } from '../services/animeCardEpisodes.js';
+import { countOn } from '../services/animeStart.js';
+import { DownloadOverviewReader } from '../services/downloads/downloadOverview.js';
+import type { DownloadManager } from '../services/downloads/downloadManager.js';
+import type { ArrTitles } from '../services/downloads/arrTitles.js';
 import type { AnimeLibrary, SeriesOf } from '../services/animeLibrary.js';
 import type { JellyfinItemDto } from '../services/jellyfinClient.js';
 import { create, facts, HALVES } from './helpers/animeLibrary.js';
@@ -164,16 +169,77 @@ describe('the cards of a series', () => {
     const cards = await split(library, [item(), { ...saved, id: 'al-2', entryId: 2 } as never], input([file(1, 4)]));
     expect(cards.map(({ id, libraryStatus }) => [id, libraryStatus])).toEqual([['al-2', 'ready']]);
   });
-});
 
-describe('readNumbers', () => {
-  it('lists every number only when they do not simply go on', () => {
-    const at = (season: number, number: number, own: number) => ({ season, number, own });
-    expect(readNumbers([at(1, 13, 1), at(1, 14, 2), at(2, 1, 3)])).toEqual({ 1: { from: -11, to: 2 }, 2: { from: 3, to: 3 } });
-    expect(readNumbers([at(0, 2, 1), at(0, 5, 2)])[0]).toEqual({ from: 0, to: 2, numbers: { 2: 1, 5: 2 } });
+  it('fills joined on saved AniList cards and ignores stale TMDB joined', async () => {
+    const raw = { ...HALVES, 'anilist:3': { 'tvdb_show:5:s0': { '1-2': '42-43' } } };
+    const library = create(raw, [facts(1), facts(2), facts(3, { format: 'SPECIAL', episodes: 2 })]);
+    const saved = item({
+      id: 'al-3',
+      entryId: 3,
+      libraryStatus: 'saved',
+      jellyfinId: undefined,
+      joined: { 1: { from: 1, to: 12 } },
+    });
+    const [card] = await split(library, [saved], input([]));
+    expect(card.joined).toEqual({ 0: { from: -40, to: 2, numbers: { 42: 1, 43: 2 } } });
+  });
+
+  it('fills unlisted episodes when AniList counts more than sites list, without ratio duplication', () => {
+    const ep = [{ season: 0, number: 25, own: 1, lastOwn: 2 }];
+    expect(fillCardEpisodes(ep, facts(1, { episodes: 2 }), () => undefined)).toHaveLength(1);
+    const filled = fillCardEpisodes(
+      [{ season: 0, number: 42, own: 1 }],
+      facts(1, { format: 'SPECIAL', episodes: 2, startDate: '2026-12-31', endDate: '2026-12-31' }),
+      () => undefined
+    );
+    expect(filled).toEqual([
+      { season: 0, number: 42, own: 1 },
+      { season: -1, number: 2, own: 2, unlisted: true },
+    ]);
+  });
+
+  it('emits single-span places from countOn when no site episodes are loaded yet', () => {
+    expect(countOn({ site: 'tvdb', id: 5 }, { season: 2, number: 3 }, [], 4)).toEqual([
+      { site: 'tvdb', show: 5, season: 2, spans: [{ entry: [1, 4], season: [[3, 6]] }] },
+    ]);
+  });
+
+  it('attaches AniList joined numbers to downloads in DownloadOverviewReader', async () => {
+    const manager = {
+      isTorrentClientAnswering: true,
+      list: () => [{
+        id: 'd1',
+        target: { tmdbId: 50, entryId: 3, format: 'anime-series', title: 'Special Entry' },
+        season: 0,
+        step: 'downloading',
+        startedAt: '2026-12-31T00:00:00Z',
+        parts: [],
+        episodes: [42],
+      }],
+      getTorrents: () => [],
+      getLivePart: () => undefined,
+      isCancelling: () => false,
+      freeGB: () => 100,
+    } as unknown as DownloadManager;
+    const titles = { sources: [] } as unknown as ArrTitles;
+    const joined = { 0: { from: -40, to: 2, numbers: { 42: 1, 43: 2 } } };
+    const reader = new DownloadOverviewReader(manager, titles, (t) => (t.entryId === 3 ? joined : undefined));
+    const overview = await reader.read();
+    expect(overview.downloads[0].joined).toEqual(joined);
+  });
+
+  it('reads the entry from the id of a card', () => {
+    expect(['al-12', 'al-0', 'al-x', 'jf-12', 'tmdb-tv-12'].map(readCardId)).toEqual([12, null, null, null, null]);
   });
 });
 
-it('reads the entry from the id of a card', () => {
-  expect(['al-12', 'al-0', 'al-x', 'jf-12', 'tmdb-tv-12'].map(readCardId)).toEqual([12, null, null, null, null]);
+describe('readNumbers', () => {
+  it('lists every number for season 0, mid-season starts, and uneven runs while skipping unlisted', () => {
+    const at = (season: number, number: number, own: number, unlisted?: true) => ({ season, number, own, unlisted });
+    expect(readNumbers([at(1, 13, 1), at(1, 14, 2), at(2, 1, 3), at(-1, 4, 4, true)])).toEqual({
+      1: { from: -11, to: 2, numbers: { 13: 1, 14: 2 } },
+      2: { from: 3, to: 3 },
+    });
+    expect(readNumbers([at(0, 2, 1), at(0, 5, 2)])[0]).toEqual({ from: 0, to: 2, numbers: { 2: 1, 5: 2 } });
+  });
 });

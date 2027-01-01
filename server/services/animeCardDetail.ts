@@ -1,5 +1,6 @@
 import type { AnimeLibrary } from './animeLibrary.js';
 import type { AnimeLinks } from './animeLinks.js';
+import { anilistAirDate } from './animeCardEpisodes.js';
 import { type CardEpisodeOf, type CardParts, describeKnown, type KnownText } from './animeCards.js';
 import { episodeKey } from './missingEpisodes.js';
 import {
@@ -21,7 +22,8 @@ function listCardEpisodes(
   own: CardEpisodeOf[],
   installed: Series['episodes'],
   texts: Map<string, KnownText>,
-  isSeen: (own: number) => boolean
+  isSeen: (own: number) => boolean,
+  fallbackDate: (own: number) => string
 ): DetailEpisode[] {
   const shown = new Map<string, DetailEpisode>();
   for (const episode of own) {
@@ -29,7 +31,12 @@ function listCardEpisodes(
     const text = known && texts.get(episodeKey(known.season, known.number));
     if (!file) {
       const key = episodeKey(episode.season, episode.number);
-      if (!shown.has(key)) shown.set(key, { ...describeKnown(episode, text), watched: isSeen(episode.own) });
+      if (!shown.has(key)) {
+        shown.set(key, {
+          ...describeKnown(episode, text, fallbackDate(episode.own)),
+          watched: isSeen(episode.own),
+        });
+      }
       continue;
     }
     for (const ep of installed.filter(({ jellyfinEpisodeId }) => jellyfinEpisodeId === file.item.Id)) {
@@ -54,13 +61,32 @@ async function findTitle(links: Pick<AnimeLinks, 'find'>, id: number) {
 
 function listEpisodes(card: CardParts, series: Series | undefined, known: KnownText[]) {
   const texts = new Map(known.map((ep) => [episodeKey(ep.season, ep.number), ep]));
+  const dateOf = (own: number) => anilistAirDate(card.facts, own);
   const list = (own: CardEpisodeOf[], isSeen: (own: number) => boolean) =>
-    listCardEpisodes(own, series?.episodes ?? [], texts, isSeen);
+    listCardEpisodes(own, series?.episodes ?? [], texts, isSeen, dateOf);
   const { joined } = card.fields;
   const placeOf = (season: number, number: number) =>
     joined[season] && (joined[season].numbers?.[number] ?? number + joined[season].from - 1);
-  const episodes = list(card.episodes, (own) => own <= card.progress).map((ep) => ({
-    ...ep, place: placeOf(ep.season, ep.number), displaySeason: undefined, afterEpisode: undefined,
+  const listed = card.episodes.filter((ep) => !ep.unlisted);
+  const unlisted = card.episodes.filter((ep) => ep.unlisted);
+  const ownByKey = new Map(listed.map((ep) => [episodeKey(ep.season, ep.number), ep.own]));
+  const episodes = list(listed, (own) => own <= card.progress).map((ep) => ({
+    ...ep,
+    place: placeOf(ep.season, ep.number) ?? ownByKey.get(episodeKey(ep.season, ep.number)),
+    displaySeason: undefined,
+    afterEpisode: undefined,
+  }));
+  const pending = unlisted.map((ep) => ({
+    number: ep.own,
+    place: ep.own,
+    unlisted: true as const,
+    title: `Episode ${ep.own}`,
+    overview: '',
+    durationMin: 0,
+    airDate: dateOf(ep.own),
+    still: '',
+    downloaded: false,
+    watched: ep.own <= card.progress,
   }));
   // A recap stands between the episodes only when those are on this card
   const specials = list(card.specials, () => false).map((ep) => {
@@ -69,7 +95,7 @@ function listEpisodes(card: CardParts, series: Series | undefined, known: KnownT
     const isHere = typeof place === 'number' && place >= 0 && place <= joined[displaySeason!].to;
     return isHere ? { ...ep, place: place + 0.5 } : { ...ep, displaySeason: undefined, afterEpisode: undefined };
   });
-  return [...episodes, ...specials];
+  return [...[...episodes, ...pending].sort((a, b) => (a.place ?? a.number) - (b.place ?? b.number)), ...specials];
 }
 
 /** What TMDB says about the title, and what is installed of it. */

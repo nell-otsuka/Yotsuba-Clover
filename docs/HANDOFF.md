@@ -1,13 +1,13 @@
 # Project Handoff & Live State
 
-> Updated: 2027-01-01 | Latest change: new specials can be downloaded (#672) | Next: **#673, AniList mode is unfinished** | Release: `v0.6.0-alpha.3`
+> Updated: 2027-01-01 | Latest change: AniList mode episodes and numbering (#673) | Next: follow-up issues filed from #673 | Release: `v0.6.0-alpha.3`
 
-## Start Here: AniList Mode Is Unfinished (#673)
-- **It was reported as complete and is not.** With AniList chosen for anime series, the cards, titles, dates, episode count and schedule come from AniList. The episode list on a page is still built only from what TMDB and TheTVDB list.
-- **What that does:** an episode they do not list yet is missing (`AniList: 0 / 2` with one episode shown), and an entry made of specials shows their number (`Special 42` instead of Episode 1).
-- **The rule of the owner:** when AniList is chosen, it decides everything that is shown about an anime. The other sites are only for files, downloads, and what AniList does not have. No rules for single titles, and nothing is hidden.
-- No code was changed for it yet. #673 has what was checked in the code, what was not, and when it is done.
-- **Also open, in the same issue:** Pick Release drops releases that are named after the AniList entry, and automatic download of something already out was never tested up to a real download.
+## Latest Focus: AniList Mode Episodes (#673)
+- **Resolved in #673:** when AniList is chosen for anime series, AniList drives the episode list, episode count (`1..facts.episodes`, or `max(listed, airing)` while unknown), air dates AniList knows, and `Episode N` numbering everywhere (`DetailView`, `EpisodeList`, `ContinueWatchingCard`, `DownloadCard`, `ReleasePickerModal`, `EpisodeChooser`, `SubtitlesModal`, `PlayerControls`, confirmations, and schedule labels).
+- **Root cause of `Special 42`:** `AnimeLibrary.toCard()` did not attach `joined` on saved AniList cards, and `mergeRefreshedItem()` cleared `old.joined` during background library refreshes, so counted Season 0 entries fell back to `Special 42`.
+- **Unlisted episodes:** episodes not yet listed on TMDB or TheTVDB stay visible as `Episode N` with `unlisted: true`, cannot be picked in Pick Release, do not count as installed or missing-download errors, and upgrade cleanly once TMDB/TheTVDB lists them without shifting other numbers or losing watched state. Real `(season, number)` stays intact for files, routes, Jellyfin, Sonarr, and release names.
+- **Real-data audit:** across all 359 non-movie entries in cached `anime-facts.json`, 358 matched exactly (zero negative offsets without explicit `numbers`). The 1 difference is entry `97933`, where upstream `anibridge` maps TheTVDB `S0E6` as `1` and `S2E1-12` as `2..13` while AniList counts 12. Entry `195448` simulated with `S0E42` produces `Episode 1` (`42 -> 1`) and unlisted `Episode 2`.
+- **Follow-ups filed separately:** (1) Pick Release drops releases named after the AniList entry, and (2) automatic download of already-released items has not been tested end-to-end against a real Sonarr + torrent site.
 
 ## Active Hardening Program (Issues #641 - #644)
 ### Live Repo State

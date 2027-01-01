@@ -143,6 +143,17 @@ describe('mergeRefreshedItem', () => {
     expect(replaced.resumeMinutes).toBe(5);
     expect(replaced.resumeEpisode).toBe(2);
   });
+
+  it('keeps an AniList card joined map on refresh while still clearing TMDB mode joined', () => {
+    const joined = { 0: { from: -40, to: 1, numbers: { 42: 1 } } };
+    const cardOld = makeItem({ id: 'al-3', entryId: 3, libraryStatus: 'saved', seasonsCount: 1, joined });
+    const cardFresh = makeItem({ id: 'al-3', entryId: 3, libraryStatus: 'saved', seasonsCount: 1, joined: undefined });
+    expect(mergeRefreshedItem(cardOld, cardFresh, false).joined).toEqual(joined);
+
+    const tmdbOld = makeItem({ id: 'jf-1', libraryStatus: 'ready', seasonsCount: 1, joined: { 1: { from: 1, to: 12 } } });
+    const tmdbFresh = makeItem({ id: 'jf-1', libraryStatus: 'ready', seasonsCount: 2, joined: undefined });
+    expect(mergeRefreshedItem(tmdbOld, tmdbFresh, false).joined).toBeUndefined();
+  });
 });
 
 describe('useLibrary helpers and guards', () => {

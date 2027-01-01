@@ -260,9 +260,11 @@ export function keepEpisodeProgress(
   from: EpisodeItem[] | undefined
 ): EpisodeItem[] | undefined {
   if (!episodes || !from) return episodes;
-  const byKey = new Map(from.map((ep) => [`${ep.season ?? 1}:${ep.number}`, ep]));
+  const keyOf = (ep: EpisodeItem) =>
+    ep.place !== undefined ? `place:${ep.place}` : `${ep.season ?? 1}:${ep.number}`;
+  const byKey = new Map(from.map((ep) => [keyOf(ep), ep]));
   return episodes.map((ep) => {
-    const old = byKey.get(`${ep.season ?? 1}:${ep.number}`);
+    const old = byKey.get(keyOf(ep));
     return old ? { ...ep, watched: old.watched, progressPct: old.progressPct } : ep;
   });
 }

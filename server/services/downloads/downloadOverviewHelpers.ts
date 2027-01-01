@@ -1,6 +1,7 @@
 import type { DownloadRecord, DownloadStep, SubtitleState } from '../../store/downloadStore.js';
 import { toGB } from '../../utils/bytes.js';
 import type { ArrSource } from '../arrRequest.js';
+import type { JoinedSeasons } from '../joinedSeasons.js';
 import type { QbitTorrentDto } from '../qbitClient.js';
 import type { DownloadManager, LivePart } from './downloadManager.js';
 import { readGroup, readResolution, readSource } from './releaseName.js';
@@ -30,6 +31,8 @@ export interface DownloadView {
   season: number | null;
   /** Other seasons that are checked together with this one. */
   alsoSeasons?: number[];
+  /** Running AniList numbers when the server is in AniList mode. */
+  joined?: JoinedSeasons;
   step: DownloadStep;
   /** Only while there is no progress to show yet. */
   elapsedSeconds?: number;

@@ -1,4 +1,4 @@
-import type { MediaItem, Release, ReleaseProblem, SeasonChoice } from '../types';
+import type { JoinedSeasons, MediaItem, Release, ReleaseProblem, SeasonChoice } from '../types';
 import { formatGB, isInSeason } from './downloads';
 
 export type QualityFilter = 'all' | '2160' | '1080' | '720';
@@ -65,11 +65,14 @@ export function describeLanguage(
 export function listProblems(
   problems: ReleaseProblem[],
   season: SeasonChoice,
-  language: string
+  language: string,
+  joined?: JoinedSeasons
 ): string[] {
   return problems.flatMap((p) => {
     if (p === 'noSubtitles') return `No ${language} Subtitles`;
-    if (p === 'unconfirmed') return `${season === 0 ? 'Special' : 'Season'} Not Certain`;
+    if (p === 'unconfirmed') {
+      return `${season === 0 ? (joined?.[0] ? 'Episode' : 'Special') : 'Season'} Not Certain`;
+    }
     return PROBLEM_LABELS[p] ?? [];
   });
 }

@@ -1,5 +1,5 @@
 import type { EpisodeItem, MediaItem } from '../types';
-import { localTodayIso, shownNumber } from './format';
+import { isExtraSpecial, localTodayIso, shownNumber } from './format';
 
 export interface SeasonGroup {
   seasonNum: number;
@@ -38,8 +38,9 @@ function episodeSortKey(
     return [joined ? 1 : targetSeason, pos, 1, ep.number];
   }
   const ownSeason = ep.season ?? 1;
-  const pos = joined && ownSeason > 0 ? shownNumber({ joined }, ep.number, ownSeason) : ep.number;
-  return [joined && ownSeason > 0 ? 1 : ownSeason, pos, 0, ep.number];
+  const isJoined = Boolean(joined?.[ownSeason]) && !isExtraSpecial({ joined }, ownSeason, ep.number);
+  const pos = isJoined ? shownNumber({ joined }, ep.number, ownSeason) : ep.number;
+  return [isJoined ? 1 : ownSeason, pos, 0, ep.number];
 }
 
 export function compareEpisodes(
@@ -54,7 +55,7 @@ export function compareEpisodes(
 
 /** Not installed although it is out. Without a date, it counts as out. */
 export function isMissing(episode: EpisodeItem, today: string): boolean {
-  if (isOptionalRecap(episode)) return false;
+  if (episode.unlisted || isOptionalRecap(episode)) return false;
   return !episode.downloaded && !(episode.airDate.slice(0, 10) > today);
 }
 
@@ -170,7 +171,7 @@ export function getAdjacentEpisodes(
         .at(-1) ?? null,
     next: isNext ? installed : null,
     // Without a date, a later episode in the library shows that it is out
-    missing: !isNext && (isOut || installed) ? following[0] : null,
+    missing: !isNext && !following[0]?.unlisted && (isOut || installed) ? following[0] : null,
     afterMissing: isNext ? null : installed,
   };
 }

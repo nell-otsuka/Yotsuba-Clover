@@ -317,7 +317,9 @@ export function createAppServices(config: ServerConfig) {
     clients.jellyfin,
     clients.serverSettings
   );
-  const overview = new DownloadOverviewReader(downloads, clients.titles);
+  const overview = new DownloadOverviewReader(downloads, clients.titles, (target) =>
+    stores.animeLibrary.readJoined(target)
+  );
   const libraries = new LibraryManager(clients.jellyfin, clients.serverSettings);
   const animeDiscover = new AnimeDiscover(
     stores.animeIds,

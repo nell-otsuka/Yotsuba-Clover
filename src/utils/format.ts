@@ -170,6 +170,11 @@ export function isExtraSpecial({ joined }: JoinedOf, season: number, number: num
   return season === 0 && joined?.[0]?.numbers?.[number] === undefined;
 }
 
+/** True when season 0 holds standalone specials rather than an AniList entry's episodes. */
+export function isSpecialSeason({ joined }: JoinedOf, season: number): boolean {
+  return season === 0 && !joined?.[0];
+}
+
 /** The number an episode is shown with, which goes on through seasons that are one run. */
 export function shownNumber({ joined }: JoinedOf, epNumber: number, season = 1): number {
   const run = joined?.[season];
@@ -178,16 +183,22 @@ export function shownNumber({ joined }: JoinedOf, epNumber: number, season = 1):
 }
 
 /** The name of an episode. One without a name is called by its number. */
-export function episodeTitle(item: JoinedOf, { title, number, season }: EpisodeItem): string {
+export function episodeTitle(item: JoinedOf, { title, number, season, place, displaySeason }: EpisodeItem): string {
+  if (place !== undefined && displaySeason === undefined) {
+    return title === `Episode ${number}` ? `Episode ${place}` : title;
+  }
   return title === `Episode ${number}` ? `Episode ${shownNumber(item, number, season)}` : title;
 }
 
 /** Whether an episode of this title needs its season beside its number. */
 export function hasSeveralSeasons(
   item: SeasonsOf,
-  season = item.resumeSeason ?? 1
+  season = item.resumeSeason ?? 1,
+  number?: number
 ): boolean {
-  if (item.joined?.[season]) return false;
+  if (item.joined?.[season] && (number === undefined || !isExtraSpecial(item, season, number))) {
+    return false;
+  }
   return (item.seasonsCount ?? 1) > 1 || season !== 1;
 }
 
@@ -208,9 +219,12 @@ export function formatEpisodeName(item: SeasonsOf, epNumber: number, season = 1)
 /** "Episode 5.5" / "Ep 5.5" / "Recap" for in-season recaps, else standard episode naming. */
 export function formatEpisodeLabel(
   item: SeasonsOf,
-  ep: Pick<EpisodeItem, 'season' | 'number' | 'specialKind' | 'displaySeason' | 'afterEpisode'>,
+  ep: Pick<EpisodeItem, 'season' | 'number' | 'specialKind' | 'displaySeason' | 'afterEpisode' | 'place'>,
   compact = false
 ): string {
+  if (ep.place !== undefined && ep.displaySeason === undefined) {
+    return `${compact ? 'Ep' : 'Episode'} ${ep.place}`;
+  }
   if (ep.displaySeason !== undefined && ep.specialKind === 'recap') {
     const season = ep.displaySeason;
     const prefix = hasSeveralSeasons(item, season) ? `S${season} ` : '';

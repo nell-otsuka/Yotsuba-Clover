@@ -48,6 +48,10 @@ describe('release texts', () => {
 
   it('does not repeat as a problem what the row says already', () => {
     expect(listProblems(['quality', 'noSubtitles', 'fewSeeders'], 1, 'English')).toEqual(['No English Subtitles', 'Few Seeders']);
+    expect(listProblems(['unconfirmed'], 0, 'English')).toEqual(['Special Not Certain']);
+    expect(listProblems(['unconfirmed'], 0, 'English', { 0: { from: -40, to: 1, numbers: { 42: 1 } } })).toEqual([
+      'Episode Not Certain',
+    ]);
   });
 });
 

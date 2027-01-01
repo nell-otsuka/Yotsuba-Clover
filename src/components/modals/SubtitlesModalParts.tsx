@@ -4,7 +4,7 @@ import type { ManagedSubtitleTrack, SubtitleProviderStatus } from '../../api/sub
 import type { SubtitleScope } from '../../hooks/useSubtitlesModalActions';
 import type { EpisodeItem, MediaItem } from '../../types';
 import { nameSeason } from '../../utils/downloads';
-import { shownNumber } from '../../utils/format';
+import { isExtraSpecial, isSpecialSeason, shownNumber } from '../../utils/format';
 import type { SeasonGroup } from '../../utils/seasons';
 import { SelectMenu } from '../ui/SelectMenu';
 import type { ConfirmRequest } from './ConfirmDialog';
@@ -49,11 +49,19 @@ export function renderSubtitlePickers(args: {
       {args.showEpisodePicker && (
         <SelectMenu
           fullWidth
-          ariaLabel={args.season === 0 ? 'Special' : 'Episode'}
+          ariaLabel={
+            args.season !== undefined && isSpecialSeason(args.item, args.season)
+              ? 'Special'
+              : 'Episode'
+          }
           value={String(args.episode)}
           options={args.downloadedEpisodes.map((ep) => ({
             value: String(ep.number),
-            label: `${args.season === 0 ? 'Special' : 'Episode'} ${shownNumber(args.item, ep.number, args.season)}`,
+            label: `${
+              args.season !== undefined && isExtraSpecial(args.item, args.season, ep.number)
+                ? 'Special'
+                : 'Episode'
+            } ${shownNumber(args.item, ep.number, args.season)}`,
           }))}
           onChange={(value) => args.onSelectEpisode(Number(value))}
         />

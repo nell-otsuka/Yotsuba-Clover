@@ -98,4 +98,60 @@ describe('ReleasePickerModal and ArtworkPickerModal', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     spy.mockRestore();
   });
+
+  it('uses AniList episode labels and skips unlisted episodes while searching real season 0 numbers', async () => {
+    const searchSpy = vi
+      .spyOn(downloadsApi, 'searchReleases')
+      .mockImplementation(async (_item, _season, opts) => {
+        opts.onUpdate({
+          releases: [],
+          needsSubtitles: false,
+          sites: [{ name: 'Nyaa', state: 'done' }],
+          finished: true,
+        });
+      });
+    const card = createItem({
+      id: 'al-3',
+      entryId: 3,
+      format: 'anime-series',
+      libraryStatus: 'saved',
+      joined: { 0: { from: -40, to: 1, numbers: { 42: 1 } } },
+      episodes: [
+        {
+          season: 0,
+          number: 42,
+          place: 1,
+          title: 'Part One',
+          overview: '',
+          durationMin: 24,
+          airDate: '2026-12-31',
+          still: '',
+          downloaded: false,
+          watched: false,
+        },
+        {
+          number: 2,
+          place: 2,
+          unlisted: true,
+          title: 'Episode 2',
+          overview: '',
+          durationMin: 0,
+          airDate: '2026-12-31',
+          still: '',
+          downloaded: false,
+          watched: false,
+        },
+      ],
+    });
+    render(
+      <ReleasePickerModal request={{ item: card }} downloads={[]} freeGB={120} onClose={noop} onPick={noop} />
+    );
+    expect(await screen.findByText('No release found for Episode 1')).toBeInTheDocument();
+    expect(searchSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ tmdbId: card.tmdbId, title: card.title, format: card.format }),
+      0,
+      expect.objectContaining({ specials: [42] })
+    );
+    searchSpy.mockRestore();
+  });
 });

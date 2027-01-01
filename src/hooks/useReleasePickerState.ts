@@ -7,7 +7,14 @@ import {
   listSeasonDownloads,
   nameSeason,
 } from '../utils/downloads';
-import { formatSeason, isMovieFormat, localTodayIso, shownNumber } from '../utils/format';
+import {
+  formatSeason,
+  isExtraSpecial,
+  isMovieFormat,
+  isSpecialSeason,
+  localTodayIso,
+  shownNumber,
+} from '../utils/format';
 import {
   filterChoices,
   findBestChoice,
@@ -41,20 +48,22 @@ function getInitialSeason(item: MediaItem, seasons: SeasonGroup[], requested?: n
   if (isMovieFormat(item.format)) return null;
   const valid =
     (requested === 'all' && !item.entryId) || seasons.some((s) => s.seasonNum === requested) ? requested : undefined;
-  return valid ?? findNextSeason(seasons) ?? seasons[0]?.seasonNum ?? 1;
+  return valid ?? findNextSeason(seasons, undefined, item.joined) ?? seasons[0]?.seasonNum ?? 1;
 }
 
 function computeSeasonSelection(
+  item: MediaItem,
   group: SeasonGroup | undefined,
   season: SeasonChoice,
   running: Download[],
   chosenEpisode: number | null,
   instead?: Download
 ) {
-  const isSpecials = season === 0;
+  const isSeasonZero = season === 0;
+  const isSpecials = typeof season === 'number' && isSpecialSeason(item, season);
   const today = localTodayIso();
-  const aired = group && (isSpecials ? listOutSpecials : listAiredEpisodes)(group, today);
-  const isAiring = Boolean(aired) && !isSpecials;
+  const aired = group && (isSeasonZero ? listOutSpecials : listAiredEpisodes)(group, today);
+  const isAiring = Boolean(aired) && !isSeasonZero;
   const out = group ? (aired ?? group.episodes) : [];
   const outNumbers = out.map((e) => e.number);
   const missing = listMissing(out, (n) => isEpisodeDownloading(running, n));
@@ -69,7 +78,7 @@ function computeSeasonSelection(
       ? outNumbers.filter((n) => instead.episodes.some((e) => e.number === n))
       : [];
   const wanted = resolveWantedEpisodes(episode, again, missing, outNumbers);
-  return { isSpecials, isAiring, out, outNumbers, episode, again, wanted };
+  return { isSeasonZero, isSpecials, isAiring, out, outNumbers, episode, again, wanted };
 }
 
 function resolveWantedEpisodes(
@@ -94,16 +103,19 @@ function buildPickerOptions(
   const seasonOptions = [
     // The other seasons belong to other cards
     ...(item.entryId ? [] : [{ value: 'all', label: 'All Seasons' }]),
-    ...seasons.map((s) => ({
-      value: String(s.seasonNum),
-      label: `${formatSeason(s.seasonNum)}${item.joined?.[s.seasonNum] ? `, ${nameSeason(item, s.seasonNum)}` : ''}${describeInstalled(s)}`,
-    })),
+    ...seasons.map((s) => {
+      const base =
+        s.seasonNum === 0 && item.joined?.[0]
+          ? nameSeason(item, 0)
+          : `${formatSeason(s.seasonNum)}${item.joined?.[s.seasonNum] ? `, ${nameSeason(item, s.seasonNum)}` : ''}`;
+      return { value: String(s.seasonNum), label: `${base}${describeInstalled(s)}` };
+    }),
   ];
   const episodeOptions = [
     { value: 'all', label: isAiring || isSpecials ? 'All Available' : 'All Episodes' },
     ...out.map((e) => ({
       value: String(e.number),
-      label: isSpecials
+      label: isExtraSpecial(item, e.season ?? 1, e.number)
         ? `${e.number}. ${e.title}`
         : `Episode ${shownNumber(item, e.number, e.season)}`,
     })),
@@ -175,7 +187,7 @@ export function useReleasePickerState({
   freeGB,
   onPick,
 }: UseReleasePickerStateArgs) {
-  const seasons = groupEpisodesBySeason(item.episodes);
+  const seasons = groupEpisodesBySeason(item.episodes?.filter((ep) => !ep.unlisted));
   const [season, setSeason] = useState<SeasonChoice>(() =>
     getInitialSeason(item, seasons, requestedSeason)
   );
@@ -189,14 +201,15 @@ export function useReleasePickerState({
   );
   const runningIds = running.flatMap((d) => d.torrentHashes);
   const selection = computeSeasonSelection(
+    item,
     seasons.find((s) => s.seasonNum === season),
     season,
     running,
     chosenEpisode,
     instead
   );
-  const { isSpecials, isAiring, out, outNumbers, episode } = selection;
-  const searchEpisodes = isSpecials ? (episode !== null ? [episode] : outNumbers) : undefined;
+  const { isSeasonZero, isSpecials, isAiring, out, outNumbers, episode } = selection;
+  const searchEpisodes = isSeasonZero ? (episode !== null ? [episode] : outNumbers) : undefined;
   const { releases, isSearching, needsSubtitles, error, ...search } = useReleaseSearch(
     item,
     season,
@@ -210,7 +223,12 @@ export function useReleasePickerState({
     seasons, season, episode, isSpecials,
     showsEpisodes: outNumbers.length > 1,
     canChooseEpisodes: typeof season === 'number' && outNumbers.length > 1 && episode === null,
-    seasonLabel: typeof season === 'number' ? formatSeason(season) : undefined,
+    seasonLabel:
+      typeof season === 'number'
+        ? season === 0 && item.joined?.[0]
+          ? nameSeason(item, 0)
+          : formatSeason(season)
+        : undefined,
     ...options,
     changeSeason: (value: string) => { setSeason(value === 'all' ? value : Number(value)); setChosenEpisode(null); },
     changeEpisode: (value: string) => setChosenEpisode(value === 'all' ? null : Number(value)),

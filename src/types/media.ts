@@ -23,6 +23,8 @@ export interface EpisodeItem {
   afterEpisode?: number;
   /** Where it stands on the card of an AniList entry. In-season recaps are at halves. */
   place?: number;
+  /** Set for AniList episodes not listed by TMDB or TheTVDB yet. */
+  unlisted?: true;
   title: string;
   overview: string;
   durationMin: number;

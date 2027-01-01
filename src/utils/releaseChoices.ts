@@ -210,7 +210,7 @@ export function describeChoice(
   const episodes = listChosen(choice);
   if (!episodes) return 'Whole Season';
   // The menu above says already which special it is
-  if (season === 0 && episodes.length === 1 && choice.missing.length === 0) return '';
+  if (season === 0 && !joined?.[0] && episodes.length === 1 && choice.missing.length === 0) return '';
   return describeEpisodes(episodes, season, joined);
 }
 

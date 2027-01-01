@@ -10,7 +10,7 @@ import type {
 import { subtitlesApi } from '../api/subtitlesApi';
 import type { MediaItem } from '../types';
 import { nameSeason } from '../utils/downloads';
-import { isMovieFormat } from '../utils/format';
+import { isExtraSpecial, isMovieFormat, isSpecialSeason } from '../utils/format';
 import { resolvePlayableJellyfinId } from '../utils/playbackHelpers';
 import { groupEpisodesBySeason, pickDefaultSeason } from '../utils/seasons';
 import { useIsOpen } from './useIsOpen';
@@ -33,11 +33,12 @@ interface UseSubtitlesModalStateArgs {
 function buildScopeTabs(
   item: MediaItem,
   season: number | undefined,
+  episode: number | undefined,
   seasonCount: number
 ): { id: SubtitleScope; label: string }[] {
-  const tabs: { id: SubtitleScope; label: string }[] = [
-    { id: 'episode', label: season === 0 ? 'This Special' : 'This Episode' },
-  ];
+  const isSpecial =
+    season !== undefined && (episode !== undefined ? isExtraSpecial(item, season, episode) : isSpecialSeason(item, season));
+  const tabs: { id: SubtitleScope; label: string }[] = [{ id: 'episode', label: isSpecial ? 'This Special' : 'This Episode' }];
   // A card is no season, and its series has more than what is on it
   if (item.entryId) return [...tabs, { id: 'all', label: 'All Episodes' }];
   if (season !== undefined) {
@@ -235,8 +236,8 @@ export function useSubtitlesModalState({
   );
   const canBatchScope = !selection.isMovie && Boolean(item.jellyfinId) && totalDownloaded > 1;
   const scopeTabs = useMemo(
-    () => buildScopeTabs(item, selection.season, selection.seasons.length),
-    [item, selection.season, selection.seasons.length]
+    () => buildScopeTabs(item, selection.season, selection.episode, selection.seasons.length),
+    [item, selection.season, selection.episode, selection.seasons.length]
   );
   const cardEpisodes = useMemo(() => listCardEpisodes(item), [item]);
   const queries = useSubtitleQueries({

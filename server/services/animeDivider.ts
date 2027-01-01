@@ -8,6 +8,10 @@ import type { DatedEpisode } from './animeStart.js';
 export interface CardEpisode<File, Known> extends SeriesEpisode {
   /** How AniList counts it. */
   own: number;
+  /** Set when one site episode or file holds multiple AniList episodes. */
+  lastOwn?: number;
+  /** Set for AniList episodes not listed by TMDB or TheTVDB yet. */
+  unlisted?: true;
   file?: File;
   known?: Known;
 }
@@ -69,6 +73,34 @@ function addSpecials<File extends DatedEpisode, Known extends DatedEpisode>(
   }
 }
 
+function mergeListedEpisode<File extends DatedEpisode, Known extends DatedEpisode>(
+  card: DividedCard<File, Known>,
+  episode: Known,
+  match: { id: number; first: number; last: number },
+  target: { site: ListSite; listedSite: ListSite; showId: number; places?: ReturnType<AnimeSeries['listEntries']>[number]['places'] }
+): void {
+  const { first, last } = match;
+  const installed = card.episodes.find((ep) => ep.own === first);
+  if (installed) {
+    installed.known ??= episode;
+    if (last > first && (installed.lastOwn ?? installed.own) < last) installed.lastOwn = last;
+    return;
+  }
+  // Without places on the other site, both are taken to count the same
+  const real =
+    target.site === target.listedSite || !target.places?.length
+      ? episode
+      : findEpisode(target.places, { site: target.site, id: target.showId }, first);
+  if (!real) return;
+  card.episodes.push({
+    season: real.season,
+    number: real.number,
+    own: first,
+    ...(last > first ? { lastOwn: last } : {}),
+    known: episode,
+  });
+}
+
 /**
  * Divides a series into its AniList entries: what is installed, and what is only known. Both can
  * be numbered differently, so they meet by the number that AniList gives them.
@@ -91,22 +123,26 @@ export function divideSeries<File extends DatedEpisode, Known extends DatedEpiso
     cards.set(id, card);
     return card;
   };
-  for (const [file, { id, first }] of own.placed.owners) {
-    cardOf(id).episodes.push({ season: file.season, number: file.number, own: first, file });
+  for (const [file, { id, first, last }] of own.placed.owners) {
+    cardOf(id).episodes.push({
+      season: file.season,
+      number: file.number,
+      own: first,
+      ...(last > first ? { lastOwn: last } : {}),
+      file,
+    });
   }
 
   const site = files.length > 0 || ids.tvdb ? own.site : listed.site;
+  const showId = ids[site] ?? 0;
   const entries = new Map(series.listEntries(site, ids, files).map((entry) => [entry.id, entry.places]));
-  for (const [episode, { id, first }] of listed.placed.owners) {
-    const card = cardOf(id);
-    const installed = card.episodes.find((ep) => ep.own === first);
-    if (installed) installed.known ??= episode;
-    else {
-      const places = entries.get(id);
-      // Without places on the other site, both are taken to count the same
-      const real = site === listed.site || !places ? episode : findEpisode(places, { site, id: ids[site] ?? 0 }, first);
-      if (real) card.episodes.push({ season: real.season, number: real.number, own: first, known: episode });
-    }
+  for (const [episode, match] of listed.placed.owners) {
+    mergeListedEpisode(cardOf(match.id), episode, match, {
+      site,
+      listedSite: listed.site,
+      showId,
+      places: entries.get(match.id),
+    });
   }
   for (const card of cards.values()) card.episodes.sort((a, b) => a.own - b.own || a.number - b.number);
 

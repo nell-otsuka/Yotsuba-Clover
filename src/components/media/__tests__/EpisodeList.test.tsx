@@ -262,6 +262,40 @@ describe('EpisodeList', () => {
     expect(within(episode('Looking Back')).getByText('Recap')).toBeInTheDocument();
     expect(screen.getAllByText('Recap')).toHaveLength(1);
   });
+
+  it('shows AniList numbers for special-backed entries and hides Pick Release on unlisted episodes', () => {
+    const listed = createEpisode({
+      season: 0,
+      number: 42,
+      place: 1,
+      title: 'Part One',
+      downloaded: false,
+      airDate: '2026-12-20',
+    });
+    const unlisted = createEpisode({
+      season: undefined,
+      number: 2,
+      place: 2,
+      unlisted: true,
+      title: 'Episode 2',
+      downloaded: false,
+      airDate: '2026-12-20',
+      still: '',
+    });
+    renderList({
+      item: createItem({ id: 'al-3', entryId: 3, releaseStatus: 'Finished', joined: undefined }),
+      seasonGroups: [createGroup([listed, unlisted], 1)],
+      activeSeason: 1,
+      onPickRelease: vi.fn(),
+    });
+    expect(episode('Part One')).toHaveTextContent('Episode 1');
+    expect(episode('Part One')).not.toHaveTextContent('Special 42');
+    expect(episode('Part One')).toHaveTextContent('Pick Release');
+    expect(episode('Part One')).toBeEnabled();
+    expect(episode('Episode 2')).toHaveTextContent('Not Installed');
+    expect(episode('Episode 2')).not.toHaveTextContent('Pick Release');
+    expect(episode('Episode 2')).toBeDisabled();
+  });
 });
 
 describe('WatchEpisodeSidebar', () => {

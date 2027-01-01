@@ -38,8 +38,9 @@ interface UseSubtitleActionsArgs {
 
 /** For the card of an AniList entry, whose series has other episodes too. */
 export function listCardEpisodes({ entryId, episodes }: MediaItem): string | undefined {
-  if (!entryId || !episodes?.length) return undefined;
-  const inOrder = [...episodes].sort((a, b) => (a.season ?? 1) - (b.season ?? 1) || a.number - b.number);
+  const listed = episodes?.filter((e) => !e.unlisted);
+  if (!entryId || !listed?.length) return undefined;
+  const inOrder = [...listed].sort((a, b) => (a.season ?? 1) - (b.season ?? 1) || a.number - b.number);
   const ranges: { season: number; from: number; to: number }[] = [];
   for (const { season = 1, number } of inOrder) {
     const last = ranges.at(-1);

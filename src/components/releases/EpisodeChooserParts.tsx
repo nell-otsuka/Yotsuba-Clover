@@ -19,11 +19,13 @@ export interface ChooserRow {
 
 export function EpisodeChooserHeader({
   season,
+  isSpecials = season === 0,
   choice,
   hasMultipleReleases,
   onBack,
 }: {
   season: number;
+  isSpecials?: boolean;
   choice: ReleaseChoice;
   hasMultipleReleases: boolean;
   onBack: () => void;
@@ -36,7 +38,7 @@ export function EpisodeChooserHeader({
       </button>
       <div className="min-w-0 flex-1">
         <h3 className="text-sm font-semibold text-white">
-          Pick {season === 0 ? 'Specials' : 'Episodes'}
+          Pick {isSpecials ? 'Specials' : 'Episodes'}
         </h3>
         <MetaLine tight className="h-4 text-xs text-zinc-400">
           {[

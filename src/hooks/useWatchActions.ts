@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import type { MediaItem } from '../types';
 import { formatEpisodeLabel, formatEpisodeName } from '../utils/format';
 import { resolvePlayableJellyfinId } from '../utils/playbackHelpers';
+import { episodeDisplaySeason } from '../utils/seasons';
 import { reactToPick } from '../utils/watchPartyPick';
 import type { WatchProgressUpdate } from '../utils/watchProgress';
 import type { usePlayer } from './usePlayer';
@@ -39,14 +40,13 @@ function useEpisodeSelection(options: UseWatchActionsOptions) {
   const switchEpisode = useCallback(
     (nextEp: number, nextSeason: number) => {
       flushDirtyProgress();
-      const target = item.episodes?.find((e) => (e.season ?? 1) === nextSeason && e.number === nextEp);
       const nextId = resolvePlayableJellyfinId(item, nextEp, nextSeason);
       // Two episodes can share one file, which then just goes on
       if (sync.connected && nextId && nextId !== playableJellyfinId) {
         startAtZero(nextId);
       }
       setPlayingSeason(nextSeason);
-      setBrowsingSeason(target?.displaySeason ?? nextSeason);
+      setBrowsingSeason(episodeDisplaySeason(item, nextSeason, nextEp));
       setEpNum(nextEp);
       onEpisodeChange?.(nextSeason, nextEp);
       setCurrentTime(0);
