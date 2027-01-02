@@ -946,6 +946,25 @@ export const startServer = ({ dist, video, port = 0 }) =>
             return j(r, { username: null, signsIn, authorizeUrl: 'https://anilist.co/' });
           if (p === '/api/anilist/waiting')
             return j(r, { anilistName: 'mika', username: 'Mika' });
+          if (/^\/api\/playback\/[^/]+\/native-source$/.test(p))
+            return j(r, { streamPath: '/api/playback/native-stream/mock' });
+          if (/^\/api\/playback\/native-stream\/[^/]+\/sub\//.test(p)) {
+            r.writeHead(200, { 'content-type': 'text/vtt' });
+            return r.end('WEBVTT\n\n00:00.000 --> 01:20.000\nThe lamps are lit again tonight.\n');
+          }
+          if (/^\/api\/playback\/native-stream\/[^/]+$/.test(p)) {
+            const z = fs.statSync(video).size,
+              g = /bytes=(\d+)-(\d*)/.exec(q.headers.range || '');
+            const a = g ? +g[1] : 0,
+              b = g && g[2] ? +g[2] : z - 1;
+            r.writeHead(g ? 206 : 200, {
+              'content-type': 'video/mp4',
+              'accept-ranges': 'bytes',
+              'content-length': b - a + 1,
+              ...(g ? { 'content-range': `bytes ${a}-${b}/${z}` } : {}),
+            });
+            return fs.createReadStream(video, { start: a, end: b }).pipe(r);
+          }
           if (/^\/api\/playback\/[^/]+$/.test(p) || /^\/api\/playback\/[^/]+\/info$/.test(p))
             return j(r, {
               itemId: p.split('/')[3],

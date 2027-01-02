@@ -100,7 +100,7 @@ export function WatchView({
       : undefined;
 
   return (
-    <div className="relative flex flex-col gap-5">
+    <div className="watch-fs-page relative flex flex-col gap-5">
       {!controls.touch && (
         <WatchHeader
           item={item}
@@ -119,14 +119,18 @@ export function WatchView({
           sits next to the side pane under it. */}
       <div
         style={{ '--player-height': `${controls.playerHeight}px` } as CSSProperties}
-        className={`relative ${Z_CLASS.playerGrid} grid grid-cols-1 gap-5 [overflow-anchor:none] ${
+        className={`watch-fs-grid relative ${Z_CLASS.playerGrid} grid grid-cols-1 gap-5 [overflow-anchor:none] ${
           c.hasRightRail
             ? 'lg:grid-cols-[minmax(0,1fr)_280px] xl:grid-cols-[minmax(0,1fr)_340px]'
             : ''
         }`}
       >
         <div
-          className={c.effectiveTheaterMode ? 'contents' : 'flex flex-col gap-3.5 max-lg:contents'}
+          className={
+            c.effectiveTheaterMode
+              ? 'watch-fs-col contents'
+              : 'watch-fs-col flex flex-col gap-3.5 max-lg:contents'
+          }
         >
           <WatchPlayerContext value={watch}>
             <WatchLiveContext value={live}>

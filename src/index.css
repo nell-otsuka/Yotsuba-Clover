@@ -295,6 +295,19 @@ body:has(.window-fullscreen) .app-chrome {
   pointer-events: none;
 }
 
+/* Native video renders transparently under the webview, so hide surrounding watch content in fullscreen */
+body:has(.window-fullscreen.native-video-frame) .watch-fs-page > :not(:has(.window-fullscreen)),
+body:has(.window-fullscreen.native-video-frame) .watch-fs-grid > :not(.window-fullscreen):not(:has(.window-fullscreen)),
+body:has(.window-fullscreen.native-video-frame) .watch-fs-col > :not(.window-fullscreen) {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* Keep the top bar opaque over scrolling native video so frames do not ghost behind it */
+html[data-native-video='active'] header.app-chrome {
+  background-color: var(--bg-obsidian);
+}
+
 /* Punch through the webview when native in-app video renders underneath */
 html[data-native-video='active'],
 html[data-native-video='active'] body,
