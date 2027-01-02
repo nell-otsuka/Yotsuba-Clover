@@ -1,5 +1,6 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { getNativePlayer } from '../utils/nativePlayer';
 import {
   isTauriFullscreen,
   isTauriRuntime,
@@ -51,6 +52,36 @@ function useTauriFullscreenSync(
   });
 }
 
+function useNativeFullscreenSync(
+  isFullscreen: boolean,
+  setIsFullscreen: Dispatch<SetStateAction<boolean>>
+) {
+  const isFullscreenRef = useRef(isFullscreen);
+  isFullscreenRef.current = isFullscreen;
+  const bridge = getNativePlayer();
+  const enabled = Boolean(bridge?.capabilities.fullscreen);
+
+  useEffect(() => {
+    if (!enabled || !bridge) return;
+    return bridge.subscribe((event) => {
+      if (event.type === 'fullscreen') setIsFullscreen(event.isFullscreen);
+    });
+  }, [enabled, bridge, setIsFullscreen]);
+
+  useEffect(() => {
+    if (!enabled || !bridge) return;
+    return () => {
+      if (isFullscreenRef.current) void Promise.resolve(bridge.setFullscreen?.(false)).catch(() => {});
+    };
+  }, [enabled, bridge]);
+
+  useEscapeKey(isFullscreen && enabled, () => {
+    void Promise.resolve(bridge?.setFullscreen?.(false))
+      .then(() => setIsFullscreen(false))
+      .catch(() => {});
+  });
+}
+
 export function usePlayerFullscreen(
   playerRef: RefObject<HTMLDivElement | null>,
   isPlayingRef: RefObject<boolean>
@@ -58,6 +89,15 @@ export function usePlayerFullscreen(
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const toggleFullscreen = useCallback(() => {
+    const bridge = getNativePlayer();
+    if (bridge?.capabilities.fullscreen && bridge.setFullscreen) {
+      setIsFullscreen((prev) => {
+        const next = !prev;
+        void Promise.resolve(bridge.setFullscreen?.(next)).catch(() => {});
+        return next;
+      });
+      return;
+    }
     if (isTauriRuntime()) {
       void toggleTauriFullscreen()
         .then((nextFs) => setIsFullscreen(nextFs))
@@ -102,6 +142,7 @@ export function usePlayerFullscreen(
   }, []);
 
   useTauriFullscreenSync(isFullscreen, setIsFullscreen);
+  useNativeFullscreenSync(isFullscreen, setIsFullscreen);
 
   return { isFullscreen, toggleFullscreen };
 }

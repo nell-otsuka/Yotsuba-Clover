@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { FastForward } from 'lucide-react';
 import { MEDIA_FROST_PILL_CLASS } from '../../components/ui/overlayClasses';
-import { isTauriRuntime } from '../../utils/tauriDesktop';
+import { hasNativePlayer, usesWindowFullscreen } from '../../utils/nativePlayer';
 import { ChatPopups } from './ChatPopups';
 import { MpvScreen } from './MpvScreen';
 import { PlayerControls } from './PlayerControls';
@@ -19,8 +19,9 @@ export const WatchViewportArea = memo(function WatchViewportArea() {
   const c = useWatchPlayer();
   const { currentUser, sync, controls, player, stream, syncState } = c;
   const showMpv = controls.inMpv && !(stream.streamError && !stream.loadingStream);
+  const nativeFrame = hasNativePlayer() && !showMpv && Boolean(stream.playbackInfo);
   const frameClass = player.isFullscreen
-    ? isTauriRuntime()
+    ? usesWindowFullscreen()
       ? 'window-fullscreen fixed inset-0 z-50 h-screen w-screen flex-col rounded-none border-0 landscape:flex-row'
       : 'relative h-dvh flex-col rounded-none border-0 landscape:flex-row'
     : c.effectiveTheaterMode
@@ -30,7 +31,7 @@ export const WatchViewportArea = memo(function WatchViewportArea() {
   return (
     <div
       ref={controls.playerRef}
-      className={`group flex w-full overflow-hidden border border-white/[0.12] bg-black shadow-player select-none ${frameClass}`}
+      className={`group flex w-full overflow-hidden border border-white/[0.12] bg-black shadow-player select-none ${nativeFrame ? 'native-video-frame ' : ''}${frameClass}`}
     >
       <div
         onMouseMove={controls.touch ? undefined : controls.bumpControlsVisibility}

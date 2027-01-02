@@ -1,8 +1,13 @@
 # Project Handoff & Live State
 
-> Updated: 2027-01-02 | Latest change: PWA service worker precaching, compression, and faster startup (#680) | Next: native in-app libmpv release plan (bridge, Android, Desktop) | Release: `v0.6.0-alpha.3`
+> Updated: 2027-01-02 | Latest change: unified in-app nativePlayer bridge and NativeVideoViewport (#682) | Next: Phase 2 Android shell with embedded libmpv | Release: `v0.6.0-alpha.3`
 
-## Latest Focus: PWA Caching & Compression (#680)
+## Latest Focus: Unified In-App Native Player Bridge (#682)
+- **Bridge contract (`src/utils/nativePlayer.ts`):** defines `window.__YOTSUBA_NATIVE_PLAYER__` (`open`, `setPaused`, `seek`, `setSpeed`, `setVolume`, `setAudioTrack`, `setSubtitleTrack`, `setSubtitleScale`, `setViewportRect`, optional `setFullscreen`/`enterPip`/`captureFrame`/`openServerPicker`, `close`, and `subscribe`) plus helpers (`subtitleSizeToMpvScale`, `resolveNativeSubtitleSpec`, `buildNativeOpenRequest`, `decodeBase64Png`, `usesWindowFullscreen`, `canSwitchServer`, `switchServer`).
+- **Playback hook & viewport (`src/hooks/useNativePlayer.ts`, `src/hooks/nativePlayerEvents.ts`, `src/features/watch/NativeVideoViewport.tsx`):** generation-scoped lifecycle using ticketed `/api/playback/:itemId/native-source`, reactive command sync, `playLock` enforcement, `endedTooEarly` detection, 8s/`pagehide`/unmount progress flushing, and a transparent punch-through slot synced via `ResizeObserver`, scroll, resize, `visualViewport`, fullscreen, and theater mode.
+- **Shell wiring:** updated `WatchVideo.tsx`, `WatchViewportArea.tsx`, `AppShell.tsx`, `src/index.css` (scoped strictly to `html[data-native-video='active']`), `useFullscreenContainer.ts`, `usePlayerFullscreen.ts`, `useScreenshot.ts`, `PlayerControls.tsx`, `LoginScreen.tsx`, and `src/utils/pwa.ts` (skips SW registration inside native wrappers). Browser/PWA `<video>` + `hls.js` playback stays unchanged when no bridge is injected.
+
+## Previous Focus: PWA Caching & Compression (#680)
 - **Build-time service worker & pre-compression (`scripts/vitePwaPlugin.mjs` + `vite.config.ts`):** emits `dist/sw.js` precaching the app shell and `/assets/*` (keeping current hashed assets plus up to 24 older entries for already-open tabs), cache-first fonts, and never intercepts `/api/`, `/connect-anilist`, `/sw.js`, or range requests. Also generates sibling `.br` and `.gz` files for compressible build artifacts >= 1024 bytes.
 - **Server compression & cache headers (`server/middleware/compress.ts`, `server/appRoutes.ts`, `server/index.ts`):** serves pre-compressed static files with `Vary: Accept-Encoding` and `Cache-Control` (`immutable` for `/assets/*`, `no-cache` for `/`, `/index.html`, `/sw.js`, `max-age=86400` for other static assets), and Brotli/gzip-compresses `GET /api/*` JSON responses >= 1024 bytes without touching streams, binaries, or NDJSON.
 - **Artwork cache headers (`server/routes/libraryRoutes.ts`):** updated `custom-artwork` and `image` endpoints to `private, max-age=86400, stale-while-revalidate=604800`.

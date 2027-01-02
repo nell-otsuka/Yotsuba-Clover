@@ -12,6 +12,7 @@ describe('registerServiceWorker', () => {
       configurable: true,
     });
     delete (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
+    delete (window as { __YOTSUBA_NATIVE_PLAYER__?: unknown }).__YOTSUBA_NATIVE_PLAYER__;
   });
 
   function mockServiceWorker() {
@@ -58,6 +59,13 @@ describe('registerServiceWorker', () => {
   it('skips registration inside Tauri', () => {
     const { register } = mockServiceWorker();
     (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {};
+    registerServiceWorker({ isDev: false });
+    expect(register).not.toHaveBeenCalled();
+  });
+
+  it('skips registration when nativePlayer bridge is present', () => {
+    const { register } = mockServiceWorker();
+    (window as { __YOTSUBA_NATIVE_PLAYER__?: unknown }).__YOTSUBA_NATIVE_PLAYER__ = {};
     registerServiceWorker({ isDev: false });
     expect(register).not.toHaveBeenCalled();
   });

@@ -1,4 +1,5 @@
 import { useInsertionEffect, useState } from 'react';
+import { getNativePlayer } from '../utils/nativePlayer';
 import { isTouchDevice } from './useMediaQuery';
 
 interface FullscreenDocumentLike {
@@ -65,5 +66,5 @@ export function onPhoneTurned(run: (landscape: boolean) => void): () => void {
 /** Whether the browser exposes the standard HTMLVideoElement Picture-in-Picture API. */
 export function supportsPipToggle(): boolean {
   if (typeof document === 'undefined') return false;
-  return Boolean(document.pictureInPictureEnabled);
+  return Boolean(getNativePlayer()?.capabilities.pip) || Boolean(document.pictureInPictureEnabled);
 }
