@@ -70,7 +70,7 @@ function useSessionBootstrap(deps: SessionBootstrapDeps) {
         setWatchThresholds(thresholds ?? DEFAULT_WATCH_THRESHOLDS);
         setHost(info ?? FULL_HOST);
         setIsServerAnswering(true);
-        if (canViewAdminPages(user?.role)) await refreshAdminUsers();
+        if (canViewAdminPages(user?.role)) void refreshAdminUsers();
         if (active) setAuthLoading(false);
       } catch {
         if (!active) return;
@@ -189,7 +189,7 @@ function useAccountAuthActions(deps: AccountAuthDeps) {
     setCurrentUser(user);
     setWatchThresholds(thresholds ?? DEFAULT_WATCH_THRESHOLDS);
     setHost(info ?? FULL_HOST);
-    if (canViewAdminPages(user.role)) await refreshAdminUsers();
+    if (canViewAdminPages(user.role)) void refreshAdminUsers();
     else setAccounts([]);
     channelRef.current?.postMessage('changed');
     return user;

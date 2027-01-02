@@ -5,6 +5,7 @@ import App from './App';
 import { ConnectAniListScreen } from './features/anilist/ConnectAniListScreen';
 import { SyncplayPopoutView } from './features/watch/SyncplayPopoutView';
 import { isSyncplayPopoutWindow } from './utils/syncplayPopout';
+import { registerServiceWorker } from './utils/pwa';
 
 function pickScreen() {
   if (isSyncplayPopoutWindow()) return <SyncplayPopoutView />;
@@ -15,5 +16,7 @@ function pickScreen() {
 if ('scrollRestoration' in window.history) {
   window.history.scrollRestoration = 'manual';
 }
+
+registerServiceWorker();
 
 createRoot(document.getElementById('root')!).render(<StrictMode>{pickScreen()}</StrictMode>);

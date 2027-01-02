@@ -167,7 +167,7 @@ function registerArtworkReadRoutes(router: Router, deps: LibraryRoutesDeps): voi
     );
     if (result.status !== 200) { res.status(result.status).end(); return; }
     res.setHeader('Content-Type', result.contentType);
-    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.setHeader('Cache-Control', 'private, max-age=86400, stale-while-revalidate=604800');
     res.sendFile(result.filePath);
   });
 
@@ -191,7 +191,7 @@ function registerArtworkReadRoutes(router: Router, deps: LibraryRoutesDeps): voi
         return;
       }
       res.setHeader('Content-Type', type);
-      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.setHeader('Cache-Control', 'private, max-age=86400, stale-while-revalidate=604800');
       res.send(Buffer.from(await upstream.arrayBuffer()));
     } catch {
       res.status(502).end();

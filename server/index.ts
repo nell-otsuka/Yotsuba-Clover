@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import express from 'express';
 import { registerAppRoutes } from './appRoutes.js';
 import { createAppServices } from './appServices.js';
+import { createJsonCompression } from './middleware/compress.js';
 import { listServices, loadConfig } from './config.js';
 import type { ServerConfig } from './config.js';
 import { ensureBody } from './middleware/requestSafety.js';
@@ -22,6 +23,7 @@ export function createApp(config: ServerConfig) {
   app.use(express.json({ limit: '10mb' }));
   app.use(ensureBody);
   app.use(cookieParser());
+  app.use('/api', createJsonCompression());
 
   const services = createAppServices(config);
   registerAppRoutes(app, config, services);
