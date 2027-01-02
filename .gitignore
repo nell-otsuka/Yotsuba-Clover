@@ -29,3 +29,11 @@ release/
 
 # Built programs never belong in the repository
 /*.exe
+
+# Android build artifacts and signing keys
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/*.keystore
+android/*.jks

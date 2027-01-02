@@ -11,8 +11,10 @@ import { useWatchPlayer } from './WatchPlayerContext';
 import { WatchVideo } from './WatchVideo';
 
 // Phones and small tablets: edge to edge, and on top while the episodes scroll in portrait
-const TOUCH_FRAME =
-  'relative pointer-coarse:max-lg:-mx-3.5 pointer-coarse:max-lg:-mt-4 pointer-coarse:max-lg:w-auto pointer-coarse:max-lg:max-h-[calc(100dvh-4rem)] pointer-coarse:landscape:max-lg:aspect-auto pointer-coarse:landscape:max-lg:h-[calc(100dvh-4rem)] pointer-coarse:max-lg:rounded-none pointer-coarse:max-lg:border-0 pointer-coarse:sm:max-lg:-mx-7 pointer-coarse:sm:max-lg:-mt-6 pointer-coarse:portrait:max-lg:sticky pointer-coarse:portrait:max-lg:top-14 pointer-coarse:portrait:sm:max-lg:top-16 pointer-coarse:portrait:max-lg:z-30';
+const TOUCH_FRAME_BASE =
+  'relative pointer-coarse:max-lg:-mx-3.5 pointer-coarse:max-lg:-mt-4 pointer-coarse:max-lg:w-auto pointer-coarse:max-lg:max-h-[calc(100dvh-4rem)] pointer-coarse:landscape:max-lg:aspect-auto pointer-coarse:landscape:max-lg:h-[calc(100dvh-4rem)] pointer-coarse:max-lg:rounded-none pointer-coarse:max-lg:border-0 pointer-coarse:sm:max-lg:-mx-7 pointer-coarse:sm:max-lg:-mt-6';
+const TOUCH_FRAME_STICKY =
+  'pointer-coarse:portrait:max-lg:sticky pointer-coarse:portrait:max-lg:top-14 pointer-coarse:portrait:sm:max-lg:top-16 pointer-coarse:portrait:max-lg:z-30';
 
 /** The box with the video, its controls and the fullscreen chat. The time alone never renders it again. */
 export const WatchViewportArea = memo(function WatchViewportArea() {
@@ -20,13 +22,14 @@ export const WatchViewportArea = memo(function WatchViewportArea() {
   const { currentUser, sync, controls, player, stream, syncState } = c;
   const showMpv = controls.inMpv && !(stream.streamError && !stream.loadingStream);
   const nativeFrame = hasNativePlayer() && !showMpv && Boolean(stream.playbackInfo);
+  const touchFrame = nativeFrame ? TOUCH_FRAME_BASE : `${TOUCH_FRAME_BASE} ${TOUCH_FRAME_STICKY}`;
   const frameClass = player.isFullscreen
     ? usesWindowFullscreen()
       ? 'window-fullscreen fixed inset-0 z-50 h-screen w-screen flex-col rounded-none border-0 landscape:flex-row'
       : 'relative h-dvh flex-col rounded-none border-0 landscape:flex-row'
     : c.effectiveTheaterMode
-      ? `${TOUCH_FRAME} aspect-video rounded-2xl lg:col-span-2 lg:aspect-auto lg:h-[calc(100dvh-164px)] lg:min-h-[380px]`
-      : `${TOUCH_FRAME} aspect-video max-h-[calc(100dvh-180px)] rounded-2xl`;
+      ? `${touchFrame} aspect-video rounded-2xl lg:col-span-2 lg:aspect-auto lg:h-[calc(100dvh-164px)] lg:min-h-[380px]`
+      : `${touchFrame} aspect-video max-h-[calc(100dvh-180px)] rounded-2xl`;
 
   return (
     <div
