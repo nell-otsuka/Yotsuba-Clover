@@ -8,5 +8,8 @@
 !tsconfig.json
 !tsconfig.server.json
 !vite.config.ts
+!scripts
+scripts/*
+!scripts/vitePwaPlugin.mjs
 server/data
 **/__tests__

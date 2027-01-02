@@ -11,6 +11,7 @@ let
     ../package.json
     ../package-lock.json
     ../public
+    ../scripts/vitePwaPlugin.mjs
     ../server
     ../src
     ../tsconfig.json
