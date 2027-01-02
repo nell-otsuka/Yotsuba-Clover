@@ -78,11 +78,13 @@ export interface VideoViewportCallbacks {
 export interface VideoViewportRefs {
   /** Gives the page the video element, to read its exact time. */
   videoElementRef?: RefObject<HTMLVideoElement | null>;
+  /** Exposes the active native player's exact position reader. */
+  mpvPositionRef?: RefObject<(() => number) | null>;
   /** Exposes the PiP toggle handler to PlayerControls. */
   pipToggleRef?: RefObject<(() => void) | null>;
 }
 
-interface VideoViewportProps {
+export interface VideoViewportProps {
   source: VideoSourceState;
   playback: VideoPlaybackState;
   subtitles: VideoSubtitleState;
@@ -219,7 +221,7 @@ export function VideoViewport(props: VideoViewportProps) {
   );
 }
 
-function CenterPlayOverlay({
+export function CenterPlayOverlay({
   playLock,
   onClick,
   onDoubleClick,
@@ -242,7 +244,7 @@ function CenterPlayOverlay({
   );
 }
 
-function EmptyVideoBackdrop({
+export function EmptyVideoBackdrop({
   source,
   playback,
   onClick,

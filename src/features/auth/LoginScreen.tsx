@@ -4,7 +4,7 @@ import { ArrowRight, Loader2, Server } from 'lucide-react';
 import { BrandIcon } from '../../components/ui/BrandIcon';
 import { useLogin } from '../../hooks/useLogin';
 import type { UserAccount } from '../../types';
-import { isTauriRuntime, openServerPicker } from '../../utils/tauriDesktop';
+import { canSwitchServer, switchServer } from '../../utils/nativePlayer';
 
 interface LoginScreenProps {
   onLogin: (username: string, password: string) => Promise<UserAccount>;
@@ -179,10 +179,10 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
           />
         )}
 
-        {isTauriRuntime() && (
+        {canSwitchServer() && (
           <button
             type="button"
-            onClick={() => void openServerPicker()}
+            onClick={() => void switchServer()}
             className="inline-flex items-center justify-center gap-1.5 text-xs text-zinc-300 transition-colors hover:text-white"
           >
             <Server className="h-3.5 w-3.5" />

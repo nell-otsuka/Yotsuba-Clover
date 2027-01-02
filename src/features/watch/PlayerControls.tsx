@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Camera, MessageSquare, PictureInPicture2, VolumeX } from 'lucide-react';
 import { supportsPipToggle } from '../../hooks/useFullscreenContainer';
+import { getNativePlayer, hasNativePlayer } from '../../utils/nativePlayer';
 import { episodeTitle, formatTime, hasSeveralSeasons, shownNumber } from '../../utils/format';
 import { screenshotFileName } from '../../utils/screenshot';
 import { AniListPanel } from './AniListPanel';
@@ -86,7 +87,8 @@ function takeScreenshot({ item, player, epState, screenshot }: WatchPlayer) {
 
 function ScreenshotButton() {
   const watch = useWatchPlayer();
-  if (watch.controls.inMpv) return null;
+  const native = getNativePlayer();
+  if (watch.controls.inMpv || (hasNativePlayer() && !native?.capabilities.screenshot)) return null;
   return (
     <button
       type="button"
@@ -174,6 +176,7 @@ function TouchControls() {
               </button>
             )}
             <ScreenshotButton />
+            {Boolean(getNativePlayer()?.capabilities.pip) && <PipToggleButton />}
             <PlayerMenus />
             <ChatToggleButton />
           </>

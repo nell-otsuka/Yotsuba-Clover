@@ -295,6 +295,15 @@ body:has(.window-fullscreen) .app-chrome {
   pointer-events: none;
 }
 
+/* Punch through the webview when native in-app video renders underneath */
+html[data-native-video='active'],
+html[data-native-video='active'] body,
+html[data-native-video='active'] #root,
+html[data-native-video='active'] .app-shell-root,
+html[data-native-video='active'] .native-video-frame {
+  background-color: transparent !important;
+}
+
 /* Messages: down from the top on phones, in from the side next to a mouse */
 .toast-slot {
   --toast-from: translate3d(0, -100%, 0);

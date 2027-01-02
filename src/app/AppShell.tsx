@@ -57,7 +57,7 @@ export function AppShell({ controller, currentUser }: AppShellProps) {
     <FeaturesContext.Provider value={data.features}>
       <ContextMenuProvider closeKey={menuCloseKey}>
         <MediaMenuContext.Provider value={mediaMenu}>
-      <div className="relative min-h-screen bg-obsidian text-zinc-100 selection:bg-white selection:text-black">
+      <div className="app-shell-root relative min-h-screen bg-obsidian text-zinc-100 selection:bg-white selection:text-black">
         {detailBackdropUrl && (
           <div
             aria-hidden="true"

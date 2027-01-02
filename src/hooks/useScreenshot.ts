@@ -1,4 +1,5 @@
 import { RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import { decodeBase64Png, getNativePlayer } from '../utils/nativePlayer';
 import { readFileAsDataUrl } from '../utils/readFile';
 import { captureVideoFrame, downloadPicture } from '../utils/screenshot';
 import { isTauriRuntime, saveScreenshotToFolder } from '../utils/tauriDesktop';
@@ -35,6 +36,44 @@ async function copyToClipboard(pngPromise: Promise<Blob>): Promise<boolean> {
   }
 }
 
+async function captureCurrentFrame(
+  playerRef: RefObject<HTMLElement | null>
+): Promise<Blob | null> {
+  const video = playerRef.current?.querySelector('video');
+  if (video) return captureVideoFrame(video);
+  const nativeCapture = getNativePlayer()?.captureFrame;
+  if (!nativeCapture) return null;
+  const raw = await nativeCapture();
+  if (!raw) throw new Error('Could Not Take the Screenshot');
+  return decodeBase64Png(raw);
+}
+
+async function persistScreenshot(
+  png: Blob,
+  fileName: string,
+  copyPromise: Promise<boolean>,
+  show: (text: string, error?: boolean, preview?: string) => void
+): Promise<void> {
+  const [copied, saved] = await Promise.all([
+    copyPromise,
+    isTauriRuntime()
+      ? saveScreenshotToFolder(png, fileName).catch((err: unknown) =>
+          err instanceof Error ? err : new Error(String(err))
+        )
+      : Promise.resolve(null),
+  ]);
+  const preview = await readFileAsDataUrl(png).catch(() => undefined);
+  if (saved instanceof Error) {
+    show(copied ? 'Copied, Not Saved to the Folder' : 'Could Not Save the Screenshot', true);
+  } else if (saved) {
+    const folder = saved.split(/[\\/]/).slice(-2, -1)[0] || saved;
+    show(copied ? `Copied and Saved in ${folder}` : `Saved in ${folder}`, false, preview);
+  } else {
+    if (!copied) downloadPicture(png, fileName);
+    show(copied ? 'Screenshot Copied' : 'Screenshot Saved', false, preview);
+  }
+}
+
 /**
  * Takes a picture of the current video frame. The browser copies it to the clipboard; the
  * desktop app also saves it to its screenshot folder. Phones save it like any other download, and
@@ -65,12 +104,15 @@ export function useScreenshot(playerRef: RefObject<HTMLElement | null>, touch = 
 
   const takeScreenshot = useCallback(
     async (fileName: string) => {
-      const video = playerRef.current?.querySelector('video');
-      if (!video) {
+      const hasVideo = Boolean(playerRef.current?.querySelector('video') || getNativePlayer()?.captureFrame);
+      if (!hasVideo) {
         show('No Video Is Loaded', true);
         return;
       }
-      const pngPromise = captureVideoFrame(video);
+      const pngPromise = captureCurrentFrame(playerRef).then((blob) => {
+        if (!blob) throw new Error('No Video Is Loaded');
+        return blob;
+      });
       const copyPromise = touch ? Promise.resolve(false) : copyToClipboard(pngPromise);
 
       let png: Blob;
@@ -82,25 +124,7 @@ export function useScreenshot(playerRef: RefObject<HTMLElement | null>, touch = 
         return;
       }
 
-      const [copied, saved] = await Promise.all([
-        copyPromise,
-        isTauriRuntime()
-          ? saveScreenshotToFolder(png, fileName).catch((err: unknown) =>
-              err instanceof Error ? err : new Error(String(err))
-            )
-          : Promise.resolve(null),
-      ]);
-
-      const preview = await readFileAsDataUrl(png).catch(() => undefined);
-      if (saved instanceof Error) {
-        show(copied ? 'Copied, Not Saved to the Folder' : 'Could Not Save the Screenshot', true);
-      } else if (saved) {
-        const folder = saved.split(/[\\/]/).slice(-2, -1)[0] || saved;
-        show(copied ? `Copied and Saved in ${folder}` : `Saved in ${folder}`, false, preview);
-      } else {
-        if (!copied) downloadPicture(png, fileName);
-        show(copied ? 'Screenshot Copied' : 'Screenshot Saved', false, preview);
-      }
+      await persistScreenshot(png, fileName, copyPromise, show);
     },
     [playerRef, show, touch]
   );
