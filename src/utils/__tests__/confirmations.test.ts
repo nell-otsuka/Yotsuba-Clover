@@ -3,6 +3,7 @@ import {
   cancelDownloadRequest,
   deleteSeasonRequest,
   deleteTitleRequest,
+  markNotWatchedRequest,
   replaceReleaseRequest,
 } from '../confirmations';
 import { EpisodeItem } from '../../types';
@@ -51,6 +52,19 @@ describe('replaceReleaseRequest', () => {
 
   it('asks nothing when nothing goes', () => {
     expect(ask([3])).toBeNull();
+  });
+});
+
+describe('markNotWatchedRequest', () => {
+  it('supports both counted and unknown multi-episode unmarks', () => {
+    expect(markNotWatchedRequest(5, nothing)).toMatchObject({
+      title: 'Mark 5 Episodes as Not Watched?',
+      confirmLabel: 'Mark as Not Watched',
+    });
+    expect(markNotWatchedRequest(undefined, nothing)).toMatchObject({
+      title: 'Mark as Not Watched?',
+      confirmLabel: 'Mark as Not Watched',
+    });
   });
 });
 

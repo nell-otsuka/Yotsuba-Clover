@@ -7,7 +7,9 @@ import { isInLibrary, isUnreleasedTitle } from '../../utils/mediaFilters';
 import { canWatch } from '../../utils/watchAction';
 import { resumePercent } from '../../utils/watchProgress';
 import { CARD_BUTTON_CLASS, CardCover } from './CardCover';
+import { useContextMenuTrigger } from './contextMenuTrigger';
 import { DownloadBadge } from './DownloadBadge';
+import { useMediaMenu } from './MediaMenuContext';
 import { RatingLabel } from './RatingLabel';
 import { CardWatchButton } from './WatchButton';
 
@@ -127,6 +129,17 @@ export function PosterCard({
   onToggleInCatalog,
 }: PosterCardProps) {
   const { canDownload } = useFeatures();
+  const mediaMenu = useMediaMenu();
+  const contextHandlers = useContextMenuTrigger(
+    () =>
+      mediaMenu?.getTitleActions(item, {
+        onOpen,
+        onWatch,
+        onDownload,
+        onToggleInCatalog,
+        allowToggleInCatalog: Boolean(onToggleInCatalog) || item.inWatchlist,
+      }) ?? null
+  );
   const isReady = item.libraryStatus === 'ready';
   const isUnreleased = isUnreleasedTitle(item);
   const download = summarizeDownloads(item.downloads);
@@ -135,7 +148,7 @@ export function PosterCard({
   const formatTag = isMovie ? 'MOVIE' : 'SERIES';
 
   return (
-    <div className="group relative flex flex-col">
+    <div {...contextHandlers} className="context-menu-target group relative flex flex-col">
       <button
         type="button"
         onClick={() => onOpen(item)}

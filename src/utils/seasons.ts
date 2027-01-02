@@ -1,6 +1,6 @@
 import type { Download, EpisodeItem, MediaItem } from '../types';
 import { listSeasonDownloads } from './downloads';
-import { localTodayIso, shownSeason } from './format';
+import { isMovieFormat, localTodayIso, shownSeason } from './format';
 import { compareEpisodes, groupEpisodesBySeason, isCounted, isMissing, listRegular } from './seasonOrder';
 import type { SeasonGroup } from './seasonOrder';
 
@@ -156,4 +156,35 @@ export function pickDefaultSeason(seasonGroups: SeasonGroup[]): number | undefin
     seasons.find((g) => g.episodes.some((e) => !e.watched)) ??
     seasonGroups[0]
   )?.seasonNum;
+}
+
+/** Whether a movie, title, or season can be marked watched or not watched from loaded episodes. */
+export function computeDetailMarks(
+  item: MediaItem,
+  seasonGroup: SeasonGroup | undefined,
+  isMovie: boolean
+): { canMark: boolean; canUnmark: boolean } {
+  if (isMovie) {
+    return { canMark: !item.watched, canUnmark: Boolean(item.watched || item.resumeMinutes) };
+  }
+  const shownEpisodes = seasonGroup
+    ? seasonGroup.episodes
+    : (item.episodes ?? []).filter(isCounted);
+  return {
+    canMark: shownEpisodes.some((e) => e.downloaded && !e.watched),
+    canUnmark: shownEpisodes.some((e) => e.downloaded && (e.watched || e.progressPct)),
+  };
+}
+
+/** Mark capabilities for a card that may not have loaded its episode list yet. */
+export function computeSummaryMarks(item: MediaItem): { canMark: boolean; canUnmark: boolean } {
+  const isMovie = isMovieFormat(item.format);
+  if (isMovie || item.episodes) return computeDetailMarks(item, undefined, isMovie);
+  const hasFiles = Boolean(item.installedEpisodes);
+  return {
+    canMark: hasFiles && !item.watched,
+    canUnmark:
+      hasFiles &&
+      Boolean(item.watched || item.resumeMinutes || item.resumeEpisode || item.lastPlayedAt),
+  };
 }

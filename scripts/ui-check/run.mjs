@@ -87,7 +87,11 @@ async function check(size, part) {
       await sleep(300);
     }
     for (const tap of taps)
-      await (tap.startsWith('type:') ? page.type(tap.slice(5)) : page.tap(tap));
+      await (tap.startsWith('type:')
+        ? page.type(tap.slice(5))
+        : tap.startsWith('context:')
+          ? page.context(tap.slice(8))
+          : page.tap(tap));
     await sleep(400);
     await look(name);
     // The page would go back into the room by itself

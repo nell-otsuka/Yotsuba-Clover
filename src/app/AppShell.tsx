@@ -3,6 +3,8 @@ import { Sidebar } from '../components/layout/Sidebar';
 import { TopBar } from '../components/layout/TopBar';
 import type { TopBarWatchPartyProps } from '../components/layout/TopBar';
 import { BannerImage } from '../components/ui/BannerImage';
+import { ContextMenuProvider } from '../components/ui/ContextMenu';
+import { MediaMenuContext } from '../components/ui/MediaMenuContext';
 import { ViewBoundary } from '../components/ui/ViewBoundary';
 import type { AppController } from '../hooks/useAppController';
 import { FeaturesContext } from '../hooks/useFeatures';
@@ -11,6 +13,7 @@ import { isOpen, listNewSeasons, needsAttention } from '../utils/downloads';
 import { AppModals } from './AppModals';
 import { preloadAppViews } from './appLazyViews';
 import { AppViews } from './AppViews';
+import { buildMediaMenuResolver } from './mediaMenu';
 
 const PRELOAD_DELAY_MS = 1500;
 
@@ -45,9 +48,15 @@ export function AppShell({ controller, currentUser }: AppShellProps) {
   };
 
   const activeDownloads = data.downloads.downloads.filter(isOpen);
+  const routeTarget =
+    'itemId' in router.route ? router.route.itemId : 'id' in router.route ? router.route.id : '';
+  const menuCloseKey = `${currentUser.id}:${router.route.kind}:${routeTarget}`;
+  const mediaMenu = buildMediaMenuResolver(controller);
 
   return (
     <FeaturesContext.Provider value={data.features}>
+      <ContextMenuProvider closeKey={menuCloseKey}>
+        <MediaMenuContext.Provider value={mediaMenu}>
       <div className="relative min-h-screen bg-obsidian text-zinc-100 selection:bg-white selection:text-black">
         {detailBackdropUrl && (
           <div
@@ -107,6 +116,8 @@ export function AppShell({ controller, currentUser }: AppShellProps) {
 
         <AppModals controller={controller} currentUser={currentUser} />
       </div>
+        </MediaMenuContext.Provider>
+      </ContextMenuProvider>
     </FeaturesContext.Provider>
   );
 }

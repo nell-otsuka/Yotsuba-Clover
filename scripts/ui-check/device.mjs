@@ -108,6 +108,21 @@ export async function device(kind, base, out) {
       ],
     });
   }
+  const findElement = (l, tries = 15) =>
+    (async () => {
+      const find = () =>
+        js(
+          `(()=>{const find=root=>[...root?.querySelectorAll('button,a,input,[role=button]')??[]].filter(b=>b.getClientRects().length).find(b=>new RegExp(${JSON.stringify(l)}).test(b.getAttribute('aria-label')||b.textContent.trim()));const e=find([...document.querySelectorAll('[aria-modal=true],[role=listbox]')].at(-1))??find(document);if(!e)return null;e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return[r.x+r.width/2,r.y+r.height/2]})()`
+        );
+      let b = await find();
+      // The page may still be loading
+      for (let i = 0; !b && i < tries; i++) {
+        await sleep(100);
+        b = await find();
+      }
+      if (!b) return (errors.push('Not found: ' + l), null);
+      return b;
+    })();
   return {
     kind,
     w,
@@ -140,17 +155,8 @@ export async function device(kind, base, out) {
     },
     /** Looks in the open dialog first, since the page behind it cannot be used. */
     tap: async (l, tries = 15) => {
-      const find = () =>
-        js(
-          `(()=>{const find=root=>[...root?.querySelectorAll('button,a,input,[role=button]')??[]].filter(b=>b.getClientRects().length).find(b=>new RegExp(${JSON.stringify(l)}).test(b.getAttribute('aria-label')||b.textContent.trim()));const e=find([...document.querySelectorAll('[aria-modal=true],[role=listbox]')].at(-1))??find(document);if(!e)return null;e.scrollIntoView({block:'nearest'});const r=e.getBoundingClientRect();return[r.x+r.width/2,r.y+r.height/2]})()`
-        );
-      let b = await find();
-      // The page may still be loading
-      for (let i = 0; !b && i < tries; i++) {
-        await sleep(100);
-        b = await find();
-      }
-      if (!b) return (errors.push('Not found: ' + l), null);
+      const b = await findElement(l, tries);
+      if (!b) return null;
       if (mobile) {
         await call('Input.dispatchTouchEvent', {
           type: 'touchStart',
@@ -167,6 +173,29 @@ export async function device(kind, base, out) {
             clickCount: 1,
           });
       await sleep(500);
+      return b;
+    },
+    /** Right-clicks on mouse devices and long-presses on touch devices. */
+    context: async (l, tries = 15) => {
+      const b = await findElement(l, tries);
+      if (!b) return null;
+      if (mobile) {
+        await call('Input.dispatchTouchEvent', {
+          type: 'touchStart',
+          touchPoints: [{ x: b[0], y: b[1] }],
+        });
+        await sleep(550);
+        await call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      } else
+        for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased'])
+          await call('Input.dispatchMouseEvent', {
+            type,
+            x: b[0],
+            y: b[1],
+            button: type === 'mouseMoved' ? 'none' : 'right',
+            clickCount: 1,
+          });
+      await sleep(350);
       return b;
     },
     type: async (text) => {

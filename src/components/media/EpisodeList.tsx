@@ -17,11 +17,8 @@ import {
 import type { SeasonGroup } from '../../utils/seasons';
 import { ScrollRow } from '../ui/ScrollRow';
 import { localTodayIso } from './episodeDisplayState';
-import {
-  EpisodeDownloadLines,
-  EpisodeItemCard,
-  EpisodeListControls,
-} from './EpisodeListParts';
+import { EpisodeDownloadLines, EpisodeListControls } from './EpisodeListHeader';
+import { EpisodeItemCard } from './EpisodeListParts';
 
 interface EpisodeListProps {
   item: MediaItem;
