@@ -1,7 +1,10 @@
 import { useMemo, useState } from 'react';
-import { CalendarCheck, Check, Clock, Download, Loader2 } from 'lucide-react';
+import { CalendarCheck, CalendarX, Check, Clock, Download, Info, Loader2 } from 'lucide-react';
+import type { MenuAction } from '../../components/ui/ActionMenu';
 import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
+import { useContextMenuTrigger } from '../../components/ui/contextMenuTrigger';
 import { MediaImage } from '../../components/ui/MediaImage';
+import { useMediaMenu } from '../../components/ui/MediaMenuContext';
 import { SelectMenu } from '../../components/ui/SelectMenu';
 import type { AutoDownloads } from '../../hooks/useAutoDownloads';
 import { useFeatures } from '../../hooks/useFeatures';
@@ -94,10 +97,24 @@ function ScheduleEventCard({
   onOpenUnknown,
   automatic,
 }: ScheduleEventCardProps) {
+  const mediaMenu = useMediaMenu();
+  const { canDownload } = useFeatures();
   const { code, name } = splitSubtitle(event.subtitle);
+  const subtitle = [code, name].filter(Boolean).join(' ') || undefined;
   const time = formatAirTime(event);
   const media = findScheduleMediaItem(allItems, event.mediaId);
   const canOpen = Boolean(media || onOpenUnknown);
+  const contextHandlers = useContextMenuTrigger(() => {
+    if (media && mediaMenu) return mediaMenu.getTitleActions(media, { subtitle, onOpen: onOpenItem });
+    const actions: MenuAction[] = [];
+    if (onOpenUnknown) actions.push({ label: 'Open Details', icon: Info, onSelect: () => onOpenUnknown(event.mediaId) });
+    const title = titleOfEvent(event, media);
+    if (automatic?.isKnown && !event.isInstalled && title.tmdbId > 0 && canDownload(title.format)) {
+      const isOn = automatic.isOn(title);
+      actions.push({ label: isOn ? 'Stop Automatic Download' : 'Download Automatically', icon: isOn ? CalendarX : CalendarCheck, onSelect: () => automatic.toggle(title) });
+    }
+    return actions.length > 0 ? { title: event.title, subtitle, actions } : null;
+  });
   const content = (
     <>
       <MediaImage
@@ -137,7 +154,10 @@ function ScheduleEventCard({
   );
 
   return (
-    <div className="glass-panel flex items-center justify-between gap-2 rounded-2xl p-3 sm:gap-4 sm:p-4">
+    <div
+      {...contextHandlers}
+      className="context-menu-target glass-panel flex items-center justify-between gap-2 rounded-2xl p-3 sm:gap-4 sm:p-4"
+    >
       {canOpen ? (
         <button
           type="button"

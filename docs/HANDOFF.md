@@ -1,8 +1,14 @@
 # Project Handoff & Live State
 
-> Updated: 2027-01-01 | Latest change: AniList mode episodes and numbering (#673) | Next: follow-up issues filed from #673 | Release: `v0.6.0-alpha.3`
+> Updated: 2027-01-02 | Latest change: right-click and mobile long-press context menus (#678) | Next: follow-up issues filed from #673 | Release: `v0.6.0-alpha.3`
 
-## Latest Focus: AniList Mode Episodes (#673)
+## Latest Focus: Context Menus (#678)
+- **Desktop right-click:** opens a cursor-anchored popover (`ContextPopoverMenu`) with viewport edge flipping/clamping, WAI-ARIA `role="menu"` keyboard navigation (`ArrowUp`/`ArrowDown`/`Home`/`End`/`Tab`/`Escape` with focus restore), outside-click/scroll/blur/resize dismissal, and `Shift + Right-Click` native browser passthrough.
+- **Mobile long-press:** a 450ms hold (`useHoldGesture`, 10px movement slop, multi-touch/scroll cancellation, `.context-menu-target` touch-callout/user-select/image-drag suppression, post-hold synthetic click and delayed `contextmenu` suppression) opens `SheetPanel` (`ContextSheetMenu`).
+- **Coverage & architecture:** single `ContextMenuProvider` + pure UI `MediaMenuContext` (preserving `soc/ui-no-domain-imports`) wired across all 10 card/row surfaces (`PosterCard`, `ContinueWatchingCard`, `ComingSoonCard`, `SeasonRow`, `EpisodeItemCard`, `DownloadCard`, `RecentAdditions`, `NewSeasons`, `ScheduleEventCard`, `StorageItemRow`) with all existing buttons left intact at rest.
+- **Shared mark logic & safety:** moved `computeDetailMarks` into `src/utils/seasons.ts`, added `computeSummaryMarks`, and updated `markNotWatchedRequest` / `askToMark` to confirm unmarking multi-episode series even from summary cards before episodes finish loading.
+
+## Previous Focus: AniList Mode Episodes (#673)
 - **Resolved in #673:** when AniList is chosen for anime series, AniList drives the episode list, episode count (`1..facts.episodes`, or `max(listed, airing)` while unknown), air dates AniList knows, and `Episode N` numbering everywhere (`DetailView`, `EpisodeList`, `ContinueWatchingCard`, `DownloadCard`, `ReleasePickerModal`, `EpisodeChooser`, `SubtitlesModal`, `PlayerControls`, confirmations, and schedule labels).
 - **Root cause of `Special 42`:** `AnimeLibrary.toCard()` did not attach `joined` on saved AniList cards, and `mergeRefreshedItem()` cleared `old.joined` during background library refreshes, so counted Season 0 entries fell back to `Special 42`.
 - **Unlisted episodes:** episodes not yet listed on TMDB or TheTVDB stay visible as `Episode N` with `unlisted: true`, cannot be picked in Pick Release, do not count as installed or missing-download errors, and upgrade cleanly once TMDB/TheTVDB lists them without shifting other numbers or losing watched state. Real `(season, number)` stays intact for files, routes, Jellyfin, Sonarr, and release names.

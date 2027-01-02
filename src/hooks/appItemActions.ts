@@ -46,9 +46,24 @@ function buildConfirmActions(data: AppDataState, modals: AppModalsState) {
       const isChosen = choice.season === undefined ? isCounted(e) : season === choice.season;
       return isChosen && e.downloaded && Boolean(e.watched || e.progressPct);
     };
+    const isWholeSeriesUnmark =
+      !choice.watched &&
+      !choice.episodes &&
+      choice.season === undefined &&
+      !isMovieFormat(item.format);
+    const mark = () => void data.library.markWatched(item, choice);
+    if (isWholeSeriesUnmark && !item.episodes) {
+      if ((item.installedEpisodes ?? 0) > 1) {
+        setConfirmRequest(
+          markNotWatchedRequest(item.watched ? item.installedEpisodes : undefined, mark)
+        );
+      } else {
+        mark();
+      }
+      return;
+    }
     const count =
       choice.watched || choice.episodes ? 0 : (item.episodes ?? []).filter(isMarked).length;
-    const mark = () => void data.library.markWatched(item, choice);
     if (count > 1) setConfirmRequest(markNotWatchedRequest(count, mark));
     else mark();
   };

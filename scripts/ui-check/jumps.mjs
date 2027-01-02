@@ -87,7 +87,11 @@ async function check(size, queue) {
     await page.js(`document.cookie='lag=1;path=/'`);
     await page.go(url, taps.length ? 700 : 2600);
     for (const tap of taps) {
-      await (tap.startsWith('type:') ? page.type(tap.slice(5)) : page.tap(tap, 40));
+      await (tap.startsWith('type:')
+        ? page.type(tap.slice(5))
+        : tap.startsWith('context:')
+          ? page.context(tap.slice(8))
+          : page.tap(tap, 40));
     }
     if (taps.length) await sleep(1500);
     const jumps = JSON.parse((await page.js('JSON.stringify([...window.__jumps||[]])')) || '[]');

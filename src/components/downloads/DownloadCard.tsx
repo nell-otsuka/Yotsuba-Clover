@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { AlertTriangle, ChevronDown, ChevronUp } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronUp, Info } from 'lucide-react';
 import { useFeatures } from '../../hooks/useFeatures';
 import type { Download } from '../../types';
 import {
@@ -16,6 +16,7 @@ import {
 import { shownNumber } from '../../utils/format';
 import { ActionMenu } from '../ui/ActionMenu';
 import type { MenuAction } from '../ui/ActionMenu';
+import { useContextMenuTrigger } from '../ui/contextMenuTrigger';
 import { MediaImage } from '../ui/MediaImage';
 import { MetaLine } from '../ui/MetaLine';
 import { listActions } from './downloadActions';
@@ -233,11 +234,23 @@ export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
           episodes.map((e) => e.number),
           joined
         );
+  const contextHandlers = useContextMenuTrigger(() => {
+    const contextActions: MenuAction[] = [
+      ...(onOpen ? [{ label: 'Open Details', icon: Info, onSelect: () => onOpen(download) }] : []),
+      ...(main ? [main] : []),
+      ...(second ? [second] : []),
+      ...menu,
+    ];
+    return contextActions.length > 0
+      ? { title: download.title, subtitle: part.join(' '), actions: contextActions }
+      : null;
+  });
 
   return (
     <article
+      {...contextHandlers}
       aria-label={[download.title, ...part].join(', ')}
-      className="glass-panel relative flex flex-col gap-3 rounded-2xl p-3.5 has-[:focus-visible]:z-10 sm:flex-row sm:gap-4 sm:p-4"
+      className="context-menu-target glass-panel relative flex flex-col gap-3 rounded-2xl p-3.5 has-[:focus-visible]:z-10 sm:flex-row sm:gap-4 sm:p-4"
     >
       {onOpen && (
         <DownloadPosterButton

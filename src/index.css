@@ -548,3 +548,14 @@ body:has(.window-fullscreen) .app-chrome {
 .view-enter {
   animation: yotsuba-fade-in 220ms ease-out;
 }
+
+/* Long-press cards open a custom menu instead of native text selection or image popups */
+.context-menu-target {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.context-menu-target img {
+  -webkit-user-drag: none;
+}

@@ -7,7 +7,6 @@ import {
   groupEpisodesBySeason,
   groupForDisplay,
   hasSeasonPages,
-  isCounted,
   listDeletableSeasons,
   listSeen,
   pickDefaultSeason,
@@ -85,23 +84,6 @@ export function resolveDetailSeasonContext(
     hasManySeasons,
     hasCards: hasManySeasons || (!item.entryId && Boolean(item.hasSpecials)),
     deletableSeasons,
-  };
-}
-
-export function computeDetailMarks(
-  item: MediaItem,
-  seasonGroup: SeasonGroup | undefined,
-  isMovie: boolean
-): { canMark: boolean; canUnmark: boolean } {
-  if (isMovie) {
-    return { canMark: !item.watched, canUnmark: Boolean(item.watched || item.resumeMinutes) };
-  }
-  const shownEpisodes = seasonGroup
-    ? seasonGroup.episodes
-    : (item.episodes ?? []).filter(isCounted);
-  return {
-    canMark: shownEpisodes.some((e) => e.downloaded && !e.watched),
-    canUnmark: shownEpisodes.some((e) => e.downloaded && (e.watched || e.progressPct)),
   };
 }
 

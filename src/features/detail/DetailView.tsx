@@ -12,6 +12,7 @@ import { useReleaseOrder } from '../../hooks/useReleaseOrder';
 import type { NotifyFn } from '../../hooks/useToasts';
 import { useTrailers } from '../../hooks/useTrailers';
 import type { MediaItem } from '../../types';
+import { computeDetailMarks } from '../../utils/seasons';
 import { findWaiting, isSeen } from '../../utils/watchAction';
 import type { DetailActionBarHandlers } from './DetailActionBar';
 import { DetailActionBar } from './DetailActionBar';
@@ -20,7 +21,6 @@ import { DetailFacts } from './DetailFacts';
 import { DetailFooter } from './DetailFooter';
 import type { DetailSeasonContext } from './detailHelpers';
 import {
-  computeDetailMarks,
   computeHasPlayableMedia,
   filterDetailTrailers,
   hasSeenItemOrSeason,

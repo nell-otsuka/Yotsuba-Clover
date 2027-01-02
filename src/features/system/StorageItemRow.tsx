@@ -1,6 +1,8 @@
 import { Download, Trash2 } from 'lucide-react';
 import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
+import { useContextMenuTrigger } from '../../components/ui/contextMenuTrigger';
 import { MediaImage } from '../../components/ui/MediaImage';
+import { useMediaMenu } from '../../components/ui/MediaMenuContext';
 import type { MediaItem } from '../../types';
 import { formatReadableType, isMovieFormat } from '../../utils/format';
 import { formatLastWatched, formatStorageBytes, totalItemBytes } from '../../utils/storage';
@@ -32,12 +34,24 @@ export function StorageItemRow({
   onOpenReleases,
   onDeleteTitle,
 }: StorageItemRowProps) {
+  const mediaMenu = useMediaMenu();
   const bytes = totalItemBytes(item);
   const lastWatched = formatLastWatched(item.lastPlayedAt);
   const installedCount = formatInstalledCount(item);
+  const contextHandlers = useContextMenuTrigger(
+    () =>
+      mediaMenu?.getTitleActions(item, {
+        subtitle: bytes > 0 ? formatStorageBytes(bytes) : undefined,
+        onOpen: onOpenItem,
+        onDownload: canDownload ? onOpenReleases : undefined,
+      }) ?? null
+  );
 
   return (
-    <div className="flex flex-col gap-2.5 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 transition-colors hover:border-white/[0.12] hover:bg-white/[0.035] sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+    <div
+      {...contextHandlers}
+      className="context-menu-target flex flex-col gap-2.5 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 transition-colors hover:border-white/[0.12] hover:bg-white/[0.035] sm:flex-row sm:items-center sm:justify-between sm:gap-3"
+    >
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <button
           type="button"

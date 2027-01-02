@@ -51,9 +51,9 @@ export function deleteSeasonRequest(
 }
 
 /** For several episodes at once, since the marks cannot be brought back. */
-export function markNotWatchedRequest(count: number, onConfirm: () => void): ConfirmRequest {
+export function markNotWatchedRequest(count: number | undefined, onConfirm: () => void): ConfirmRequest {
   return {
-    title: `Mark ${count} Episodes as Not Watched?`,
+    title: count ? `Mark ${count} Episodes as Not Watched?` : 'Mark as Not Watched?',
     message: 'This also clears where you stopped.',
     confirmLabel: 'Mark as Not Watched',
     onConfirm,
