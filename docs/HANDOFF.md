@@ -1,8 +1,14 @@
 # Project Handoff & Live State
 
-> Updated: 2027-01-02 | Latest change: right-click and mobile long-press context menus (#678) | Next: follow-up issues filed from #673 | Release: `v0.6.0-alpha.3`
+> Updated: 2027-01-02 | Latest change: PWA service worker precaching, compression, and faster startup (#680) | Next: native in-app libmpv release plan (bridge, Android, Desktop) | Release: `v0.6.0-alpha.3`
 
-## Latest Focus: Context Menus (#678)
+## Latest Focus: PWA Caching & Compression (#680)
+- **Build-time service worker & pre-compression (`scripts/vitePwaPlugin.mjs` + `vite.config.ts`):** emits `dist/sw.js` precaching the app shell and `/assets/*` (keeping current hashed assets plus up to 24 older entries for already-open tabs), cache-first fonts, and never intercepts `/api/`, `/connect-anilist`, `/sw.js`, or range requests. Also generates sibling `.br` and `.gz` files for compressible build artifacts >= 1024 bytes.
+- **Server compression & cache headers (`server/middleware/compress.ts`, `server/appRoutes.ts`, `server/index.ts`):** serves pre-compressed static files with `Vary: Accept-Encoding` and `Cache-Control` (`immutable` for `/assets/*`, `no-cache` for `/`, `/index.html`, `/sw.js`, `max-age=86400` for other static assets), and Brotli/gzip-compresses `GET /api/*` JSON responses >= 1024 bytes without touching streams, binaries, or NDJSON.
+- **Artwork cache headers (`server/routes/libraryRoutes.ts`):** updated `custom-artwork` and `image` endpoints to `private, max-age=86400, stale-while-revalidate=604800`.
+- **Registration, metadata & startup (`src/utils/pwa.ts`, `src/main.tsx`, `src/hooks/useAccounts.ts`, `public/manifest.webmanifest`, `index.html`):** registers `/sw.js` outside dev and Tauri with throttled visibility-change updates, adds standalone PWA metadata, and stops blocking `<LoadingScreen />` on `refreshAdminUsers()` for admin/mod logins.
+
+## Previous Focus: Context Menus (#678)
 - **Desktop right-click:** opens a cursor-anchored popover (`ContextPopoverMenu`) with viewport edge flipping/clamping, WAI-ARIA `role="menu"` keyboard navigation (`ArrowUp`/`ArrowDown`/`Home`/`End`/`Tab`/`Escape` with focus restore), outside-click/scroll/blur/resize dismissal, and `Shift + Right-Click` native browser passthrough.
 - **Mobile long-press:** a 450ms hold (`useHoldGesture`, 10px movement slop, multi-touch/scroll cancellation, `.context-menu-target` touch-callout/user-select/image-drag suppression, post-hold synthetic click and delayed `contextmenu` suppression) opens `SheetPanel` (`ContextSheetMenu`).
 - **Coverage & architecture:** single `ContextMenuProvider` + pure UI `MediaMenuContext` (preserving `soc/ui-no-domain-imports`) wired across all 10 card/row surfaces (`PosterCard`, `ContinueWatchingCard`, `ComingSoonCard`, `SeasonRow`, `EpisodeItemCard`, `DownloadCard`, `RecentAdditions`, `NewSeasons`, `ScheduleEventCard`, `StorageItemRow`) with all existing buttons left intact at rest.

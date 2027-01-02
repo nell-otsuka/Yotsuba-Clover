@@ -1,9 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
-import type { Express } from 'express';
+import type { Express, Request, Response } from 'express';
 import type { AppServices } from './appServices.js';
 import type { ServerConfig } from './config.js';
+import {
+  createStaticCompression,
+  findCompressedStaticFile,
+  pickEncoding,
+  staticCacheControl,
+} from './middleware/compress.js';
 import { handleRequestError, unknownApiRoute } from './middleware/requestSafety.js';
 import { createAniListRoutes } from './routes/anilistRoutes.js';
 import { createAnimeRoutes } from './routes/animeRoutes.js';
@@ -112,14 +118,38 @@ function registerAdminAndIntegrationRoutes(app: Express, config: ServerConfig, s
   );
 }
 
+function sendSpaIndex(req: Request, res: Response, distDir: string): void {
+  res.setHeader('Cache-Control', 'no-cache');
+  const encoding = pickEncoding(req.headers['accept-encoding']);
+  if (encoding) {
+    const match = findCompressedStaticFile(distDir, 'index.html', encoding);
+    if (match) {
+      res.setHeader('Content-Encoding', encoding);
+      res.setHeader('Vary', 'Accept-Encoding');
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.sendFile(match.compressedPath);
+      return;
+    }
+  }
+  res.sendFile(path.join(distDir, 'index.html'));
+}
+
 function registerStaticBundle(app: Express): void {
   // Serve production frontend bundle if present
   const distDir = path.resolve(import.meta.dirname, '..', 'dist');
   if (!fs.existsSync(distDir)) return;
-  app.use(express.static(distDir));
+  app.use(createStaticCompression(distDir));
+  app.use(
+    express.static(distDir, {
+      setHeaders: (res, filePath) => {
+        const rel = path.relative(distDir, filePath).replaceAll('\\', '/');
+        res.setHeader('Cache-Control', staticCacheControl(rel));
+      },
+    })
+  );
   app.use((req, res, next) => {
     if (req.method !== 'GET' || req.path.startsWith('/api/')) return next();
-    res.sendFile(path.join(distDir, 'index.html'));
+    sendSpaIndex(req, res, distDir);
   });
 }
 
